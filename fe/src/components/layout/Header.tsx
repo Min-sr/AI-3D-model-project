@@ -6,7 +6,6 @@ import { useCartStore } from '@/stores/cartStore'
 
 export function Header() {
   const [scrolled, setScrolled] = useState(false)
-  const [searchOpen, setSearchOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const cartCount = useCartStore((s) => s.items.reduce((n, i) => n + i.quantity, 0))
@@ -30,12 +29,15 @@ export function Header() {
         Miễn phí vận chuyển từ 500.000đ &nbsp;·&nbsp; Đổi trả trong 30 ngày
       </div>
 
+      {/* HEADER CỦA BẠN GIỮ NGUYÊN MÀU SẮC VÀ STYLE */}
       <header
         className={`sticky top-0 z-50 bg-white transition-shadow duration-300 ${
           scrolled ? 'shadow-[0_1px_0_0_#e5e7eb]' : 'border-b border-gray-100'
         }`}
       >
-        <div className="max-w-[1440px] mx-auto px-5 md:px-10 h-[60px] flex items-center gap-6">
+        <div className="max-w-[1440px] mx-auto px-5 md:px-10 h-[60px] flex items-center gap-4 lg:gap-6">
+          
+          {/* Nút Menu Mobile */}
           <button
             type="button"
             className="md:hidden text-gray-800 hover:text-[#7f0019] transition-colors"
@@ -45,28 +47,29 @@ export function Header() {
             {mobileOpen ? <X size={21} strokeWidth={1.5} /> : <Menu size={21} strokeWidth={1.5} />}
           </button>
 
-          <Link to="/" className="flex-shrink-0 mr-4">
+          {/* Logo */}
+          <Link to="/" className="flex-shrink-0 mr-2 lg:mr-4">
             <span className="text-[20px] font-semibold tracking-[0.25em] text-gray-900 select-none">
               MUJI
             </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1 flex-1">
+          {/* Menu Điều Hướng */}
+          <nav className="hidden lg:flex items-center gap-1">
             {NAV_LINKS.map((link) => (
               <Link
                 key={link.to}
                 to={link.to}
-                className={`px-3.5 py-2 text-[11px] font-medium tracking-[0.12em] uppercase transition-colors duration-150 relative group ${
+                className={`px-3 py-2 text-[11px] font-medium tracking-[0.12em] uppercase transition-colors duration-150 relative group ${
                   'accent' in link && link.accent
                     ? 'text-[#7f0019]'
                     : 'text-gray-600 hover:text-gray-900'
                 }`}
               >
                 {link.label}
-                <span className="absolute bottom-1 left-3.5 right-3.5 h-px bg-gray-900 scale-x-0 group-hover:scale-x-100 transition-transform duration-200 origin-left" />
+                <span className="absolute bottom-1 left-3 right-3 h-px bg-gray-900 scale-x-0 group-hover:scale-x-100 transition-transform duration-200 origin-left" />
               </Link>
             ))}
-
             <Link
               to="/category/ai-stylist"
               className="ml-2 flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-semibold
@@ -77,16 +80,32 @@ export function Header() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-4 ml-auto">
-            <button
-              type="button"
-              className="text-gray-700 hover:text-[#7f0019] transition-colors"
-              onClick={() => setSearchOpen((v) => !v)}
-              aria-label="Tìm kiếm"
-            >
-              <Search size={19} strokeWidth={1.5} />
-            </button>
+          {/* THANH TÌM KIẾM MÀU XÁM NHẠT (LUÔN HIỆN) */}
+          <div className="hidden md:flex flex-1 max-w-[350px] ml-auto items-center relative">
+            <Search size={16} strokeWidth={2} className="absolute left-3 text-gray-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm kiếm sản phẩm..."
+              // bg-gray-100: Nền xám nhạt
+              // border-transparent: Viền trong suốt
+              // focus:bg-white focus:border-gray-300: Khi ấn vào thì sáng lên
+              className="w-full bg-gray-100 text-gray-900 px-4 py-2 pl-9 rounded-md outline-none text-sm placeholder:text-gray-500 border border-transparent focus:border-gray-300 transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 text-gray-400 hover:text-gray-700"
+              >
+                <X size={16} strokeWidth={2} />
+              </button>
+            )}
+          </div>
 
+          {/* Các Icon bên phải (Giữ nguyên) */}
+          <div className="flex items-center gap-4 ml-auto lg:ml-4">
             <Link
               to="/account"
               className="hidden md:block text-gray-700 hover:text-[#7f0019] transition-colors"
@@ -112,34 +131,12 @@ export function Header() {
             </Link>
           </div>
         </div>
-
-        {searchOpen && (
-          <div className="border-t border-gray-100 animate-[fadeIn_0.2s_ease]">
-            <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-3 flex items-center gap-3">
-              <Search size={14} strokeWidth={1.5} className="text-gray-400 flex-shrink-0" />
-              <input
-                autoFocus
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm kiếm sản phẩm, bộ sưu tập..."
-                className="flex-1 text-sm outline-none placeholder:text-gray-400 bg-transparent"
-              />
-              <button
-                type="button"
-                onClick={() => setSearchOpen(false)}
-                className="text-gray-400 hover:text-gray-700"
-                aria-label="Đóng tìm kiếm"
-              >
-                <X size={15} strokeWidth={1.5} />
-              </button>
-            </div>
-          </div>
-        )}
       </header>
 
+      {/* Phần Mobile Menu giữ nguyên */}
       {mobileOpen && (
         <div className="fixed inset-0 z-40 md:hidden flex">
+          {/* ... Code mobile menu giữ nguyên ... */}
           <button
             type="button"
             className="absolute inset-0 bg-black/40"
@@ -161,25 +158,12 @@ export function Header() {
                   <Link
                     to={link.to}
                     onClick={() => setMobileOpen(false)}
-                    className={`block px-5 py-3.5 text-[12px] font-medium tracking-wider uppercase
-                      text-gray-700 hover:text-[#7f0019] hover:bg-gray-50 transition-colors ${
-                        'accent' in link && link.accent ? 'text-[#7f0019]' : ''
-                      }`}
+                    className="block px-5 py-3.5 text-[12px] font-medium tracking-wider uppercase text-gray-700 hover:text-[#7f0019] hover:bg-gray-50"
                   >
                     {link.label}
                   </Link>
                 </li>
               ))}
-              <li>
-                <Link
-                  to="/category/ai-stylist"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-center gap-2 px-5 py-3.5 text-[12px] font-semibold
-                    tracking-wider uppercase text-[#7f0019]"
-                >
-                  <Cpu size={13} strokeWidth={1.5} /> AI Stylist
-                </Link>
-              </li>
             </ul>
           </nav>
         </div>

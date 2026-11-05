@@ -6,6 +6,10 @@ import { ProductListPage } from '@/features/products/pages/ProductListPage'
 import { ProductDetailPage } from '@/features/products/pages/ProductDetailPage'
 import { CartPage } from '@/features/cart/pages/CartPage'
 import { PlaceholderPage } from '@/features/home/pages/PlaceholderPage'
+import { LoginPage } from '@/features/auth/pages/LoginPage' 
+import { RegisterPage } from '@/features/auth/pages/RegisterPage'
+import { ProfilePage } from '@/features/users/pages/ProfilePage' 
+import { ProtectedRoute } from '@/routes/ProtectedRoute'  
 import {
   DashboardPage,
   ManagementPage,
@@ -23,7 +27,14 @@ export const router = createBrowserRouter([
       { path: 'category/:slug', element: <ProductListPage /> },
       { path: 'product/:id', element: <ProductDetailPage /> },
       { path: 'cart', element: <CartPage /> },
-      { path: 'account', element: <PlaceholderPage title="Tài khoản" /> },
+      { path: 'login', element: <LoginPage /> },
+      { path: 'register', element: <RegisterPage /> },
+      {
+        element: <ProtectedRoute />,
+        children: [
+          { path: 'account', element: <ProfilePage /> }
+        ]
+      },
       { path: 'orders', element: <PlaceholderPage title="Theo dõi đơn hàng" /> },
       { path: 'returns', element: <PlaceholderPage title="Đổi trả & Hoàn tiền" /> },
       { path: 'support', element: <PlaceholderPage title="Hỗ trợ khách hàng" /> },
