@@ -1,0 +1,15 @@
+node_modules
+dist
+dist-ssr
+target
+build
+.env
+*.local
+*.log
+.idea
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+__pycache__
+*.pyc
+*.iml

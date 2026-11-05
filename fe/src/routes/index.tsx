@@ -1,0 +1,61 @@
+import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { MainLayout } from '@/layouts/MainLayout'
+import { AdminLayout } from '@/layouts/AdminLayout'
+import { HomePage } from '@/features/home/pages/HomePage'
+import { ProductListPage } from '@/features/products/pages/ProductListPage'
+import { ProductDetailPage } from '@/features/products/pages/ProductDetailPage'
+import { CartPage } from '@/features/cart/pages/CartPage'
+import { PlaceholderPage } from '@/features/home/pages/PlaceholderPage'
+import {
+  DashboardPage,
+  ManagementPage,
+  ReportsPage,
+  AppearancePage,
+  SettingsPage,
+} from '@/features/admin'
+
+export const router = createBrowserRouter([
+  {
+    path: '/',
+    element: <MainLayout />,
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: 'category/:slug', element: <ProductListPage /> },
+      { path: 'product/:id', element: <ProductDetailPage /> },
+      { path: 'cart', element: <CartPage /> },
+      { path: 'account', element: <PlaceholderPage title="Tài khoản" /> },
+      { path: 'orders', element: <PlaceholderPage title="Theo dõi đơn hàng" /> },
+      { path: 'returns', element: <PlaceholderPage title="Đổi trả & Hoàn tiền" /> },
+      { path: 'support', element: <PlaceholderPage title="Hỗ trợ khách hàng" /> },
+      { path: 'about', element: <PlaceholderPage title="Câu chuyện thương hiệu" /> },
+      { path: 'philosophy', element: <PlaceholderPage title="Triết lý thiết kế" /> },
+      {
+        path: 'sustainability',
+        element: <PlaceholderPage title="Bền vững & Môi trường" />,
+      },
+      { path: 'careers', element: <PlaceholderPage title="Tuyển dụng" /> },
+      { path: 'blog', element: <PlaceholderPage title="Blog thời trang" /> },
+      { path: 'lookbook', element: <PlaceholderPage title="Lookbook" /> },
+      { path: 'privacy', element: <PlaceholderPage title="Chính sách bảo mật" /> },
+      { path: 'terms', element: <PlaceholderPage title="Điều khoản sử dụng" /> },
+      { path: 'cookies', element: <PlaceholderPage title="Cookie" /> },
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
+  {
+    path: '/admin',
+    element: <AdminLayout />,
+    children: [
+      { index: true, element: <DashboardPage /> },
+      { path: 'orders', element: <ManagementPage kind="orders" /> },
+      { path: 'products', element: <ManagementPage kind="products" /> },
+      { path: 'categories', element: <ManagementPage kind="categories" /> },
+      { path: 'customers', element: <ManagementPage kind="customers" /> },
+      { path: 'reports', element: <ReportsPage /> },
+      { path: 'appearance', element: <AppearancePage /> },
+      { path: 'pages', element: <ManagementPage kind="pages" /> },
+      { path: 'settings', element: <SettingsPage /> },
+      { path: '*', element: <Navigate to="/admin" replace /> },
+    ],
+  },
+])

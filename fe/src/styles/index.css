@@ -1,0 +1,110 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-family: 'Inter', 'Noto Sans', Helvetica Neue, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-white text-gray-900;
+    margin: 0;
+    padding: 0;
+  }
+
+  ::selection {
+    background-color: #7f0019;
+    color: #fff;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2
+      bg-[#7f0019] text-white text-[11px] font-semibold tracking-[0.15em] uppercase
+      px-7 py-3.5 rounded-none
+      hover:bg-[#5c0013]
+      transition-colors duration-200 cursor-pointer select-none;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2
+      border border-gray-900 text-gray-900 text-[11px] font-semibold tracking-[0.15em] uppercase
+      px-7 py-3.5 rounded-none
+      hover:bg-gray-900 hover:text-white
+      transition-colors duration-200 cursor-pointer select-none;
+  }
+
+  .btn-ghost-white {
+    @apply inline-flex items-center justify-center gap-2
+      border border-white/60 text-white text-[11px] font-semibold tracking-[0.15em] uppercase
+      px-7 py-3.5 rounded-none
+      hover:bg-white hover:text-gray-900
+      transition-colors duration-200 cursor-pointer select-none;
+  }
+
+  .product-card {
+    @apply cursor-pointer;
+  }
+
+  .product-card-img {
+    @apply overflow-hidden bg-gray-50 w-full relative;
+    aspect-ratio: 3 / 4;
+  }
+
+  .product-card-img img {
+    @apply w-full h-full object-cover transition-transform duration-500 ease-out;
+  }
+
+  .product-card:hover .product-card-img img {
+    @apply scale-105;
+  }
+
+  .eyebrow {
+    @apply text-[10px] font-semibold tracking-[0.25em] text-[#7f0019] uppercase;
+  }
+
+  .section-heading {
+    @apply text-2xl md:text-3xl font-light tracking-tight text-gray-900 leading-snug;
+  }
+
+  .section-title {
+    @apply text-2xl font-light tracking-tight text-gray-900;
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.marquee-track {
+  animation: marquee 28s linear infinite;
+}
+
+::-webkit-scrollbar {
+  width: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
