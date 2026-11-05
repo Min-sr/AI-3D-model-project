@@ -1,15 +1,51 @@
 // src/features/auth/pages/RegisterPage.tsx
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuthStore } from '@/stores/authStore';
 
 export const RegisterPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
+  const navigate = useNavigate();
+  const register = useAuthStore((state) => state.register);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    console.log('Register form submitted');
-    // Xử lý logic đăng ký ở đây
+    
+    // Lấy dữ liệu an toàn nhất từ Form
+    const formData = new FormData(e.currentTarget);
+    const email = formData.get('email') as string;
+    const password = formData.get('password') as string;
+    const phone = formData.get('phone') as string;
+    const fullname = formData.get('fullname') as string;
+
+    // Kiểm tra xem có ô nào bị bỏ trống không (để tránh lỗi null)
+    if (!email ) {
+      alert('Vui lòng điền email!');
+      return;
+    }
+     if (!password ) {
+      alert('Vui lòng điền mật khẩu!');
+      return;
+    }
+     if (!phone ) {
+      alert('Vui lòng điền số điện thoại!');
+      return;
+    }
+     if (!fullname ) {
+      alert('Vui lòng điền họ và tên!');
+      return;
+    }
+
+    try {
+      await register({ email, password, phone, fullname });
+      alert('Đăng ký thành công!');
+      navigate('/account'); 
+    } catch (error: any) {
+      alert(error.message);
+    }
   };
+
+
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4 py-12">

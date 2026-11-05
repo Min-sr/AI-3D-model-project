@@ -1,14 +1,28 @@
 // src/features/auth/pages/LoginPage.tsx
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuthStore } from '@/stores/authStore';
 
 export const LoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
+  const navigate = useNavigate();
+  
+  // Lấy hàm login từ Zustand
+  const login = useAuthStore((state) => state.login);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    console.log('Form submitted');
-    // Xử lý logic đăng nhập ở đây
+    
+    const form = e.currentTarget;
+    const email = (form.elements.namedItem('email') as HTMLInputElement).value;
+    const password = (form.elements.namedItem('password') as HTMLInputElement).value;
+
+    try {
+      await login(email, password);
+      navigate('/account'); // Đăng nhập xong đá sang trang cá nhân
+    } catch (error: any) {
+      alert(error.message);
+    }
   };
 
   return (
