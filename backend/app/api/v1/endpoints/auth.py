@@ -1,0 +1,158 @@
+from typing import Annotated
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import datetime, timedelta, timezone
+import secrets
+
+from app.api.deps import get_current_user, get_db
+from app.core.security import create_access_token, get_password_hash, verify_password
+from app.models.user import User
+from app.schemas.user import TokenResponse, UserLogin, UserRegister, UserResponse, MessageResponse
+from app.services.email import send_verification_email
+
+router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+@router.post(
+    "/register",
+    response_model=MessageResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Đăng ký tài khoản người dùng mới"
+)
+async def register(
+    user_in: UserRegister,
+    db: Annotated[AsyncSession, Depends(get_db)]
+):
+    # 1. Kiểm tra email đã tồn tại chưa
+    stmt = select(User).where(User.email == user_in.email.lower().strip())
+    result = await db.execute(stmt)
+    existing_user = result.scalar_one_or_none()
+
+    # 2. Nếu email đã tồn tại VÀ ĐÃ ĐƯỢC KÍCH HOẠT -> Chặn
+    if existing_user and existing_user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email này đã được sử dụng để đăng ký tài khoản!"
+        )
+
+    # 3. Sinh token xác thực mới (Đồng bộ múi giờ)
+    verification_token = secrets.token_urlsafe(32)
+    token_expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
+
+    if existing_user and not existing_user.is_active:
+        # TRƯỜNG HỢP: Email tồn tại nhưng CHƯA kích hoạt -> Cập nhật lại thông tin & token mới
+        existing_user.hashed_password = get_password_hash(user_in.password)
+        existing_user.fullname = user_in.fullname.strip()
+        existing_user.phone = user_in.phone.strip() if user_in.phone else None
+        existing_user.dob = user_in.dob
+        existing_user.gender = user_in.gender
+        existing_user.verification_token = verification_token
+        existing_user.token_expires_at = token_expires_at
+        
+        await db.commit()
+        new_user = existing_user
+    else:
+        # TRƯỜNG HỢP: Email hoàn toàn mới -> Tạo mới
+        new_user = User(
+            email=user_in.email.lower().strip(),
+            hashed_password=get_password_hash(user_in.password),
+            fullname=user_in.fullname.strip(),
+            phone=user_in.phone.strip() if user_in.phone else None,
+            dob=user_in.dob,
+            gender=user_in.gender, 
+            role="customer",
+            is_active=False,
+            is_verified=False,
+            verification_token=verification_token,
+            token_expires_at=token_expires_at
+        )
+        db.add(new_user)
+        await db.commit()
+        await db.refresh(new_user)
+
+    # 4. Gửi lại email xác thực (dùng token mới)
+    try:
+        await send_verification_email(new_user.email, verification_token, new_user.fullname)
+    except Exception as e:
+        print(f"Lỗi gửi mail: {e}")
+
+    return {"message": "Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản trước khi đăng nhập."}
+
+
+@router.post(
+    "/verify-email",
+    response_model=MessageResponse,
+    summary="Xác thực email bằng token trong mail"
+)
+async def verify_email(
+    token: str,
+    db: Annotated[AsyncSession, Depends(get_db)]
+):
+    # Tìm user có token này
+    stmt = select(User).where(User.verification_token == token)
+    result = await db.execute(stmt)
+    user = result.scalar_one_or_none()
+
+    if not user:
+        raise HTTPException(status_code=400, detail="Token không hợp lệ hoặc đã được sử dụng!")
+    
+    # So sánh thời gian (Đồng bộ múi giờ)
+    if user.token_expires_at and user.token_expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Token đã hết hạn. Vui lòng đăng ký lại!")
+
+    # Kích hoạt tài khoản
+    user.is_active = True
+    user.is_verified = True
+    user.verification_token = None # Xóa token sau khi dùng
+    user.token_expires_at = None
+    
+    await db.commit()
+
+    return {"message": "Xác thực email thành công! Bạn có thể đăng nhập ngay bây giờ."}
+
+
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    summary="Đăng nhập tài khoản"
+)
+async def login(
+    login_data: UserLogin,
+    db: Annotated[AsyncSession, Depends(get_db)]
+):
+    stmt = select(User).where(User.email == login_data.email.lower().strip())
+    result = await db.execute(stmt)
+    user = result.scalar_one_or_none()
+
+    if not user or not verify_password(login_data.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Email hoặc mật khẩu không chính xác!",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # Chặn đăng nhập nếu chưa xác thực mail
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản chưa được xác thực. Vui lòng kiểm tra email để kích hoạt!"
+        )
+
+    access_token = create_access_token(subject=user.id)
+    return TokenResponse(
+        access_token=access_token,
+        token_type="bearer",
+        user=UserResponse.model_validate(user)
+    )
+
+
+@router.get(
+    "/me",
+    response_model=UserResponse,
+    summary="Lấy thông tin tài khoản hiện tại từ Access Token"
+)
+async def get_me(
+    current_user: Annotated[User, Depends(get_current_user)]
+):
+    return current_user

@@ -1,26 +1,24 @@
 // src/stores/authStore.ts
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import apiClient from '@/services/apiClient'
 
-// Định nghĩa kiểu dữ liệu cho User (bỏ password ra khỏi state để bảo mật)
 export interface User {
-  id: string
+  id: string | number
   email: string
   fullname: string
-  phone: string
-}
-
-// Kiểu dữ liệu lưu trong localStorage (bao gồm cả password để giả lập DB)
-interface StoredUser extends User {
-  password?: string
+  phone?: string | null
+  role?: string
+  avatar_url?: string | null
 }
 
 interface AuthState {
   user: User | null
   isAuthenticated: boolean
   login: (email: string, password: string) => Promise<void>
-  register: (data: Omit<User, 'id'> & { password: string }) => Promise<void>
+  register: (data: { email: string; password: string; fullname: string; phone?: string; dob?: string; gender?: string }) => Promise<any>
   logout: () => void
+  fetchCurrentUser: () => Promise<void>
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -30,54 +28,68 @@ export const useAuthStore = create<AuthState>()(
       isAuthenticated: false,
 
       register: async (data) => {
-        return new Promise((resolve, reject) => {
-          setTimeout(() => {
-            const storedUsers = localStorage.getItem('muji_users_db')
-            const users: StoredUser[] = storedUsers ? JSON.parse(storedUsers) : []
-
-            if (users.find((u) => u.email === data.email)) {
-              reject(new Error('Email này đã được đăng ký!'))
-              return
-            }
-
-            const newUser: StoredUser = { ...data, id: Date.now().toString() }
-            localStorage.setItem('muji_users_db', JSON.stringify([...users, newUser]))
-            
-            // Tự động đăng nhập sau khi đăng ký (ẩn password đi)
-            const { password, ...userInfo } = newUser
-            set({ user: userInfo, isAuthenticated: true })
-            resolve()
-          }, 800)
-        })
+        try {
+          const response = await apiClient.post('/auth/register', data)
+          return response.data; 
+        } catch (error: any) {
+          let message = 'Đăng ký thất bại!';
+          
+          // Nếu Backend trả về lỗi 422 (Validation Error)
+          if (error.response?.status === 422 && Array.isArray(error.response?.data?.detail)) {
+            const errors = error.response.data.detail.map((err: any) => {
+              const fieldName = err.loc[err.loc.length - 1];
+              const fieldMap: Record<string, string> = {
+                email: 'Email',
+                password: 'Mật khẩu',
+                fullname: 'Họ và tên',
+                phone: 'Số điện thoại',
+                dob: 'Ngày sinh'
+              };
+              const label = fieldMap[fieldName] || fieldName;
+              return `- ${label}: ${err.msg}`;
+            });
+            message = `Vui lòng kiểm tra lại:\n${errors.join('\n')}`;
+          } 
+          // Nếu Backend trả về lỗi 400 (Ví dụ: Email đã tồn tại)
+          else if (error.response?.data?.detail) {
+            message = error.response.data.detail;
+          } else if (error.message) {
+            message = error.message;
+          }
+          
+          throw new Error(message);
+        }
       },
 
       login: async (email, password) => {
-        return new Promise((resolve, reject) => {
-          setTimeout(() => {
-            const storedUsers = localStorage.getItem('muji_users_db')
-            const users: StoredUser[] = storedUsers ? JSON.parse(storedUsers) : []
+        try {
+          const response = await apiClient.post('/auth/login', { email, password })
+          const { access_token, user } = response.data
+          if (access_token) {
+            localStorage.setItem('accessToken', access_token)
+          }
+          set({ user, isAuthenticated: true })
+        } catch (error: any) {
+          const message = error.response?.data?.detail || error.message || 'Đăng nhập thất bại!'
+          throw new Error(message)
+        }
+      },
 
-            const user = users.find(
-              (u) => u.email === email && u.password === password
-            )
-
-            if (!user) {
-              reject(new Error('Email hoặc mật khẩu không đúng!'))
-              return
-            }
-
-            // Đăng nhập thành công (ẩn password đi)
-            const { password: _, ...userInfo } = user
-            set({ user: userInfo, isAuthenticated: true })
-            resolve()
-          }, 800)
-        })
+      fetchCurrentUser: async () => {
+        try {
+          const response = await apiClient.get('/auth/me')
+          set({ user: response.data, isAuthenticated: true })
+        } catch {
+          localStorage.removeItem('accessToken')
+          set({ user: null, isAuthenticated: false })
+        }
       },
 
       logout: () => {
+        localStorage.removeItem('accessToken')
         set({ user: null, isAuthenticated: false })
       },
     }),
-    { name: 'muji-auth' }
+    { name: 'fashion-auth' }
   )
 )

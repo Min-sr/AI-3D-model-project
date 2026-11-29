@@ -1,10 +1,18 @@
+version: '3.8'
+
 services:
-  frontend:
-    build:
-      context: ./fe
-      dockerfile: Dockerfile
-      args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080/api}
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: fashion_store_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 123456
+      POSTGRES_DB: fashion_store
     ports:
-      - "${FRONTEND_PORT:-5173}:80"
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
+
+volumes:
+  postgres_data:

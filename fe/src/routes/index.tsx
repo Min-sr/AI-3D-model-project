@@ -9,7 +9,9 @@ import { PlaceholderPage } from '@/features/home/pages/PlaceholderPage'
 import { LoginPage } from '@/features/auth/pages/LoginPage' 
 import { RegisterPage } from '@/features/auth/pages/RegisterPage'
 import { ProfilePage } from '@/features/users/pages/ProfilePage' 
-import { ProtectedRoute } from '@/routes/ProtectedRoute'  
+import { ProtectedRoute } from '@/routes/ProtectedRoute' 
+import { VerifyEmailPage } from '@/features/auth/pages/VerifyEmailPage';
+import { TestUI } from '@/components//ui/TestUI';
 import {
   DashboardPage,
   ManagementPage,
@@ -17,6 +19,8 @@ import {
   AppearancePage,
   SettingsPage,
 } from '@/features/admin'
+import { ResetPasswordPage } from '@/features/auth/pages/ResetPasswordPage'
+import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage'
 
 export const router = createBrowserRouter([
   {
@@ -29,12 +33,15 @@ export const router = createBrowserRouter([
       { path: 'cart', element: <CartPage /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'register', element: <RegisterPage /> },
+      { path: 'verify-email', element: <VerifyEmailPage /> },
       {
         element: <ProtectedRoute />,
         children: [
           { path: 'account', element: <ProfilePage /> }
         ]
       },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
       { path: 'orders', element: <PlaceholderPage title="Theo dõi đơn hàng" /> },
       { path: 'returns', element: <PlaceholderPage title="Đổi trả & Hoàn tiền" /> },
       { path: 'support', element: <PlaceholderPage title="Hỗ trợ khách hàng" /> },
@@ -69,4 +76,8 @@ export const router = createBrowserRouter([
       { path: '*', element: <Navigate to="/admin" replace /> },
     ],
   },
+    {
+    path: '/test-ui',
+    element: <TestUI />
+  }
 ])

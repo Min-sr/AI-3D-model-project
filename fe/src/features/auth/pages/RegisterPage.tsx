@@ -17,6 +17,8 @@ export const RegisterPage: React.FC = () => {
     const password = formData.get('password') as string;
     const phone = formData.get('phone') as string;
     const fullname = formData.get('fullname') as string;
+    const dob = formData.get('dob') as string;
+    const gender = formData.get('gender') as string;
 
     // Kiểm tra xem có ô nào bị bỏ trống không (để tránh lỗi null)
     if (!email ) {
@@ -35,13 +37,23 @@ export const RegisterPage: React.FC = () => {
       alert('Vui lòng điền họ và tên!');
       return;
     }
+     if (!email || !password || !phone || !fullname || !dob) {
+      alert('Vui lòng điền đầy đủ các thông tin bắt buộc!');
+      return;
+    }
 
-    try {
-      await register({ email, password, phone, fullname });
-      alert('Đăng ký thành công!');
-      navigate('/account'); 
+   try {
+      // Truyền đủ 6 trường lên Backend
+      await register({ email, password, phone, fullname, dob, gender });
+      
+      // Nếu thành công (vì backend trả về is_active = false, nên không chuyển hướng ngay)
+      alert('Đăng ký thành công! Vui lòng kiểm tra email để xác thực tài khoản.');
+      navigate('/login'); // Chuyển về trang đăng nhập chứ không phải trang tài khoản
+      
     } catch (error: any) {
-      alert(error.message);
+      // Bắt lỗi chuẩn xác từ Backend trả về
+      const errorMsg = error.response?.data?.detail || error.message || 'Có lỗi xảy ra';
+      alert(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
     }
   };
 

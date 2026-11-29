@@ -82,9 +82,9 @@ export const LoginPage: React.FC = () => {
 
           {/* Link Quên mật khẩu */}
           <div className="text-center mb-8">
-            <a href="#" className="text-sm font-semibold text-gray-900 underline underline-offset-2 hover:text-[#7f0019] transition-colors">
+            <Link to="/forgot-password" className="text-sm font-semibold text-gray-900 underline underline-offset-2 hover:text-[#7f0019] transition-colors">
               Quên mật khẩu?
-            </a>
+            </Link>
           </div>
 
           {/* Đường kẻ ngang */}
@@ -98,12 +98,12 @@ export const LoginPage: React.FC = () => {
             </p>
             
             {/* Nút Register */}
-            <a 
-              href="/register" 
+            <Link 
+              to="/register" 
               className="block w-full text-center bg-transparent text-[#7f0019] border border-[#7f0019] text-base font-semibold py-3.5 rounded hover:bg-[#7f0019]/5 transition-colors duration-200"
             >
               Đăng ký thành viên mới
-            </a>
+            </Link>
           </div>
         </form>
       </div>

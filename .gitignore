@@ -1,15 +1,38 @@
+# --- Python / FastAPI ---
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+ENV/
+*.egg-info/
+.pytest_cache/
+
+# --- React / Node ---
 node_modules
 dist
 dist-ssr
-target
-build
-.env
 *.local
-*.log
+
+# --- Môi trường (RẤT QUAN TRỌNG) ---
+# Không bao giờ được push file .env chứa mật khẩu lên Git
+.env
+.env.local
+
+# --- File Storage (Uploads) ---
+# Không push ảnh, file GLB người dùng upload lên Git
+uploads/
+backend/uploads/
+
+# --- IDE / OS ---
 .idea
-.vscode/*
+.vscode/
 !.vscode/extensions.json
 .DS_Store
-__pycache__
-*.pyc
+*.log
+
+# --- Java (nếu sau này có dùng, nhưng hiện tại đã bỏ Spring Boot) ---
+*.class
+target/
 *.iml

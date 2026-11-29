@@ -80,6 +80,15 @@
   .section-title {
     @apply text-2xl font-light tracking-tight text-gray-900;
   }
+
+  .modal-overlay {
+    @apply fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 transition-opacity;
+  }
+
+  .modal-content {
+    @apply w-full max-w-md bg-white rounded-lg shadow-xl relative p-8 text-center;
+  }
+
 }
 
 @keyframes marquee {
