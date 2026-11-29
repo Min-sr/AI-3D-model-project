@@ -4,7 +4,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime, timedelta, timezone
 import secrets
-
+from app.schemas.user import ForgotPasswordRequest, ResetPasswordRequest
+from app.services.email import send_reset_password_email
 from app.api.deps import get_current_user, get_db
 from app.core.security import create_access_token, get_password_hash, verify_password
 from app.models.user import User
@@ -156,3 +157,55 @@ async def get_me(
     current_user: Annotated[User, Depends(get_current_user)]
 ):
     return current_user
+# --- CÁC API QUÊN MẬT KHẨU ---
+
+@router.post("/forgot-password", response_model=MessageResponse, summary="Yêu cầu đặt lại mật khẩu")
+async def forgot_password(
+    data: ForgotPasswordRequest,
+    db: Annotated[AsyncSession, Depends(get_db)]
+):
+    stmt = select(User).where(User.email == data.email.lower().strip())
+    result = await db.execute(stmt)
+    user = result.scalar_one_or_none()
+
+    if not user:
+        raise HTTPException(status_code=404, detail="Email này không tồn tại trong hệ thống!")
+
+    # Sinh token reset (hạn 1 giờ)
+    reset_token = secrets.token_urlsafe(32)
+    reset_expires = datetime.now(timezone.utc) + timedelta(hours=1)
+
+    user.reset_password_token = reset_token
+    user.reset_password_expires_at = reset_expires
+    await db.commit()
+
+    try:
+        await send_reset_password_email(user.email, reset_token, user.fullname)
+    except Exception as e:
+        print(f"Lỗi gửi mail reset: {e}")
+
+    return {"message": "Đã gửi email chứa link đặt lại mật khẩu. Vui lòng kiểm tra hộp thư!"}
+
+
+@router.post("/reset-password", response_model=MessageResponse, summary="Đặt mật khẩu mới")
+async def reset_password(
+    data: ResetPasswordRequest,
+    db: Annotated[AsyncSession, Depends(get_db)]
+):
+    stmt = select(User).where(User.reset_password_token == data.token)
+    result = await db.execute(stmt)
+    user = result.scalar_one_or_none()
+
+    if not user:
+        raise HTTPException(status_code=400, detail="Token không hợp lệ hoặc đã được sử dụng!")
+
+    if user.reset_password_expires_at and user.reset_password_expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Link đặt lại mật khẩu đã hết hạn!")
+
+    # Cập nhật mật khẩu mới
+    user.hashed_password = get_password_hash(data.new_password)
+    user.reset_password_token = None
+    user.reset_password_expires_at = None
+    await db.commit()
+
+    return {"message": "Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới."}

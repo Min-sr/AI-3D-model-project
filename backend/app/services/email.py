@@ -37,3 +37,27 @@ async def send_verification_email(email: EmailStr, token: str, fullname: str):
     
     fm = FastMail(conf)
     await fm.send_message(message)
+async def send_reset_password_email(email: EmailStr, token: str, fullname: str):
+    reset_link = f"{settings.FRONTEND_URL}/reset-password?token={token}"
+    
+    html = f"""
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2>Xin chào {fullname},</h2>
+        <p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn.</p>
+        <p>Vui lòng bấm vào nút bên dưới để tạo mật khẩu mới:</p>
+        <a href="{reset_link}" style="background-color: #800000; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block; margin: 20px 0;">
+            Đặt Lại Mật Khẩu
+        </a>
+        <p>Link này sẽ hết hạn sau 1 giờ. Nếu bạn không yêu cầu, vui lòng bỏ qua email này.</p>
+    </div>
+    """
+    
+    message = MessageSchema(
+        subject="Đặt lại mật khẩu tài khoản",
+        recipients=[email],
+        body=html,
+        subtype="html"
+    )
+    
+    fm = FastMail(conf)
+    await fm.send_message(message)

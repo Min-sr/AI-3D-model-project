@@ -64,3 +64,9 @@ class TokenResponse(BaseModel):
 
 class MessageResponse(BaseModel):
     message: str
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str = Field(..., min_length=6, description="Mật khẩu mới tối thiểu 6 ký tự")
