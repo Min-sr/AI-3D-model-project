@@ -6,3 +6,4 @@ export {
   fetchProductById,
   fetchProductsByCategory,
 } from './services/productApi'
+export { ProductDetailPage } from './pages/ProductDetailPage'

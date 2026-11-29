@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams,  useSearchParams, Link} from 'react-router-dom';
 import axios from 'axios';
 import { Heart } from 'lucide-react';
 
@@ -8,6 +8,8 @@ const api = axios.create({ baseURL: 'http://127.0.0.1:8000/api/v1' });
 export function ProductListPage() {
   // Giả sử đường dẫn là /category/:slug (VD: /category/nu)
   const { slug } = useParams(); 
+  const [searchParams] = useSearchParams(); // <-- Lấy param từ URL
+  const filterType = searchParams.get('filter'); // <-- Lấy 'new' hoặc 'sale'
   const [products, setProducts] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -16,6 +18,7 @@ export function ProductListPage() {
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [priceRange, setPriceRange] = useState({ min: 0, max: 10000000 });
   const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
+  const [currentCategoryId, setCurrentCategoryId] = useState<number | null>(null);
 
   useEffect(() => {
     // 1. Lấy danh mục (để hiển thị bộ lọc)
@@ -25,8 +28,11 @@ export function ProductListPage() {
       const currentRoot = all.find((c: any) => c.slug === slug);
       if (currentRoot) {
         // Lấy các danh mục con của Nữ (Áo, Quần...)
+        setCurrentCategoryId(currentRoot.id);
         const children = all.filter((c: any) => c.parent_id === currentRoot.id);
         setCategories(children);
+      }else {
+        setCurrentCategoryId(null); // <-- THÊM DÒNG NÀY
       }
     });
 
@@ -39,18 +45,32 @@ export function ProductListPage() {
 
   // Xử lý lọc phía Client (có thể đẩy lên Backend sau)
   const filteredProducts = products.filter(p => {
-    // Lọc theo danh mục con
+    // 1. LỌC THEO DANH MỤC MẸ (Nữ, Nam, Phụ Kiện)
+    if (currentCategoryId) {
+      // Lấy tất cả ID hợp lệ (bao gồm ID của mẹ và ID của các con)
+      const validCategoryIds = [currentCategoryId, ...categories.map((c: any) => c.id)];
+      // Nếu sản phẩm không nằm trong danh sách ID hợp lệ -> Loại
+      if (!validCategoryIds.includes(p.category_id)) return false;
+    }
+
+    // 2. Lọc theo danh mục con (Checkbox bên trái)
     if (selectedCategory && p.category_id !== selectedCategory) return false;
-    // Lọc theo giá
+
+    // 3. Lọc theo giá
     if (p.price < priceRange.min || p.price > priceRange.max) return false;
-    // Lọc theo size (nếu có)
+
+    // 4. Lọc theo size
     if (selectedSizes.length > 0) {
-      const hasSize = p.variants.some((v: any) => selectedSizes.includes(v.size));
+      const hasSize = p.variants?.some((v: any) => selectedSizes.includes(v.size));
       if (!hasSize) return false;
     }
+
+    // 5. Lọc theo New/Sale
+    if (filterType === 'new' && !p.is_new) return false;
+    if (filterType === 'sale' && !p.is_sale) return false;
+
     return true;
   });
-
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '40px 20px', display: 'flex', gap: '40px' }}>
       
@@ -122,7 +142,9 @@ export function ProductListPage() {
       <main style={{ flex: 1 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <h1 style={{ fontSize: '24px', fontWeight: 300 }}>
-            {slug ? slug.toUpperCase() : 'TẤT CẢ SẢN PHẨM'} <span style={{ fontSize: '14px', color: '#888' }}>{filteredProducts.length} mặt hàng</span>
+            {filterType === 'new' ? 'HÀNG MỚI VỀ' : 
+             filterType === 'sale' ? 'KHUYẾN MÃI' : 
+            slug ? slug.toUpperCase() : 'TẤT CẢ SẢN PHẨM'} <span style={{ fontSize: '14px', color: '#888' }}>{filteredProducts.length} mặt hàng</span>
           </h1>
         </div>
 
@@ -131,9 +153,17 @@ export function ProductListPage() {
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px' }}>
             {filteredProducts.map(p => (
-              <div key={p.id} style={{ position: 'relative', cursor: 'pointer' }} className="product-card">
+              <Link to={`/product/${p.id}`} key={p.id} style={{ position: 'relative', cursor: 'pointer' }} className="product-card">
                 <div className="product-card-img" style={{ backgroundColor: '#f5f5f5', position: 'relative' }}>
                   <img src={p.images?.[0]?.image_url || 'https://via.placeholder.com/300'} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <div style={{ position: 'absolute', top: '10px', left: '10px', display: 'flex', flexDirection: 'column', gap: '4px', zIndex: 10 }}>
+                    {p.is_new && (
+                      <span style={{ background: '#111827', color: 'white', padding: '4px 8px', fontSize: '11px', fontWeight: 'bold' }}>NEW</span>
+                    )}
+                    {p.is_sale && (
+                      <span style={{ background: '#7f0019', color: 'white', padding: '4px 8px', fontSize: '11px', fontWeight: 'bold' }}>SALE {p.discount_percent}%</span>
+                    )}
+                  </div>
                   <button style={{ position: 'absolute', top: '10px', right: '10px', background: 'white', borderRadius: '50%', padding: '6px', border: 'none', cursor: 'pointer' }}>
                     <Heart size={16} color="#7f0019" />
                   </button>
@@ -147,7 +177,7 @@ export function ProductListPage() {
                 <button style={{ width: '100%', padding: '8px', border: '1px solid #ddd', background: 'white', marginTop: '8px', cursor: 'pointer', fontSize: '13px' }}>
                   Mua Hàng
                 </button>
-              </div>
+              </Link>
             ))}
           </div>
         )}

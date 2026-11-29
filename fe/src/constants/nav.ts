@@ -1,9 +1,9 @@
 export const NAV_LINKS = [
-  { label: 'Mới Về', to: '/category/new-arrivals' },
+  { label: 'Mới Về', to: '/products?filter=new' },
   { label: 'Nữ', to: '/category/nu' },
   { label: 'Nam', to: '/category/nam' },
   { label: 'Phụ Kiện', to: '/category/phu-kien' },
-  { label: 'Sale', to: '/category/sale', accent: true },
+  { label: 'Sale', to: '/products?filter=sale', accent: true },
 ] as const
 
 export const FOOTER_LINKS = [

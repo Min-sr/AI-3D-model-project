@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ShoppingBag } from 'lucide-react'
-import { fetchProductById } from '@/features/products'
+import { fetchProductById } from '@/features/products' // Gọi API từ file productApi
 import type { Product } from '../types/product.types'
 import { formatVnd } from '@/utils/format'
 import { useCartStore } from '@/stores/cartStore'
@@ -19,6 +19,7 @@ export function ProductDetailPage() {
       setProduct(null)
       return
     }
+    // Gọi hàm fetchProductById (lấy từ productApi.ts)
     void fetchProductById(productId).then((data) => {
       setProduct(data ?? null)
       setSelectedSize(data?.sizes?.[0])

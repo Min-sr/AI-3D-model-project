@@ -42,10 +42,14 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
   
   const [variants, setVariants] = useState<any[]>([{ color: '', size: '', sku: '', stock: 0 }])
   const [categories, setCategories] = useState<any[]>([])
+  const [isNew, setIsNew] = useState(true);
+  const [isSale, setIsSale] = useState(false);
+  const [discountPercent, setDiscountPercent] = useState(0);
 
   const tabs = product
     ? ['Thông tin chung', 'Hình ảnh & 3D', 'Biến thể']
     : ['Nội dung', 'SEO & hiển thị']
+  
 
   useEffect(() => {
     if (open) {
@@ -72,9 +76,15 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
       setStatus(editData.status || 'ACTIVE')
       setImages(editData.images?.map((img: any) => ({ name: 'Ảnh', url: img.image_url })) || [])
       setVariants(editData.variants?.length > 0 ? editData.variants : [{ color: '', size: '', sku: '', stock: 0 }])
+      setIsNew(editData.is_new !== undefined ? editData.is_new : true);
+      setIsSale(editData.is_sale !== undefined ? editData.is_sale : false);
+      setDiscountPercent(editData.discount_percent || 0);
     } else {
       setName(''); setPrice(''); setMaterial(''); setContent(''); setImages([]); setStatus('ACTIVE'); setCategoryId('');
       setVariants([{ color: '', size: '', sku: '', stock: 0 }]);
+      setIsNew(true);
+      setIsSale(false);
+      setDiscountPercent(0);
     }
   }, [editData, open])
 
@@ -252,6 +262,7 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
                 <FormField label="Chất liệu">
                   <input value={material} onChange={e => setMaterial(e.target.value)} placeholder="VD: Cotton, Lụa..." />
                 </FormField>
+                
                 <FormField label="Mô tả chi tiết" wide>
                   <textarea rows={4} value={content} onChange={e => setContent(e.target.value)} placeholder="Mô tả về sản phẩm..." />
                 </FormField>

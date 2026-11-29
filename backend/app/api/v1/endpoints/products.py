@@ -126,6 +126,9 @@ async def update_product(product_id: int, product_in: ProductCreate, db: AsyncSe
     product.material = product_in.material
     product.description = product_in.description
     product.status = product_in.status
+    product.is_new = product_in.is_new
+    product.is_sale = product_in.is_sale
+    product.discount_percent = product_in.discount_percent
 
     # Xóa ảnh/biến thể cũ
     await db.execute(text("DELETE FROM product_images WHERE product_id = :id"), {"id": product_id})
