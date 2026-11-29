@@ -19,7 +19,17 @@ export const LoginPage: React.FC = () => {
 
     try {
       await login(email, password);
-      navigate('/account'); // Đăng nhập xong đá sang trang cá nhân
+      
+      // Lấy thông tin user mới nhất từ Zustand
+      const currentUser = useAuthStore.getState().user;
+
+      // Phân luồng chuyển hướng
+      if (currentUser?.role === 'admin') {
+        navigate('/admin'); // Admin -> Vào Dashboard
+      } else {
+        navigate('/');      // Khách hàng -> Về Trang chủ
+      }
+      
     } catch (error: any) {
       alert(error.message);
     }

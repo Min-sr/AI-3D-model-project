@@ -1,26 +1,65 @@
-import { useState } from 'react'
-import { Search, Plus, ChevronDown, SlidersHorizontal, Download } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Search, Plus, Download, Trash2 } from 'lucide-react'
 import type { ManagementKind } from '../types/admin.types'
 import { MANAGEMENT_CONFIGS } from '../types/admin.types'
 import { PageHeading } from '../components/PageHeading'
-import { ConnectionNote } from '../components/ConnectionNote'
 import { AdminButton } from '../components/AdminButton'
 import { EntityEditor } from '../components/EntityEditor'
+import { Button } from '../../../components/ui/Button' // Component UI
+import { Modal } from '../../../components/ui/Modal' // Để hiện thông báo xóa
+import axios from 'axios'
 
-type ManagementPageProps = {
-  kind: ManagementKind
-}
+const api = axios.create({ baseURL: 'http://127.0.0.1:8000/api/v1' });
 
-export function ManagementPage({ kind }: ManagementPageProps) {
+export function ManagementPage({ kind }: { kind: ManagementKind }) {
   const config = MANAGEMENT_CONFIGS[kind]
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState('Tất cả trạng thái')
   const [open, setOpen] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [data, setData] = useState<any[]>([])
+  const [loading, setLoading] = useState(false)
+  const [editData, setEditData] = useState<any>(null)
+  
+  // State cho Modal Xóa
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
+  const [deleteId, setDeleteId] = useState<number | null>(null)
+
   const canCreate = ['products', 'categories', 'pages'].includes(kind)
 
-  const filterLabel =
-    kind === 'orders' ? 'Chờ xử lý' : kind === 'pages' ? 'Đã xuất bản' : 'Đang hiển thị'
+  useEffect(() => {
+    if (kind === 'products') fetchData();
+  }, [kind]);
+
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      const res = await api.get('/products/admin/all');
+      setData(res.data);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredData = data.filter((item: any) => 
+    item.name?.toLowerCase().includes(query.toLowerCase())
+  );
+
+  const handleDeleteClick = (id: number) => {
+    setDeleteId(id);
+    setIsDeleteModalOpen(true);
+  }
+
+  const confirmDelete = async () => {
+    if (!deleteId) return;
+    try {
+      await api.delete(`/products/${deleteId}`);
+      setIsDeleteModalOpen(false);
+      fetchData(); // Load lại danh sách
+    } catch (err) {
+      alert("Lỗi khi xóa sản phẩm!");
+    }
+  }
 
   return (
     <main className="page-content">
@@ -30,74 +69,27 @@ export function ManagementPage({ kind }: ManagementPageProps) {
         description={config.subtitle}
         actions={
           <>
-            <AdminButton
-              variant="outline"
-              onClick={() => setNotice('Chưa có dữ liệu để xuất.')}
-            >
-              <Download />
-              Xuất dữ liệu
+            <AdminButton variant="outline" onClick={() => alert('Chưa hỗ trợ xuất file.')}>
+              <Download /> Xuất dữ liệu
             </AdminButton>
             {canCreate && (
-              <AdminButton onClick={() => setOpen(true)}>
-                <Plus />
-                Thêm {config.singular}
+              <AdminButton onClick={() => { setEditData(null); setOpen(true); }}>
+                <Plus /> Thêm {config.singular}
               </AdminButton>
             )}
           </>
         }
       />
 
-      <ConnectionNote>
-        Chưa kết nối dữ liệu cửa hàng. Chưa có {config.singular} được tải về.
-      </ConnectionNote>
-
-      {notice && (
-        <div className="inline-notice" role="status">
-          {notice}
-        </div>
-      )}
-
       <section className="management-panel">
         <div className="management-toolbar">
           <div className="filter-tabs">
-            <AdminButton variant="ghost" className="selected">
-              Tất cả <span>—</span>
-            </AdminButton>
-            {kind !== 'customers' && (
-              <AdminButton
-                variant="ghost"
-                onClick={() =>
-                  setFilter(filter === filterLabel ? 'Tất cả trạng thái' : filterLabel)
-                }
-              >
-                {filterLabel}
-              </AdminButton>
-            )}
+            <AdminButton variant="ghost" className="selected">Tất cả <span>—</span> {data.length}</AdminButton>
           </div>
-
           <div className="filter-tools">
             <div className="table-search">
               <Search size={16} />
-              <input
-                placeholder={`Tìm kiếm ${config.singular}...`}
-                aria-label={`Tìm kiếm ${config.singular}`}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-            <div className="select-wrap">
-              <SlidersHorizontal size={15} />
-              <select
-                aria-label="Lọc trạng thái"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              >
-                <option>Tất cả trạng thái</option>
-                <option>Đang hiển thị</option>
-                <option>Bản nháp</option>
-                <option>Đã ẩn</option>
-              </select>
-              <ChevronDown size={14} />
+              <input placeholder={`Tìm kiếm...`} value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
           </div>
         </div>
@@ -106,60 +98,51 @@ export function ManagementPage({ kind }: ManagementPageProps) {
           <table>
             <thead>
               <tr>
-                {config.columns.map((c) => (
-                  <th key={c}>{c}</th>
-                ))}
+                {config.columns.map((c) => <th key={c}>{c}</th>)}
+                <th>THAO TÁC</th>
               </tr>
             </thead>
+            <tbody>
+              {data.length === 0 && !loading && (
+                <tr><td colSpan={7} style={{ textAlign: 'center', padding: '20px' }}>Chưa có sản phẩm nào</td></tr>
+              )}
+              {filteredData.map((item: any) => (
+                <tr key={item.id}>
+                  <td style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <img src={item.images?.[0]?.image_url} style={{ width: '40px', height: '40px', objectFit: 'cover' }} />
+                    <span>{item.name}</span>
+                  </td>
+                  <td>{item.variants?.[0]?.sku || '—'}</td>
+                  <td>{item.category_name || item.category_id}</td>
+                  <td>{Number(item.price).toLocaleString('vi-VN')} đ</td>
+                  <td>{item.variants?.reduce((sum: number, v: any) => sum + v.stock, 0) || 0}</td>
+                  <td>
+                    <span className={`subtle-badge ${item.status === 'ACTIVE' ? 'text-[#7f0019] bg-[#7f0019]/10' : ''}`}>
+                      {item.status === 'ACTIVE' ? 'Đang hiển thị' : 'Đã ẩn'}
+                    </span>
+                  </td>
+                  <td style={{ display: 'flex', gap: '8px' }}>
+                    {/* DÙNG COMPONENT BUTTON UI CỦA EM */}
+                    <Button variant="primary" size="sm" onClick={() => { setEditData(item); setOpen(true); }}>
+                      Sửa
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => handleDeleteClick(item.id)}>
+                      <Trash2 size={14} />
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
           </table>
-        </div>
-
-        <div className="management-empty">
-          <span className="empty-icon large">
-            <config.icon size={30} />
-          </span>
-          <h2>
-            {query ? `Không tìm thấy “${query}”` : `Chưa có ${config.singular}`}
-          </h2>
-          <p>
-            {query
-              ? 'Thử một từ khóa khác hoặc xóa bộ lọc.'
-              : `Danh sách ${config.singular} sẽ xuất hiện khi kết nối dữ liệu cửa hàng.`}
-          </p>
-          {canCreate && (
-            <AdminButton onClick={() => setOpen(true)}>
-              <Plus />
-              Thêm {config.singular} đầu tiên
-            </AdminButton>
-          )}
-          {query && (
-            <AdminButton
-              variant="outline"
-              onClick={() => {
-                setQuery('')
-                setFilter('Tất cả trạng thái')
-              }}
-            >
-              Xóa bộ lọc
-            </AdminButton>
-          )}
-        </div>
-
-        <div className="panel-footer">
-          <span>0 kết quả</span>
-          <div className="pagination">
-            <span>10 / trang</span>
-            <AdminButton size="icon" variant="outline" disabled aria-label="Trang trước">
-              ‹
-            </AdminButton>
-            <AdminButton size="icon" variant="outline" disabled aria-label="Trang sau">
-              ›
-            </AdminButton>
-          </div>
         </div>
       </section>
 
-      {canCreate && <EntityEditor kind={kind} open={open} onOpenChange={setOpen} />}
+      {canCreate && <EntityEditor kind={kind} open={open} onOpenChange={setOpen} onSuccess={fetchData} editData={editData} />}
+
+      {/* MODAL XÁC NHẬN XÓA */}
+      <Modal isOpen={isDeleteModalOpen} onClose={() => setIsDeleteModalOpen(false)} title="Xác nhận xóa" type="error" actionText="Xóa ngay">
+        Bạn có chắc chắn muốn xóa sản phẩm này? Hành động này không thể hoàn tác.
+      </Modal>
     </main>
   )
 }

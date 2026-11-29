@@ -21,6 +21,7 @@ import {
 } from '@/features/admin'
 import { ResetPasswordPage } from '@/features/auth/pages/ResetPasswordPage'
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage'
+import { AdminRoute } from './AdminRoute'; 
 
 export const router = createBrowserRouter([
   {
@@ -62,19 +63,25 @@ export const router = createBrowserRouter([
   },
   {
     path: '/admin',
-    element: <AdminLayout />,
+    element: <AdminRoute />, // <--- BỌC HÀNG RÀO Ở ĐÂY
     children: [
-      { index: true, element: <DashboardPage /> },
-      { path: 'orders', element: <ManagementPage kind="orders" /> },
-      { path: 'products', element: <ManagementPage kind="products" /> },
-      { path: 'categories', element: <ManagementPage kind="categories" /> },
-      { path: 'customers', element: <ManagementPage kind="customers" /> },
-      { path: 'reports', element: <ReportsPage /> },
-      { path: 'appearance', element: <AppearancePage /> },
-      { path: 'pages', element: <ManagementPage kind="pages" /> },
-      { path: 'settings', element: <SettingsPage /> },
-      { path: '*', element: <Navigate to="/admin" replace /> },
-    ],
+      {
+        path: '', 
+        element: <AdminLayout />, 
+        children: [
+          { index: true, element: <DashboardPage /> },
+          { path: 'orders', element: <ManagementPage kind="orders" /> },
+          { path: 'products', element: <ManagementPage kind="products" /> },
+          { path: 'categories', element: <ManagementPage kind="categories" /> },
+          { path: 'customers', element: <ManagementPage kind="customers" /> },
+          { path: 'reports', element: <ReportsPage /> },
+          { path: 'appearance', element: <AppearancePage /> },
+          { path: 'pages', element: <ManagementPage kind="pages" /> },
+          { path: 'settings', element: <SettingsPage /> },
+          { path: '*', element: <Navigate to="/admin" replace /> },
+        ]
+      }
+    ]
   },
     {
     path: '/test-ui',

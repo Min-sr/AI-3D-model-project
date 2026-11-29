@@ -1,7 +1,9 @@
 -- Enable pgvector extension for AI embedding support
 CREATE EXTENSION IF NOT EXISTS vector;
 
--- Tạo bảng users
+-- ==========================================
+-- 1. BẢNG USERS
+-- ==========================================
 CREATE TABLE IF NOT EXISTS users (
     id BIGSERIAL PRIMARY KEY,
     email VARCHAR(255) UNIQUE NOT NULL,
@@ -13,8 +15,81 @@ CREATE TABLE IF NOT EXISTS users (
     is_verified BOOLEAN DEFAULT FALSE NOT NULL,
     verification_token VARCHAR(255),
     token_expires_at TIMESTAMP WITH TIME ZONE,
+    reset_password_token VARCHAR(255),
+    reset_password_expires_at TIMESTAMP WITH TIME ZONE,
     dob DATE,
     gender VARCHAR(20),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
+-- ==========================================
+-- 2. BẢNG DANH MỤC (CATEGORIES)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS categories (
+    id SERIAL PRIMARY KEY,
+    parent_id INTEGER REFERENCES categories(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    slug VARCHAR(120) UNIQUE NOT NULL,
+    description VARCHAR(500),
+    status VARCHAR(20) DEFAULT 'ACTIVE'
+);
+
+-- ==========================================
+-- 3. BẢNG SẢN PHẨM (PRODUCTS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS products (
+    id SERIAL PRIMARY KEY,
+    category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    name VARCHAR(255) NOT NULL,
+    slug VARCHAR(255) UNIQUE NOT NULL,
+    description TEXT,
+    price NUMERIC(12, 2) NOT NULL,
+    is_new BOOLEAN DEFAULT TRUE,
+    is_sale BOOLEAN DEFAULT FALSE,
+    discount_percent INTEGER DEFAULT 0,
+    material VARCHAR(100),
+    status VARCHAR(20) DEFAULT 'ACTIVE',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ==========================================
+-- 4. BẢNG BIẾN THỂ (PRODUCT VARIANTS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS product_variants (
+    id SERIAL PRIMARY KEY,
+    product_id INTEGER REFERENCES products(id) ON DELETE CASCADE,
+    color VARCHAR(50) NOT NULL,
+    size VARCHAR(20) NOT NULL,
+    sku VARCHAR(100) UNIQUE NOT NULL,
+    price NUMERIC(12, 2),
+    stock INTEGER DEFAULT 0,
+    status VARCHAR(20) DEFAULT 'ACTIVE'
+);
+
+-- ==========================================
+-- 5. BẢNG ẢNH SẢN PHẨM (PRODUCT IMAGES)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS product_images (
+    id SERIAL PRIMARY KEY,
+    product_id INTEGER REFERENCES products(id) ON DELETE CASCADE,
+    image_url VARCHAR(500) NOT NULL,
+    is_primary BOOLEAN DEFAULT FALSE,
+    sort_order INTEGER DEFAULT 0
+);
+
+-- ==========================================
+-- 6. DỮ LIỆU MẪU DANH MỤC (CATEGORIES SEED)
+-- ==========================================
+INSERT INTO categories (id, name, slug, parent_id) VALUES
+(1, 'Nữ', 'nu', NULL),
+(2, 'Nam', 'nam', NULL),
+(3, 'Phụ Kiện', 'phu-kien', NULL),
+(4, 'Áo', 'nu-ao', 1),
+(5, 'Quần', 'nu-quan', 1),
+(6, 'Váy', 'nu-vay', 1),
+(7, 'Set Đồ', 'nu-set-do', 1),
+(8, 'Áo', 'nam-ao', 2),
+(9, 'Quần', 'nam-quan', 2),
+(10, 'Set Đồ', 'nam-set-do', 2)
+ON CONFLICT (id) DO NOTHING;
