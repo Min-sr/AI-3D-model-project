@@ -12,6 +12,8 @@ class Category(Base):
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="ACTIVE")
     products = relationship("Product", back_populates="category")
+    parent = relationship("Category", remote_side=[id], back_populates="children")
+    children = relationship("Category", back_populates="parent", cascade="all, delete-orphan")
 
 class Product(Base):
     __tablename__ = "products"
