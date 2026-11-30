@@ -15,7 +15,6 @@ import { TestUI } from '@/components/ui/TestUI'
 import {
   DashboardPage,
   ProductManagementPage,
-  //ProductFormPage,
   CategoryManagementPage,
   UserManagementPage,
   OrderManagementPage,
@@ -77,7 +76,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <DashboardPage /> },
           { path: 'orders', element: <OrderManagementPage /> },
-          { path: 'products', element: <ManagementPage kind="products" /> },
+          { path: 'products', element: <ProductManagementPage /> },
           { path: 'categories', element: <CategoryManagementPage /> },
           { path: 'customers', element: <UserManagementPage /> },
           { path: 'reports', element: <ReportsPage /> },

@@ -117,21 +117,23 @@ Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), 
 |   |   |   |   |   |-- AdminModal.tsx             # [ĐÃ CÓ CODE] - Modal thao tác admin
 |   |   |   |   |   |-- AdminSidebar.tsx           # [ĐANG TRỐNG] - Sẽ hiển thị menu điều hướng bên trái trang admin
 |   |   |   |   |   |-- ConnectionNote.tsx         # [ĐÃ CÓ CODE] - Thông báo trạng thái kết nối backend/mock
-|   |   |   |   |   |-- EntityEditor.tsx           # [ĐÃ CÓ CODE] - Form tạo/sửa thực thể đa năng
+|   |   |   |   |   |-- EntityEditor.tsx           # [ĐÃ CÓ CODE] - Adapter tương thích ngược, render ProductModalEditor
 |   |   |   |   |   |-- FormField.tsx              # [ĐÃ CÓ CODE] - Trường nhập liệu form admin
 |   |   |   |   |   |-- PageHeading.tsx            # [ĐÃ CÓ CODE] - Tiêu đề trang admin kèm nút hành động
-|   |   |   |   |   `-- StatsCard.tsx              # [ĐANG TRỐNG] - Sẽ hiển thị thẻ thống kê số liệu trên Dashboard
+|   |   |   |   |   |-- ProductImageUploader.tsx   # [ĐÃ CÓ CODE] - Upload ảnh sản phẩm lên Cloudinary, preview lưới
+|   |   |   |   |   |-- ProductModalEditor.tsx     # [ĐÃ CÓ CODE] - Modal tạo/sửa sản phẩm đầy đủ (dùng apiClient có JWT)
+|   |   |   |   |   |-- StatsCard.tsx              # [ĐANG TRỐNG] - Sẽ hiển thị thẻ thống kê số liệu trên Dashboard
+|   |   |   |   |   `-- VariantEditorSection.tsx   # [ĐÃ CÓ CODE] - Quản lý dynamic biến thể (Màu, Size, SKU, Tồn kho)
 |   |   |   |   |-- pages/
 |   |   |   |   |   |-- AppearancePage.tsx         # [ĐÃ CÓ CODE] - Cấu hình giao diện (banner, màu sắc)
-|   |   |   |   |   |-- CategoryManagementPage.tsx # [ĐANG TRỐNG] - Sẽ quản lý danh sách & CRUD danh mục
+|   |   |   |   |   |-- CategoryManagementPage.tsx # [ĐÃ CÓ CODE] - Quản lý danh sách & CRUD danh mục sản phẩm
 |   |   |   |   |   |-- DashboardPage.tsx          # [ĐÃ CÓ CODE] - Tổng quan quản trị & biểu đồ doanh thu
 |   |   |   |   |   |-- ManagementPage.tsx         # [ĐÃ CÓ CODE] - Quản lý thực thể chung
-|   |   |   |   |   |-- OrderManagementPage.tsx    # [ĐANG TRỐNG] - Sẽ quản lý đơn hàng & đổi trạng thái vận chuyển
-|   |   |   |   |   |-- ProductFormPage.tsx        # [ĐANG TRỐNG] - Sẽ là form thêm/sửa sản phẩm, upload ảnh & file 3D
-|   |   |   |   |   |-- ProductManagementPage.tsx  # [ĐANG TRỐNG] - Sẽ quản lý danh sách sản phẩm (tìm, lọc, xóa, sửa)
+|   |   |   |   |   |-- OrderManagementPage.tsx    # [ĐÃ CÓ CODE] - Quản lý đơn hàng (giao diện mock, chưa có backend)
+|   |   |   |   |   |-- ProductManagementPage.tsx  # [ĐÃ CÓ CODE] - Quản lý danh sách sản phẩm (tìm, lọc, xóa, sửa) - route /admin/products
 |   |   |   |   |   |-- ReportsPage.tsx            # [ĐÃ CÓ CODE] - Xem báo cáo doanh thu & tài chính
 |   |   |   |   |   |-- SettingsPage.tsx           # [ĐÃ CÓ CODE] - Trang cấu hình cửa hàng & email
-|   |   |   |   |   `-- UserManagementPage.tsx     # [ĐANG TRỐNG] - Sẽ quản lý tài khoản & phân quyền user
+|   |   |   |   |   `-- UserManagementPage.tsx     # [ĐÃ CÓ CODE] - Quản lý tài khoản user (tìm kiếm, khóa/mở, đổi role)
 |   |   |   |   |-- services/
 |   |   |   |   |   `-- adminApi.ts                # [ĐANG TRỐNG] - Sẽ gọi API quản trị (thống kê, CRUD admin)
 |   |   |   |   |-- types/
@@ -158,8 +160,8 @@ Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), 
 |   |   |   |       `-- authApi.ts                 # [ĐANG TRỐNG] - Sẽ chứa các hàm API auth độc lập
 |   |   |   |-- cart/                              # [Module Giỏ hàng]
 |   |   |   |   |-- components/
-|   |   |   |   |   |-- CartItem.tsx               # [ĐANG TRỐNG] - Sẽ hiển thị từng dòng sản phẩm trong giỏ
-|   |   |   |   |   `-- CartSummary.tsx            # [ĐANG TRỐNG] - Sẽ hiển thị bảng tạm tính tổng tiền & checkout
+|   |   |   |   |   |-- CartItem.tsx               # [ĐÃ CÓ CODE] - Hiển thị từng dòng sản phẩm trong giỏ
+|   |   |   |   |   `-- CartSummary.tsx            # [ĐÃ CÓ CODE] - Bảng tạm tính tổng tiền & nút checkout
 |   |   |   |   |-- pages/
 |   |   |   |   |   `-- CartPage.tsx               # [ĐÃ CÓ CODE] - Trang xem giỏ hàng đầy đủ
 |   |   |   |   |-- services/
@@ -168,7 +170,12 @@ Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), 
 |   |   |   |       `-- cart.types.ts              # [ĐANG TRỐNG] - Sẽ định nghĩa types cho giỏ hàng
 |   |   |   |-- home/                              # [Module Trang chủ]
 |   |   |   |   |-- components/
-|   |   |   |   |   `-- HeroSection.tsx            # [ĐANG TRỐNG] - Sẽ là banner chính với 3D / visual slider
+|   |   |   |   |   |-- BrandStorySection.tsx      # [ĐÃ CÓ CODE] - Section câu chuyện thương hiệu (ảnh + văn bản)
+|   |   |   |   |   |-- CategoriesGridSection.tsx  # [ĐÃ CÓ CODE] - Lưới 3 danh mục chính (Nữ/Nam/Phụ Kiện)
+|   |   |   |   |   |-- HeroSection.tsx            # [ĐANG TRỐNG] - Sẽ là banner chính với 3D / visual slider
+|   |   |   |   |   |-- LookbookVideoSection.tsx   # [ĐÃ CÓ CODE] - Section video lookbook + VideoModal
+|   |   |   |   |   |-- NewsletterSection.tsx      # [ĐÃ CÓ CODE] - Form đăng ký nhận bản tin qua email
+|   |   |   |   |   `-- TechPromoSection.tsx       # [ĐÃ CÓ CODE] - Promo card AI Stylist & 3D Try-On
 |   |   |   |   `-- pages/
 |   |   |   |       |-- HomePage.tsx               # [ĐÃ CÓ CODE] - Giao diện trang chủ hoàn chỉnh
 |   |   |   |       |-- NotFoundPage.tsx           # [ĐANG TRỐNG] - Sẽ hiển thị trang báo lỗi 404
@@ -187,6 +194,7 @@ Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), 
 |   |   |   |-- products/                          # [Module Sản phẩm]
 |   |   |   |   |-- components/
 |   |   |   |   |   |-- ProductCard.tsx            # [ĐÃ CÓ CODE] - Thẻ hiển thị sản phẩm dạng lưới
+|   |   |   |   |   |-- ProductFilterSidebar.tsx   # [ĐÃ CÓ CODE] - Sidebar bộ lọc (danh mục, giá, size) tách từ ProductListPage
 |   |   |   |   |   |-- ProductGallery.tsx         # [ĐANG TRỐNG] - Sẽ hiển thị bộ sưu tập ảnh thumbnail sản phẩm
 |   |   |   |   |   `-- ProductGrid.tsx            # [ĐÃ CÓ CODE] - Lưới bố cục danh sách sản phẩm
 |   |   |   |   |-- data/
@@ -260,5 +268,5 @@ Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), 
 |-- .env                                           # [ĐÃ CÓ CODE] - Biến môi trường tổng thể dự án
 |-- .env.example                                   # [ĐÃ CÓ CODE] - File mẫu cấu hình môi trường gốc
 |-- .gitignore                                     # [ĐÃ CÓ CODE] - Cấu hình bỏ qua file trong Git
-|-- docker-compose.yml                             # [ĐÃ CÓ CODE] - Cấu hình chạy 3 container: postgres (pgvector), backend, frontend
+|-- docker-compose.yml                             # [ĐÃ CÓ CODE] - Cấu hình chạy 1 container: postgres (pgvector); backend & frontend chạy local
 `-- README.md                                      # [ĐÃ CÓ CODE] - Tài liệu tổng quan dự án & cấu trúc cây thư mục

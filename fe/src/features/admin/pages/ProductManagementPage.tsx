@@ -1,11 +1,10 @@
 //fe/src/features/admin/pages/ProductManagementPage.tsx
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
 import { Plus, Search, Edit3, Trash2, Loader2, Package, RefreshCw } from 'lucide-react'
 import apiClient from '@/services/apiClient'
 import { formatVnd } from '@/utils/format'
 import { Modal } from '@/components/ui/Modal'
-import { EntityEditor } from '../components/EntityEditor'
+import { ProductModalEditor } from '../components/ProductModalEditor'
 
 export function ProductManagementPage() {
   const [products, setProducts] = useState<any[]>([])
@@ -51,10 +50,6 @@ export function ProductManagementPage() {
     p.category_name?.toLowerCase().includes(search.toLowerCase())
   )
 
-  function setOpen(arg0: boolean) {
-    throw new Error('Function not implemented.')
-  }
-
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto">
       {/* Header */}
@@ -78,8 +73,8 @@ export function ProductManagementPage() {
           </button>
 
           <button 
-            onClick={() => { setEditData(null); setOpen(true); }}
-            className="..."
+            onClick={() => { setEditData(null); setOpenEditor(true); }}
+            className="flex items-center gap-2 bg-[#7f0019] text-white px-4 py-2 rounded text-sm font-semibold hover:bg-[#660014] transition-colors"
           >
             <Plus size={16} /> Thêm Sản Phẩm Mới
           </button>
@@ -224,8 +219,7 @@ export function ProductManagementPage() {
           </div>
         </div>
       </Modal>
-      <EntityEditor 
-        kind="products" 
+      <ProductModalEditor 
         open={openEditor} 
         onOpenChange={setOpenEditor} 
         onSuccess={fetchProducts} 
