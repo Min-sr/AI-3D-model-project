@@ -2,6 +2,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import apiClient from '@/services/apiClient'
+import { useWishlistStore } from './wishlistStore';
 
 export interface User {
   id: string | number
@@ -69,6 +70,7 @@ export const useAuthStore = create<AuthState>()(
             localStorage.setItem('accessToken', access_token)
           }
           set({ user, isAuthenticated: true })
+          useWishlistStore.getState().fetchWishlist();
         } catch (error: any) {
           const message = error.response?.data?.detail || error.message || 'Đăng nhập thất bại!'
           throw new Error(message)
@@ -79,6 +81,7 @@ export const useAuthStore = create<AuthState>()(
         try {
           const response = await apiClient.get('/auth/me')
           set({ user: response.data, isAuthenticated: true })
+          useWishlistStore.getState().fetchWishlist();
         } catch {
           localStorage.removeItem('accessToken')
           set({ user: null, isAuthenticated: false })
@@ -88,6 +91,7 @@ export const useAuthStore = create<AuthState>()(
       logout: () => {
         localStorage.removeItem('accessToken')
         set({ user: null, isAuthenticated: false })
+        useWishlistStore.getState().resetWishlist();
       },
     }),
     { name: 'fashion-auth' }

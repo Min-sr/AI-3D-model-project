@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ShoppingBag } from 'lucide-react'
-import { fetchProductById } from '@/features/products' // Gọi API từ file productApi
+import { fetchProductById } from '@/features/products'
 import type { Product } from '../types/product.types'
 import { formatVnd } from '@/utils/format'
 import { useCartStore } from '@/stores/cartStore'
+import { Heart } from 'lucide-react';
+import { useWishlistStore } from '@/stores/wishlistStore';
 
 export function ProductDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -12,6 +14,8 @@ export function ProductDetailPage() {
   const [selectedSize, setSelectedSize] = useState<string | undefined>()
   const [added, setAdded] = useState(false)
   const addItem = useCartStore((s) => s.addItem)
+  const { wishlistIds, toggleWishlist } = useWishlistStore();
+  const isLiked = product ? wishlistIds.includes(product.id) : false;
 
   useEffect(() => {
     const productId = Number(id)
@@ -92,11 +96,35 @@ export function ProductDetailPage() {
             </div>
           )}
 
-          <button type="button" className="btn-primary mt-8 w-full" onClick={handleAdd}>
-            <ShoppingBag size={15} strokeWidth={1.5} />
-            {added ? 'Đã thêm vào giỏ' : 'Thêm vào giỏ hàng'}
-          </button>
-
+            <div className="mt-8 flex gap-3">
+              <button type="button" className="btn-primary flex-1" onClick={handleAdd}>
+                <ShoppingBag size={15} strokeWidth={1.5} />
+                {added ? 'Đã thêm vào giỏ' : 'Thêm vào giỏ hàng'}
+              </button>
+              
+              <button
+                type="button"
+                onClick={() => toggleWishlist(product.id)}
+                className={`w-12 h-12 flex items-center justify-center border transition-colors shrink-0 ${
+                  isLiked 
+                    ? 'border-[#7f0019] bg-[#7f0019]/5 text-[#7f0019]' 
+                    : 'border-gray-200 text-gray-400 hover:border-gray-900 hover:text-gray-900'
+                }`}
+              >
+                <svg 
+                  xmlns="http://www.w3.org/2000/svg" 
+                  width="20" height="20" 
+                  viewBox="0 0 24 24" 
+                  fill={isLiked ? "#7f0019" : "none"} 
+                  stroke={isLiked ? "#7f0019" : "currentColor"} 
+                  strokeWidth="1.5" 
+                  strokeLinecap="round" 
+                  strokeLinejoin="round"
+                >
+                  <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                </svg>
+              </button>
+            </div>
           {added && (
             <Link
               to="/cart"

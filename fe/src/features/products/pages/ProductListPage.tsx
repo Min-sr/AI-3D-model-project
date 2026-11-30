@@ -1,82 +1,68 @@
+// src/features/products/pages/ProductListPage.tsx
 import { useState, useEffect } from 'react';
-import { useParams,  useSearchParams, Link} from 'react-router-dom';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import axios from 'axios';
-import { Heart } from 'lucide-react';
 import { checkProductStatus } from '@/utils/format';
 import { ProductFilterSidebar } from '../components/ProductFilterSidebar';
+import { useWishlistStore } from '@/stores/wishlistStore';
 
 const api = axios.create({ baseURL: 'http://127.0.0.1:8000/api/v1' });
 
 export function ProductListPage() {
-  // Giả sử đường dẫn là /category/:slug (VD: /category/nu)
   const { slug } = useParams(); 
-  const [searchParams] = useSearchParams(); // <-- Lấy param từ URL
-  const filterType = searchParams.get('filter'); // <-- Lấy 'new' hoặc 'sale'
+  const [searchParams] = useSearchParams();
+  const filterType = searchParams.get('filter'); 
   const [products, setProducts] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // State cho Bộ lọc
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [priceRange, setPriceRange] = useState({ min: 0, max: 10000000 });
   const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
   const [currentCategoryId, setCurrentCategoryId] = useState<number | null>(null);
 
+  // Lấy Store ra để quản lý trạng thái trái tim
+  const { wishlistIds, toggleWishlist } = useWishlistStore();
+
   useEffect(() => {
-    // 1. Lấy danh mục (để hiển thị bộ lọc)
     api.get('/categories/').then(res => {
       const all = res.data;
-      // Lấy danh mục đang xem (VD: Nữ)
       const currentRoot = all.find((c: any) => c.slug === slug);
       if (currentRoot) {
-        // Lấy các danh mục con của Nữ (Áo, Quần...)
         setCurrentCategoryId(currentRoot.id);
         const children = all.filter((c: any) => c.parent_id === currentRoot.id);
         setCategories(children);
-      }else {
+      } else {
         setCurrentCategoryId(null); 
       }
     });
 
-    // 2. Lấy sản phẩm
     api.get('/products/').then(res => {
       setProducts(res.data);
       setLoading(false);
     });
   }, [slug]);
 
-  // Xử lý lọc phía Client (có thể đẩy lên Backend sau)
   const filteredProducts = products.filter(p => {
-    // 1. LỌC THEO DANH MỤC MẸ (Nữ, Nam, Phụ Kiện)
     if (currentCategoryId) {
-      // Lấy tất cả ID hợp lệ (bao gồm ID của mẹ và ID của các con)
       const validCategoryIds = [currentCategoryId, ...categories.map((c: any) => c.id)];
-      // Nếu sản phẩm không nằm trong danh sách ID hợp lệ -> Loại
       if (!validCategoryIds.includes(p.category_id)) return false;
     }
-
-    // 2. Lọc theo danh mục con (Checkbox bên trái)
     if (selectedCategory && p.category_id !== selectedCategory) return false;
-
-    // 3. Lọc theo giá
     if (p.price < priceRange.min || p.price > priceRange.max) return false;
-
-    // 4. Lọc theo size
     if (selectedSizes.length > 0) {
       const hasSize = p.variants?.some((v: any) => selectedSizes.includes(v.size));
       if (!hasSize) return false;
     }
-
-    // 5. Lọc theo New/Sale
     if (filterType === 'new' && !p.is_new) return false;
     if (filterType === 'sale' && !p.is_sale) return false;
 
     return true;
   });
+
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '40px 20px', display: 'flex', gap: '40px' }}>
       
-      {/* CỘT TRÁI: BỘ LỌC */}
       <ProductFilterSidebar
         categories={categories}
         selectedCategory={selectedCategory}
@@ -87,7 +73,6 @@ export function ProductListPage() {
         setSelectedSizes={setSelectedSizes}
       />
 
-      {/* CỘT PHẢI: LƯỚI SẢN PHẨM */}
       <main style={{ flex: 1 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <h1 style={{ fontSize: '24px', fontWeight: 300 }}>
@@ -102,49 +87,71 @@ export function ProductListPage() {
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px' }}>
             {filteredProducts.map(p => {
-              // Gọi hàm kiểm tra trạng thái thời gian thực
               const { isSaleActive, isNewActive, finalPrice } = checkProductStatus(p);
+              const isLiked = wishlistIds.includes(p.id);
 
               return (
-                <Link to={`/product/${p.id}`} key={p.id} style={{ position: 'relative', cursor: 'pointer', textDecoration: 'none', color: 'inherit' }} className="product-card">
-                  <div className="product-card-img" style={{ backgroundColor: '#f5f5f5', position: 'relative' }}>
-                    <img src={p.images?.[0]?.image_url || 'https://via.placeholder.com/300'} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    
-                    <div style={{ position: 'absolute', top: '10px', left: '10px', display: 'flex', flexDirection: 'column', gap: '4px', zIndex: 10 }}>
-                      {/* DÙNG BIẾN isNewActive VÀ isSaleActive TỪ HÀM KIỂM TRA */}
-                      {isNewActive && (
-                        <span style={{ background: '#111827', color: 'white', padding: '4px 8px', fontSize: '11px', fontWeight: 'bold' }}>NEW</span>
-                      )}
-                      {isSaleActive && (
-                        <span style={{ background: '#7f0019', color: 'white', padding: '4px 8px', fontSize: '11px', fontWeight: 'bold' }}>SALE {p.discount_percent}%</span>
-                      )}
-                    </div>
-                    
-                    <button style={{ position: 'absolute', top: '10px', right: '10px', background: 'white', borderRadius: '50%', padding: '6px', border: 'none', cursor: 'pointer' }}>
-                      <Heart size={16} color="#7f0019" />
-                    </button>
-                  </div>
+                <div key={p.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column' }}>
                   
-                  <div style={{ padding: '10px 0' }}>
-                    <h3 style={{ fontSize: '14px', marginBottom: '4px', color: '#111' }}>{p.name}</h3>
-                    
-                    {/* HIỂN THỊ GIÁ ĐÃ TÍNH TOÁN */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <p style={{ fontSize: '14px', color: '#7f0019', fontWeight: 'bold' }}>
-                        {finalPrice.toLocaleString('vi-VN')} VND
-                      </p>
-                      {isSaleActive && (
-                        <p style={{ fontSize: '12px', color: '#888', textDecoration: 'line-through' }}>
-                          {Number(p.price).toLocaleString('vi-VN')} VND
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  
-                  <button style={{ width: '100%', padding: '8px', border: '1px solid #ddd', background: 'white', marginTop: '8px', cursor: 'pointer', fontSize: '13px', color: '#111' }}>
-                    Mua Hàng
+                  {/* NÚT TRÁI TIM ĐẶT NGOÀI THẺ LINK ĐỂ KHÔNG BỊ NHẢY TRANG */}
+                  <button 
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      toggleWishlist(p.id);
+                    }}
+                    style={{ 
+                      position: 'absolute', top: '10px', right: '10px', zIndex: 20,
+                      background: 'white', borderRadius: '50%', padding: '6px', border: 'none', 
+                      cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                    }}
+                    aria-label="Thêm vào yêu thích"
+                  >
+                    <svg 
+                      xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" 
+                      fill={isLiked ? "#7f0019" : "none"} 
+                      stroke={isLiked ? "#7f0019" : "#9ca3af"} 
+                      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+                    >
+                      <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                    </svg>
                   </button>
-                </Link>
+
+                  <Link to={`/product/${p.id}`} style={{ cursor: 'pointer', textDecoration: 'none', color: 'inherit' }} className="product-card">
+                    <div className="product-card-img" style={{ backgroundColor: '#f5f5f5', position: 'relative' }}>
+                      <img src={p.images?.[0]?.image_url || 'https://via.placeholder.com/300'} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      
+                      <div style={{ position: 'absolute', top: '10px', left: '10px', display: 'flex', flexDirection: 'column', gap: '4px', zIndex: 10 }}>
+                        {isNewActive && (
+                          <span style={{ background: '#111827', color: 'white', padding: '4px 8px', fontSize: '11px', fontWeight: 'bold' }}>NEW</span>
+                        )}
+                        {isSaleActive && (
+                          <span style={{ background: '#7f0019', color: 'white', padding: '4px 8px', fontSize: '11px', fontWeight: 'bold' }}>SALE {p.discount_percent}%</span>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <div style={{ padding: '10px 0' }}>
+                      <h3 style={{ fontSize: '14px', marginBottom: '4px', color: '#111' }}>{p.name}</h3>
+                      
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <p style={{ fontSize: '14px', color: '#7f0019', fontWeight: 'bold' }}>
+                          {finalPrice.toLocaleString('vi-VN')} VND
+                        </p>
+                        {isSaleActive && (
+                          <p style={{ fontSize: '12px', color: '#888', textDecoration: 'line-through' }}>
+                            {Number(p.price).toLocaleString('vi-VN')} VND
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <button style={{ width: '100%', padding: '8px', border: '1px solid #ddd', background: 'white', marginTop: '8px', cursor: 'pointer', fontSize: '13px', color: '#111' }}>
+                      Mua Hàng
+                    </button>
+                  </Link>
+
+                </div>
               );
             })}
           </div>

@@ -1,5 +1,5 @@
 from datetime import datetime, date
-from sqlalchemy import Boolean, DateTime, Integer, String, func, Date, ForeignKey
+from sqlalchemy import Boolean, DateTime, Integer, String, func, Date, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 
@@ -49,3 +49,16 @@ class Address(Base):
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
 
     user = relationship("User", backref="addresses")
+
+class Wishlist(Base):
+    __tablename__ = "wishlists"
+    
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), nullable=False)
+    
+    # Ràng buộc: Một user không thể thả tim 1 sản phẩm 2 lần
+    __table_args__ = (UniqueConstraint('user_id', 'product_id', name='uq_user_product_wishlist'),)
+
+    # Relationship để lấy thông tin sản phẩm (nếu cần)
+    product = relationship("Product")

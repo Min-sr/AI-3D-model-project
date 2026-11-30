@@ -3,13 +3,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { userApi } from '../services/userApi';
+import { Modal } from '@/components/ui/Modal'; // Import Modal của bạn
 
-// Hàm phụ trợ: Dịch lỗi từ Backend sang Tiếng Việt dễ hiểu (Chống sập trang)
 const parseApiError = (error: any): string => {
   const detail = error.response?.data?.detail;
   if (!detail) return error.message || 'Đã có lỗi xảy ra, vui lòng thử lại!';
   
-  // Nếu là mảng (Lỗi Validation 422 của FastAPI)
   if (Array.isArray(detail)) {
     return detail.map((err: any) => {
       const field = err.loc[err.loc.length - 1];
@@ -36,50 +35,30 @@ export const ProfilePage: React.FC = () => {
   const { user, fetchCurrentUser, logout } = useAuthStore();
   const navigate = useNavigate();
   
-  // Trạng thái hiển thị form
   const [isEditing, setIsEditing] = useState(false);
   const [showPasswordForm, setShowPasswordForm] = useState(false);
 
-  // State Form Thông tin
-  const [formData, setFormData] = useState({
-    fullname: '',
-    phone: '',
-    dob: '',
-    gender: '',
-  });
-
-  // State Form Mật khẩu
-  const [pwdData, setPwdData] = useState({
-    current_password: '',
-    new_password: '',
-    confirm_password: '',
-  });
-
+  const [formData, setFormData] = useState({ fullname: '', phone: '', dob: '', gender: '' });
+  const [pwdData, setPwdData] = useState({ current_password: '', new_password: '', confirm_password: '' });
   const [showPwd, setShowPwd] = useState({ current: false, new: false, confirm: false });
-
-  // State trạng thái (Loading)
   const [loading, setLoading] = useState(false);
   
-  // STATE QUẢN LÝ MODAL THÔNG BÁO LỖI / THÀNH CÔNG
-  const [modal, setModal] = useState<{ isOpen: boolean; type: 'error' | 'success'; message: string }>({
-    isOpen: false,
-    type: 'error',
-    message: '',
+  // Dùng Modal của bạn
+  const [modal, setModal] = useState<{ isOpen: boolean; type: 'error' | 'success'; title: string; message: string }>({
+    isOpen: false, type: 'error', title: '', message: '',
   });
 
-  // Đồng bộ data từ store vào form khi mở form
   useEffect(() => {
     if (user && isEditing) {
       setFormData({
         fullname: user.fullname || '',
         phone: user.phone || '',
-        dob: (user as any).dob ? (user as any).dob.split('T')[0] : '', // Format YYYY-MM-DD
+        dob: (user as any).dob ? (user as any).dob.split('T')[0] : '',
         gender: (user as any).gender || '',
       });
     }
   }, [user, isEditing]);
 
-  // Xử lý lưu thông tin
   const handleUpdateInfo = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -92,23 +71,21 @@ export const ProfilePage: React.FC = () => {
         gender: formData.gender,
       });
       
-      await fetchCurrentUser(); // Load lại thông tin mới vào Store
-      setModal({ isOpen: true, type: 'success', message: 'Cập nhật thông tin thành công!' });
+      await fetchCurrentUser();
+      setModal({ isOpen: true, type: 'success', title: 'Thành công', message: 'Cập nhật thông tin thành công!' });
       setIsEditing(false);
     } catch (err: any) {
-      setModal({ isOpen: true, type: 'error', message: parseApiError(err) });
+      setModal({ isOpen: true, type: 'error', title: 'Thông báo lỗi', message: parseApiError(err) });
     } finally {
       setLoading(false);
     }
   };
 
-  // Xử lý đổi mật khẩu
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // Kiểm tra xác nhận mật khẩu ở Client
     if (pwdData.new_password !== pwdData.confirm_password) {
-      setModal({ isOpen: true, type: 'error', message: 'Mật khẩu xác nhận không khớp!' });
+      setModal({ isOpen: true, type: 'error', title: 'Thông báo lỗi', message: 'Mật khẩu xác nhận không khớp!' });
       return;
     }
     
@@ -120,17 +97,16 @@ export const ProfilePage: React.FC = () => {
         new_password: pwdData.new_password,
       });
       
-      setModal({ isOpen: true, type: 'success', message: res.message });
+      setModal({ isOpen: true, type: 'success', title: 'Thành công', message: res.message });
       setPwdData({ current_password: '', new_password: '', confirm_password: '' });
       setShowPasswordForm(false);
     } catch (err: any) {
-      setModal({ isOpen: true, type: 'error', message: parseApiError(err) });
+      setModal({ isOpen: true, type: 'error', title: 'Thông báo lỗi', message: parseApiError(err) });
     } finally {
       setLoading(false);
     }
   };
 
-  // Xử lý đăng xuất
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -138,16 +114,12 @@ export const ProfilePage: React.FC = () => {
 
   if (!user) return null;
 
-  // GIAO DIỆN
   return (
     <div>
       <h2 className="text-2xl font-bold text-gray-900 mb-6 pb-4 border-b border-gray-200">
         Thông Tin Tài Khoản
       </h2>
 
-      {/* ==========================================
-          TRẠNG THÁI 1: CHỈ XEM
-          ========================================== */}
       {!isEditing && !showPasswordForm && (
         <div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-y-6 gap-x-12 mb-8">
@@ -173,7 +145,6 @@ export const ProfilePage: React.FC = () => {
             </div>
           </div>
 
-          {/* KHU VỰC 2 NÚT: CHỈNH SỬA & ĐĂNG XUẤT (Đã giữ đúng màu bạn muốn) */}
           <div className="flex flex-col sm:flex-row gap-4 w-full md:w-auto">
             <button
               onClick={() => { setIsEditing(true); setShowPasswordForm(false); }}
@@ -191,14 +162,10 @@ export const ProfilePage: React.FC = () => {
         </div>
       )}
 
-      {/* ==========================================
-          TRẠNG THÁI 2: FORM CHỈNH SỬA
-          ========================================== */}
       {(isEditing || showPasswordForm) && (
         <form onSubmit={isEditing && !showPasswordForm ? handleUpdateInfo : handleChangePassword}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             
-            {/* CỘT TRÁI: THÔNG TIN CÁ NHÂN */}
             {isEditing && (
               <div className="space-y-4">
                 <h3 className="font-bold text-lg text-gray-900 mb-2">Thông Tin Tài Khoản</h3>
@@ -256,7 +223,6 @@ export const ProfilePage: React.FC = () => {
               </div>
             )}
 
-            {/* CỘT PHẢI: ĐỔI MẬT KHẨU */}
             {showPasswordForm && (
               <div className="space-y-4">
                 <h3 className="font-bold text-lg text-gray-900 mb-2">Thông Tin Mật Khẩu</h3>
@@ -315,7 +281,6 @@ export const ProfilePage: React.FC = () => {
             )}
           </div>
 
-          {/* CHECKBOX KHU VỰC */}
           <div className="mt-8 space-y-2">
             {isEditing && (
               <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-700">
@@ -330,7 +295,6 @@ export const ProfilePage: React.FC = () => {
             )}
           </div>
 
-          {/* NÚT LƯU / HỦY */}
           <div className="mt-8 flex flex-col gap-3 max-w-md">
             <button 
               type="submit" 
@@ -350,39 +314,15 @@ export const ProfilePage: React.FC = () => {
         </form>
       )}
 
-      {/* ==========================================
-          MODAL THÔNG BÁO (LỖI / THÀNH CÔNG)
-          ========================================== */}
-      {modal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-sm p-6 text-center animate-in fade-in zoom-in duration-200">
-            {modal.type === 'error' ? (
-              <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
-                <i className="fa-solid fa-xmark text-xl"></i>
-              </div>
-            ) : (
-              <div className="w-12 h-12 rounded-full bg-green-100 text-green-600 flex items-center justify-center mx-auto mb-4">
-                <i className="fa-solid fa-check text-xl"></i>
-              </div>
-            )}
-            
-            <h3 className={`text-lg font-bold mb-2 ${modal.type === 'error' ? 'text-red-700' : 'text-green-700'}`}>
-              {modal.type === 'error' ? 'Thông báo lỗi' : 'Thành công'}
-            </h3>
-            
-            <p className="text-sm text-gray-600 mb-6 whitespace-pre-line text-left">
-              {modal.message}
-            </p>
-            
-            <button
-              onClick={() => setModal({ ...modal, isOpen: false })}
-              className="w-full bg-[#7f0019] text-white font-semibold py-2.5 rounded hover:bg-[#5c0013] transition-colors"
-            >
-              Đóng
-            </button>
-          </div>
-        </div>
-      )}
+      {/* GỌI MODAL CỦA BẠN */}
+      <Modal
+        isOpen={modal.isOpen}
+        onClose={() => setModal({ ...modal, isOpen: false })}
+        type={modal.type}
+        title={modal.title}
+      >
+        {modal.message}
+      </Modal>
     </div>
   );
 };

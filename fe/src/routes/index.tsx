@@ -14,6 +14,7 @@ import { ProtectedRoute } from '@/routes/ProtectedRoute'
 import { VerifyEmailPage } from '@/features/auth/pages/VerifyEmailPage'
 import { AccountLayout } from '@/layouts/AccountLayout';
 import { AddressPage } from '@/features/users/pages/AddressPage';
+import { WishlistPage } from '@/features/users/pages/WishlistPage';
 import { TestUI } from '@/components/ui/TestUI'
 import {
   DashboardPage,
@@ -52,6 +53,7 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: <ProfilePage /> },
               { path: 'addresses', element: <AddressPage /> },
+              { path: 'wishlist', element: <WishlistPage /> },
               // Sau này sẽ thêm: 
               // { path: 'orders', element: <OrderHistoryPage /> },
             ]

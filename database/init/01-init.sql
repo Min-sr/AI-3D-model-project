@@ -110,3 +110,10 @@ CREATE TABLE IF NOT EXISTS addresses (
     detail_address VARCHAR(255) NOT NULL,
     is_default BOOLEAN DEFAULT FALSE
 );
+
+CREATE TABLE IF NOT EXISTS wishlists (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    UNIQUE(user_id, product_id)
+);
