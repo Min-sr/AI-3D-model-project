@@ -1,12 +1,13 @@
-import { useRef, useState, useEffect } from 'react'
+//fe/src/features/admin/components/EntityEditor.tsx
+import { useState, useEffect } from 'react'
 import {
-  ImagePlus, Box, X, Check, Info, Plus, Trash2
+  ImagePlus, Box, X, Check, Plus, Trash2
 } from 'lucide-react'
 import type { ManagementKind } from '../types/admin.types'
 import { AdminModal } from './AdminModal'
 import { AdminButton } from './AdminButton'
 import { FormField } from './FormField'
-import { Modal } from '../../../components/ui/Modal' // Component Modal của em
+import { Modal } from '../../../components/ui/Modal'
 import axios from 'axios'
 
 const api = axios.create({ baseURL: 'http://127.0.0.1:8000/api/v1' });
@@ -27,7 +28,6 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
   const [glb, setGlb] = useState('')
   const [loading, setLoading] = useState(false)
   
-  // State quản lý Modal báo lỗi
   const [errorMsg, setErrorMsg] = useState('')
   const [isErrorModalOpen, setIsErrorModalOpen] = useState(false)
 
@@ -36,20 +36,33 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
   const [categoryId, setCategoryId] = useState('')
   const [material, setMaterial] = useState('')
   const [content, setContent] = useState('')
-  
-  // TRẠNG THÁI: Dùng ACTIVE hoặc HIDDEN
   const [status, setStatus] = useState('ACTIVE')
   
   const [variants, setVariants] = useState<any[]>([{ color: '', size: '', sku: '', stock: 0 }])
   const [categories, setCategories] = useState<any[]>([])
+  
+  // State cho New / Sale / Thời gian
   const [isNew, setIsNew] = useState(true);
   const [isSale, setIsSale] = useState(false);
   const [discountPercent, setDiscountPercent] = useState(0);
+  const [newFrom, setNewFrom] = useState('');
+  const [newTo, setNewTo] = useState('');
+  const [saleFrom, setSaleFrom] = useState('');
+  const [saleTo, setSaleTo] = useState('');
 
   const tabs = product
     ? ['Thông tin chung', 'Hình ảnh & 3D', 'Biến thể']
     : ['Nội dung', 'SEO & hiển thị']
-  
+
+  // Hàm format ngày giờ cho input datetime-local
+  const formatDateForInput = (dateString: string | null) => {
+    if (!dateString) return '';
+    try {
+      return new Date(dateString).toISOString().slice(0, 16);
+    } catch {
+      return '';
+    }
+  };
 
   useEffect(() => {
     if (open) {
@@ -76,15 +89,22 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
       setStatus(editData.status || 'ACTIVE')
       setImages(editData.images?.map((img: any) => ({ name: 'Ảnh', url: img.image_url })) || [])
       setVariants(editData.variants?.length > 0 ? editData.variants : [{ color: '', size: '', sku: '', stock: 0 }])
+      
       setIsNew(editData.is_new !== undefined ? editData.is_new : true);
       setIsSale(editData.is_sale !== undefined ? editData.is_sale : false);
       setDiscountPercent(editData.discount_percent || 0);
+      
+      setNewFrom(formatDateForInput(editData.new_from));
+      setNewTo(formatDateForInput(editData.new_to));
+      setSaleFrom(formatDateForInput(editData.sale_from));
+      setSaleTo(formatDateForInput(editData.sale_to));
     } else {
       setName(''); setPrice(''); setMaterial(''); setContent(''); setImages([]); setStatus('ACTIVE'); setCategoryId('');
       setVariants([{ color: '', size: '', sku: '', stock: 0 }]);
       setIsNew(true);
       setIsSale(false);
       setDiscountPercent(0);
+      setNewFrom(''); setNewTo(''); setSaleFrom(''); setSaleTo('');
     }
   }, [editData, open])
 
@@ -128,7 +148,6 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
       setTab('Hình ảnh & 3D'); setIsErrorModalOpen(true); return;
     }
 
-    // KIỂM TRA KỸ TỪNG DÒNG BIẾN THỂ
     let hasVariantError = false;
     for (let i = 0; i < variants.length; i++) {
       const v = variants[i];
@@ -142,7 +161,6 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
     }
     if (hasVariantError) return;
 
-    // Nếu mọi thứ OK thì mới gửi API
     try {
       setLoading(true);
       const payload = {
@@ -152,7 +170,14 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
         price: Number(price),
         material: material,
         description: content || "Đang cập nhật",
-        status: status, // Lấy đúng trạng thái từ nút bấm
+        status: status,
+        is_new: isNew,
+        is_sale: isSale,
+        discount_percent: isSale ? discountPercent : 0,
+        new_from: newFrom || null,   // <-- Gửi ngày giờ
+        new_to: newTo || null,       // <-- Gửi ngày giờ
+        sale_from: saleFrom || null, // <-- Gửi ngày giờ
+        sale_to: saleTo || null,     // <-- Gửi ngày giờ
         image_urls: images.map(img => img.url),
         variants: variants.map((v:any) => ({
           color: v.color, size: v.size, sku: v.sku, stock: Number(v.stock)
@@ -163,26 +188,23 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
         await api.put(`/products/${editData.id}`, payload);
       } else {
         await api.post('/products/', payload);
-         }
+      }
       
       if (onSuccess) onSuccess();
       onOpenChange(false);
 
     } catch (err: any) {
       console.error("Lỗi API:", err);
-      
       let msg = 'Lỗi khi lưu sản phẩm. Vui lòng kiểm tra lại!';
-    
       if (err.response && err.response.data && err.response.data.detail) {
         if (typeof err.response.data.detail === 'string') {
-            msg = err.response.data.detail; // Lấy câu "Mã SKU đã tồn tại..."
+            msg = err.response.data.detail; 
         } else {
             msg = "Dữ liệu không hợp lệ: " + JSON.stringify(err.response.data.detail);
         }
       } else if (err.message === 'Network Error') {
         msg = 'Không thể kết nối đến máy chủ Backend!';
       }
-      
       setErrorMsg(msg); 
       setIsErrorModalOpen(true);
     } finally {
@@ -194,7 +216,6 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
     <>
       <AdminModal open={open} onClose={() => onOpenChange(false)} title={editData ? 'Sửa sản phẩm' : 'Thêm sản phẩm'} description="Thông tin sản phẩm" className="editor-dialog">
         
-        {/* CSS ĐỔI MÀU TAB ĐANG CHỌN THÀNH ĐỎ ĐÔ */}
         <style>{`
           .editor-tabs .admin-btn.selected {
             background-color: #7f0019 !important;
@@ -209,12 +230,11 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
         </div>
 
         <form onSubmit={handleFormSubmit}>
-          <div className="editor-body">
+          <div className="editor-body" style={{ maxHeight: '60vh', overflowY: 'auto' }}>
             
             {tab === 'Thông tin chung' && (
               <div className="form-grid">
                 <FormField label="Tên sản phẩm *" wide>
-                  {/* BỎ required HTML5 ĐỂ DÙNG VALIDATION MODAL */}
                   <input value={name} onChange={(e) => setName(e.target.value)} placeholder="VD: Áo sơ mi trắng..." />
                 </FormField>
                 
@@ -239,7 +259,6 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
                   <input type="number" min={0} value={price} onChange={e => setPrice(e.target.value)} placeholder="VD: 250000" />
                 </FormField>
                 
-                {/* CHỈNH TRẠNG THÁI BẰNG NÚT BẤM CHO DỄ NHÌN */}
                 <FormField label="Trạng thái hiển thị">
                   <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
                     <button 
@@ -262,6 +281,45 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
                 <FormField label="Chất liệu">
                   <input value={material} onChange={e => setMaterial(e.target.value)} placeholder="VD: Cotton, Lụa..." />
                 </FormField>
+
+                {/* === PHẦN LÊN LỊCH NEW === */}
+                <FormField label="Bật nhãn Hàng Mới (NEW)">
+                  <select value={isNew ? 'true' : 'false'} onChange={e => setIsNew(e.target.value === 'true')}>
+                    <option value="true">Có</option>
+                    <option value="false">Không</option>
+                  </select>
+                </FormField>
+                {isNew && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', gridColumn: '1 / -1' }}>
+                    <FormField label="Từ ngày">
+                      <input type="datetime-local" value={newFrom} onChange={e => setNewFrom(e.target.value)} />
+                    </FormField>
+                    <FormField label="Đến ngày">
+                      <input type="datetime-local" value={newTo} onChange={e => setNewTo(e.target.value)} />
+                    </FormField>
+                  </div>
+                )}
+
+                {/* === PHẦN LÊN LỊCH SALE === */}
+                <FormField label="Bật khuyến mãi (SALE)">
+                  <select value={isSale ? 'true' : 'false'} onChange={e => setIsSale(e.target.value === 'true')}>
+                    <option value="false">Không</option>
+                    <option value="true">Có</option>
+                  </select>
+                </FormField>
+                {isSale && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', gridColumn: '1 / -1' }}>
+                    <FormField label="Giảm giá (%)">
+                      <input type="number" min={0} max={100} value={discountPercent} onChange={e => setDiscountPercent(Number(e.target.value))} />
+                    </FormField>
+                    <FormField label="Từ ngày">
+                      <input type="datetime-local" value={saleFrom} onChange={e => setSaleFrom(e.target.value)} />
+                    </FormField>
+                    <FormField label="Đến ngày">
+                      <input type="datetime-local" value={saleTo} onChange={e => setSaleTo(e.target.value)} />
+                    </FormField>
+                  </div>
+                )}
                 
                 <FormField label="Mô tả chi tiết" wide>
                   <textarea rows={4} value={content} onChange={e => setContent(e.target.value)} placeholder="Mô tả về sản phẩm..." />
@@ -350,7 +408,6 @@ export function EntityEditor({ kind, open, onOpenChange, onSuccess, editData }: 
         </form>
       </AdminModal>
 
-      {/* MODAL BÁO LỖI CỦA EM */}
       <Modal isOpen={isErrorModalOpen} onClose={() => setIsErrorModalOpen(false)} type="error" title="Không thể hoàn tất" actionText="Đã hiểu">
         {errorMsg}
       </Modal>

@@ -1,3 +1,4 @@
+//fe/src/features/admin/pages/ManagementPage.tsx
 import { useState, useEffect } from 'react'
 import { Search, Plus, Download, Trash2 } from 'lucide-react'
 import type { ManagementKind } from '../types/admin.types'
@@ -141,7 +142,11 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
 
       {/* MODAL XÁC NHẬN XÓA */}
       <Modal isOpen={isDeleteModalOpen} onClose={() => setIsDeleteModalOpen(false)} title="Xác nhận xóa" type="error" actionText="Xóa ngay">
-        Bạn có chắc chắn muốn xóa sản phẩm này? Hành động này không thể hoàn tác.
+        <p>Bạn có chắc chắn muốn xóa sản phẩm này? Hành động này không thể hoàn tác.</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={() => setIsDeleteModalOpen(false)}>Hủy</Button>
+          <Button variant="primary" size="sm" onClick={confirmDelete}>Xóa ngay</Button>
+        </div>
       </Modal>
     </main>
   )

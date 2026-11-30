@@ -47,6 +47,10 @@ class ProductResponse(BaseModel):
     created_at: datetime
     images: List[ProductImageResponse] = []
     variants: List[ProductVariantResponse] = []
+    new_from: Optional[datetime] = None
+    new_to: Optional[datetime] = None
+    sale_from: Optional[datetime] = None
+    sale_to: Optional[datetime] = None
     class Config:
         from_attributes = True
 
@@ -69,4 +73,8 @@ class ProductCreate(BaseModel):
     material: Optional[str] = None
     image_urls: List[str] = []
     variants: List[ProductVariantCreate] = []
+    new_from: Optional[datetime] = None
+    new_to: Optional[datetime] = None
+    sale_from: Optional[datetime] = None
+    sale_to: Optional[datetime] = None
     status: str = "ACTIVE"

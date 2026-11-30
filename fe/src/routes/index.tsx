@@ -10,10 +10,15 @@ import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { RegisterPage } from '@/features/auth/pages/RegisterPage'
 import { ProfilePage } from '@/features/users/pages/ProfilePage' 
 import { ProtectedRoute } from '@/routes/ProtectedRoute' 
-import { VerifyEmailPage } from '@/features/auth/pages/VerifyEmailPage';
-import { TestUI } from '@/components//ui/TestUI';
+import { VerifyEmailPage } from '@/features/auth/pages/VerifyEmailPage'
+import { TestUI } from '@/components/ui/TestUI'
 import {
   DashboardPage,
+  ProductManagementPage,
+  //ProductFormPage,
+  CategoryManagementPage,
+  UserManagementPage,
+  OrderManagementPage,
   ManagementPage,
   ReportsPage,
   AppearancePage,
@@ -21,7 +26,7 @@ import {
 } from '@/features/admin'
 import { ResetPasswordPage } from '@/features/auth/pages/ResetPasswordPage'
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage'
-import { AdminRoute } from './AdminRoute'; 
+import { AdminRoute } from './AdminRoute'
 
 export const router = createBrowserRouter([
   {
@@ -64,17 +69,17 @@ export const router = createBrowserRouter([
   },
   {
     path: '/admin',
-    element: <AdminRoute />, // <--- BỌC HÀNG RÀO Ở ĐÂY
+    element: <AdminRoute />,
     children: [
       {
         path: '', 
         element: <AdminLayout />, 
         children: [
           { index: true, element: <DashboardPage /> },
-          { path: 'orders', element: <ManagementPage kind="orders" /> },
+          { path: 'orders', element: <OrderManagementPage /> },
           { path: 'products', element: <ManagementPage kind="products" /> },
-          { path: 'categories', element: <ManagementPage kind="categories" /> },
-          { path: 'customers', element: <ManagementPage kind="customers" /> },
+          { path: 'categories', element: <CategoryManagementPage /> },
+          { path: 'customers', element: <UserManagementPage /> },
           { path: 'reports', element: <ReportsPage /> },
           { path: 'appearance', element: <AppearancePage /> },
           { path: 'pages', element: <ManagementPage kind="pages" /> },
@@ -84,7 +89,7 @@ export const router = createBrowserRouter([
       }
     ]
   },
-    {
+  {
     path: '/test-ui',
     element: <TestUI />
   }

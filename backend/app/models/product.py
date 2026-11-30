@@ -28,7 +28,10 @@ class Product(Base):
     status: Mapped[str] = mapped_column(String(20), default="ACTIVE")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-
+    new_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    new_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sale_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sale_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     category = relationship("Category", back_populates="products")
     variants = relationship("ProductVariant", back_populates="product", cascade="all, delete-orphan")
     images = relationship("ProductImage", back_populates="product", cascade="all, delete-orphan")

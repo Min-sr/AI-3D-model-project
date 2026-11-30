@@ -24,7 +24,7 @@ export async function fetchFeaturedProducts(): Promise<Product[]> {
   }
 }
 
-export async function fetchProductsByCategory(slug: string): Promise<Product[]> {
+export async function fetchProductsByCategory(_slug: string): Promise<Product[]> {
   try {
     const { data } = await apiClient.get<any[]>('/products/')
     return data.map((p: any) => ({

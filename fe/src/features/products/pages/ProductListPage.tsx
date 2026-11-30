@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams,  useSearchParams, Link} from 'react-router-dom';
 import axios from 'axios';
 import { Heart } from 'lucide-react';
+import { formatVnd, checkProductStatus } from '@/utils/format';
 
 const api = axios.create({ baseURL: 'http://127.0.0.1:8000/api/v1' });
 
@@ -32,7 +33,7 @@ export function ProductListPage() {
         const children = all.filter((c: any) => c.parent_id === currentRoot.id);
         setCategories(children);
       }else {
-        setCurrentCategoryId(null); // <-- THÊM DÒNG NÀY
+        setCurrentCategoryId(null); 
       }
     });
 
@@ -152,33 +153,52 @@ export function ProductListPage() {
           <p>Đang tải...</p>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px' }}>
-            {filteredProducts.map(p => (
-              <Link to={`/product/${p.id}`} key={p.id} style={{ position: 'relative', cursor: 'pointer' }} className="product-card">
-                <div className="product-card-img" style={{ backgroundColor: '#f5f5f5', position: 'relative' }}>
-                  <img src={p.images?.[0]?.image_url || 'https://via.placeholder.com/300'} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  <div style={{ position: 'absolute', top: '10px', left: '10px', display: 'flex', flexDirection: 'column', gap: '4px', zIndex: 10 }}>
-                    {p.is_new && (
-                      <span style={{ background: '#111827', color: 'white', padding: '4px 8px', fontSize: '11px', fontWeight: 'bold' }}>NEW</span>
-                    )}
-                    {p.is_sale && (
-                      <span style={{ background: '#7f0019', color: 'white', padding: '4px 8px', fontSize: '11px', fontWeight: 'bold' }}>SALE {p.discount_percent}%</span>
-                    )}
+            {filteredProducts.map(p => {
+              // Gọi hàm kiểm tra trạng thái thời gian thực
+              const { isSaleActive, isNewActive, finalPrice } = checkProductStatus(p);
+
+              return (
+                <Link to={`/product/${p.id}`} key={p.id} style={{ position: 'relative', cursor: 'pointer', textDecoration: 'none', color: 'inherit' }} className="product-card">
+                  <div className="product-card-img" style={{ backgroundColor: '#f5f5f5', position: 'relative' }}>
+                    <img src={p.images?.[0]?.image_url || 'https://via.placeholder.com/300'} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    
+                    <div style={{ position: 'absolute', top: '10px', left: '10px', display: 'flex', flexDirection: 'column', gap: '4px', zIndex: 10 }}>
+                      {/* DÙNG BIẾN isNewActive VÀ isSaleActive TỪ HÀM KIỂM TRA */}
+                      {isNewActive && (
+                        <span style={{ background: '#111827', color: 'white', padding: '4px 8px', fontSize: '11px', fontWeight: 'bold' }}>NEW</span>
+                      )}
+                      {isSaleActive && (
+                        <span style={{ background: '#7f0019', color: 'white', padding: '4px 8px', fontSize: '11px', fontWeight: 'bold' }}>SALE {p.discount_percent}%</span>
+                      )}
+                    </div>
+                    
+                    <button style={{ position: 'absolute', top: '10px', right: '10px', background: 'white', borderRadius: '50%', padding: '6px', border: 'none', cursor: 'pointer' }}>
+                      <Heart size={16} color="#7f0019" />
+                    </button>
                   </div>
-                  <button style={{ position: 'absolute', top: '10px', right: '10px', background: 'white', borderRadius: '50%', padding: '6px', border: 'none', cursor: 'pointer' }}>
-                    <Heart size={16} color="#7f0019" />
+                  
+                  <div style={{ padding: '10px 0' }}>
+                    <h3 style={{ fontSize: '14px', marginBottom: '4px', color: '#111' }}>{p.name}</h3>
+                    
+                    {/* HIỂN THỊ GIÁ ĐÃ TÍNH TOÁN */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <p style={{ fontSize: '14px', color: '#7f0019', fontWeight: 'bold' }}>
+                        {finalPrice.toLocaleString('vi-VN')} VND
+                      </p>
+                      {isSaleActive && (
+                        <p style={{ fontSize: '12px', color: '#888', textDecoration: 'line-through' }}>
+                          {Number(p.price).toLocaleString('vi-VN')} VND
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  
+                  <button style={{ width: '100%', padding: '8px', border: '1px solid #ddd', background: 'white', marginTop: '8px', cursor: 'pointer', fontSize: '13px', color: '#111' }}>
+                    Mua Hàng
                   </button>
-                </div>
-                <div style={{ padding: '10px 0' }}>
-                  <h3 style={{ fontSize: '14px', marginBottom: '4px' }}>{p.name}</h3>
-                  <p style={{ fontSize: '14px', color: '#7f0019', fontWeight: 'bold' }}>
-                    {Number(p.price).toLocaleString('vi-VN')} VND
-                  </p>
-                </div>
-                <button style={{ width: '100%', padding: '8px', border: '1px solid #ddd', background: 'white', marginTop: '8px', cursor: 'pointer', fontSize: '13px' }}>
-                  Mua Hàng
-                </button>
-              </Link>
-            ))}
+                </Link>
+              );
+            })}
           </div>
         )}
       </main>

@@ -1,3 +1,4 @@
+from itertools import product
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, UploadFile, File, HTTPException, status
 from sqlalchemy import select, text
@@ -75,7 +76,11 @@ async def create_product(
         is_sale=product_in.is_sale,
         discount_percent=product_in.discount_percent,
         material=product_in.material,
-        status=product_in.status
+        status=product_in.status,
+        new_from=product_in.new_from,
+        new_to=product_in.new_to,
+        sale_from=product_in.sale_from,
+        sale_to=product_in.sale_to
     )
     db.add(new_product)
     await db.flush() # Lấy ID
@@ -129,6 +134,10 @@ async def update_product(product_id: int, product_in: ProductCreate, db: AsyncSe
     product.is_new = product_in.is_new
     product.is_sale = product_in.is_sale
     product.discount_percent = product_in.discount_percent
+    product.new_from = product_in.new_from
+    product.new_to = product_in.new_to
+    product.sale_from = product_in.sale_from
+    product.sale_to = product_in.sale_to
 
     # Xóa ảnh/biến thể cũ
     await db.execute(text("DELETE FROM product_images WHERE product_id = :id"), {"id": product_id})
