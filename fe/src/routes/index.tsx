@@ -12,6 +12,8 @@ import { RegisterPage } from '@/features/auth/pages/RegisterPage'
 import { ProfilePage } from '@/features/users/pages/ProfilePage' 
 import { ProtectedRoute } from '@/routes/ProtectedRoute' 
 import { VerifyEmailPage } from '@/features/auth/pages/VerifyEmailPage'
+import { AccountLayout } from '@/layouts/AccountLayout';
+import { AddressPage } from '@/features/users/pages/AddressPage';
 import { TestUI } from '@/components/ui/TestUI'
 import {
   DashboardPage,
@@ -44,7 +46,16 @@ export const router = createBrowserRouter([
       {
         element: <ProtectedRoute />,
         children: [
-          { path: 'account', element: <ProfilePage /> }
+          {
+            path: 'account',
+            element: <AccountLayout />,
+            children: [
+              { index: true, element: <ProfilePage /> },
+              { path: 'addresses', element: <AddressPage /> },
+              // Sau này sẽ thêm: 
+              // { path: 'orders', element: <OrderHistoryPage /> },
+            ]
+          }
         ]
       },
       { path: 'forgot-password', element: <ForgotPasswordPage /> },

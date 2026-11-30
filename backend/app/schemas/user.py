@@ -70,3 +70,18 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str = Field(..., min_length=6, description="Mật khẩu mới tối thiểu 6 ký tự")
+
+class AddressCreate(BaseModel):
+    receiver_name: str
+    phone: str
+    province: str
+    district: str
+    ward: str
+    detail_address: str
+    is_default: bool = False
+
+class AddressResponse(AddressCreate):
+    id: int
+    user_id: int
+    
+    model_config = ConfigDict(from_attributes=True)

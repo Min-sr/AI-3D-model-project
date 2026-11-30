@@ -97,3 +97,16 @@ INSERT INTO categories (id, name, slug, parent_id) VALUES
 (9, 'Quần', 'nam-quan', 2),
 (10, 'Set Đồ', 'nam-set-do', 2)
 ON CONFLICT (id) DO NOTHING;
+
+-- Tạo bảng địa chỉ (Addresses)
+CREATE TABLE IF NOT EXISTS addresses (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    receiver_name VARCHAR(100) NOT NULL,
+    phone VARCHAR(20) NOT NULL,
+    province VARCHAR(100) NOT NULL,
+    district VARCHAR(100) NOT NULL,
+    ward VARCHAR(100) NOT NULL,
+    detail_address VARCHAR(255) NOT NULL,
+    is_default BOOLEAN DEFAULT FALSE
+);

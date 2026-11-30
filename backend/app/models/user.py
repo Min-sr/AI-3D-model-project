@@ -1,8 +1,7 @@
 from datetime import datetime, date
-from sqlalchemy import Boolean, DateTime, Integer, String, func, Date
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Boolean, DateTime, Integer, String, func, Date, ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
-
 
 class User(Base):
     __tablename__ = "users"
@@ -35,3 +34,18 @@ class User(Base):
 
     def __repr__(self) -> str:
         return f"<User id={self.id} email={self.email} role={self.role}>"
+
+class Address(Base):
+    __tablename__ = "addresses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    receiver_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    phone: Mapped[str] = mapped_column(String(20), nullable=False)
+    province: Mapped[str] = mapped_column(String(100), nullable=False) # Tỉnh/Thành phố
+    district: Mapped[str] = mapped_column(String(100), nullable=False) # Quận/Huyện
+    ward: Mapped[str] = mapped_column(String(100), nullable=False)     # Phường/Xã
+    detail_address: Mapped[str] = mapped_column(String(255), nullable=False) # Số nhà, đường
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    user = relationship("User", backref="addresses")
