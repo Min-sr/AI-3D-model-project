@@ -21,6 +21,7 @@ export function ProductDetailPage() {
     }
     // Gọi hàm fetchProductById (lấy từ productApi.ts)
     void fetchProductById(productId).then((data) => {
+      console.log("Dữ liệu lấy được từ API:", data);
       setProduct(data ?? null)
       setSelectedSize(data?.sizes?.[0])
       setAdded(false)
