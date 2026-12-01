@@ -1,1 +1,200 @@
-export {}
+import apiClient from '@/services/apiClient'
+import type { Order, OrderStatus } from '@/features/orders/types/order.types'
+
+export interface RecentOrderSummary {
+  id: number
+  order_code: string
+  customer_name: string
+  status: OrderStatus
+  total_amount: number
+  created_at: string
+}
+
+export interface BestsellerItem {
+  product_id: number | null
+  product_name: string
+  product_image?: string | null
+  units_sold: number
+  revenue: number
+}
+
+export interface RevenueSeriesPoint {
+  label: string
+  revenue: number
+  orders_count: number
+}
+
+export interface DashboardStats {
+  days: number
+  total_revenue: number
+  total_orders: number
+  total_products: number
+  active_products: number
+  total_customers: number
+  published_pages: number
+  has_appearance_config: boolean
+  recent_orders: RecentOrderSummary[]
+  bestsellers: BestsellerItem[]
+  revenue_series: RevenueSeriesPoint[]
+}
+
+export interface StatusBreakdownItem {
+  status: string
+  orders_count: number
+  total_amount: number
+}
+
+export interface LowStockVariantItem {
+  variant_id: number
+  product_id: number
+  product_name: string
+  color: string
+  size: string
+  sku: string
+  stock: number
+}
+
+export interface CategoryReportItem {
+  category_id: number
+  category_name: string
+  products_count: number
+  total_stock: number
+}
+
+export interface AdminReportsData {
+  days: number
+  revenue_by_status: StatusBreakdownItem[]
+  top_products: BestsellerItem[]
+  low_stock_variants: LowStockVariantItem[]
+  category_breakdown: CategoryReportItem[]
+}
+
+export interface SiteSettingsPayload {
+  store_info: {
+    store_name?: string
+    contact_email?: string
+    contact_phone?: string
+    store_address?: string
+  }
+  appearance_banner: {
+    eyebrow?: string
+    title?: string
+    description?: string
+    cta_text?: string
+    cta_link?: string
+    image_url?: string
+    enabled?: boolean
+  }
+  appearance_sections: {
+    section_title?: string
+    section_content?: string
+    display_order?: number
+    enabled?: boolean
+  }
+  appearance_footer: {
+    footer_note?: string
+    contact_email?: string
+    contact_phone?: string
+    address?: string
+    facebook?: string
+    instagram?: string
+    tiktok?: string
+  }
+}
+
+export interface CmsPageItem {
+  id: number
+  title: string
+  slug: string
+  content: string
+  status: 'PUBLISHED' | 'DRAFT'
+  updated_at: string
+}
+
+export interface CmsPagePayload {
+  title: string
+  slug: string
+  content: string
+  status: 'PUBLISHED' | 'DRAFT'
+}
+
+export const adminApi = {
+  // Orders
+  getOrders: async (params?: { status?: string; keyword?: string }): Promise<Order[]> => {
+    const res = await apiClient.get<Order[]>('/orders/admin/all', { params })
+    return res.data
+  },
+
+  updateOrderStatus: async (orderId: number, status: OrderStatus): Promise<Order> => {
+    const res = await apiClient.patch<Order>(`/orders/admin/${orderId}/status`, { status })
+    return res.data
+  },
+
+  // Analytics
+  getDashboard: async (days = 30): Promise<DashboardStats> => {
+    const res = await apiClient.get<DashboardStats>('/admin/dashboard', { params: { days } })
+    return res.data
+  },
+
+  getReports: async (days = 30): Promise<AdminReportsData> => {
+    const res = await apiClient.get<AdminReportsData>('/admin/reports', { params: { days } })
+    return res.data
+  },
+
+  // Settings & Appearance
+  getPublicSettings: async (): Promise<SiteSettingsPayload> => {
+    const res = await apiClient.get<SiteSettingsPayload>('/settings/public')
+    return res.data
+  },
+
+  getAdminSettings: async (): Promise<SiteSettingsPayload> => {
+    const res = await apiClient.get<SiteSettingsPayload>('/settings/admin')
+    return res.data
+  },
+
+  updateAdminSettings: async (payload: Partial<SiteSettingsPayload>): Promise<SiteSettingsPayload> => {
+    const res = await apiClient.put<SiteSettingsPayload>('/settings/admin', {
+      store_info: payload.store_info || {},
+      appearance_banner: payload.appearance_banner || {},
+      appearance_sections: payload.appearance_sections || {},
+      appearance_footer: payload.appearance_footer || {},
+    })
+    return res.data
+  },
+
+  uploadImage: async (file: File): Promise<string> => {
+    const formData = new FormData()
+    formData.append('file', file)
+    const res = await apiClient.post<{ image_url: string }>('/products/upload-image', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+    return res.data.image_url
+  },
+
+  // CMS Pages
+  getPages: async (includeDraft = true): Promise<CmsPageItem[]> => {
+    const res = await apiClient.get<CmsPageItem[]>('/pages/', {
+      params: { include_draft: includeDraft },
+    })
+    return res.data
+  },
+
+  getPageBySlug: async (slug: string): Promise<CmsPageItem> => {
+    const res = await apiClient.get<CmsPageItem>(`/pages/${slug}`)
+    return res.data
+  },
+
+  createPage: async (payload: CmsPagePayload): Promise<CmsPageItem> => {
+    const res = await apiClient.post<CmsPageItem>('/pages/', payload)
+    return res.data
+  },
+
+  updatePage: async (pageId: number, payload: CmsPagePayload): Promise<CmsPageItem> => {
+    const res = await apiClient.put<CmsPageItem>(`/pages/${pageId}`, payload)
+    return res.data
+  },
+
+  deletePage: async (pageId: number): Promise<void> => {
+    await apiClient.delete(`/pages/${pageId}`)
+  },
+}

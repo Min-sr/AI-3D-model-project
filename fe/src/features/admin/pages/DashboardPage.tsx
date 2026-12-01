@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowUpRight,
@@ -18,47 +18,135 @@ import {
   Store,
   RefreshCw,
 } from 'lucide-react'
+import { formatVnd } from '@/utils/format'
 import { PageHeading } from '../components/PageHeading'
-import { ConnectionNote } from '../components/ConnectionNote'
 import { AdminButton } from '../components/AdminButton'
 import { INSPIRATION_IMAGE } from '../types/admin.types'
+import { adminApi, type DashboardStats } from '../services/adminApi'
 
-const METRICS = [
-  { label: 'Tổng doanh thu', icon: Wallet, unit: 'VNĐ' },
-  { label: 'Tổng đơn hàng', icon: ShoppingBag, unit: 'đơn hàng' },
-  { label: 'Sản phẩm', icon: Package, unit: 'sản phẩm' },
-  { label: 'Khách hàng', icon: Users, unit: 'khách hàng' },
-] as const
+const PERIOD_DAYS: Record<string, number> = {
+  'Hôm nay': 1,
+  '7 ngày qua': 7,
+  '30 ngày qua': 30,
+  '90 ngày qua': 90,
+  'Năm nay': 365,
+}
 
-const SETUP_STEPS = [
-  {
-    title: 'Thêm sản phẩm đầu tiên',
-    desc: 'Đưa bộ sưu tập của bạn lên kệ',
-    path: '/admin/products',
-  },
-  {
-    title: 'Tùy chỉnh giao diện',
-    desc: 'Kể câu chuyện thương hiệu',
-    path: '/admin/appearance',
-  },
-  {
-    title: 'Hoàn thiện nội dung',
-    desc: 'Thông tin & chính sách cửa hàng',
-    path: '/admin/pages',
-  },
-] as const
+const STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Chờ duyệt',
+  SHIPPING: 'Đang giao',
+  COMPLETED: 'Hoàn thành',
+  CANCELLED: 'Đã hủy',
+}
 
 export function DashboardPage() {
   const [period, setPeriod] = useState('30 ngày qua')
-  const [metric, setMetric] = useState('Doanh thu')
+  const [metric, setMetric] = useState<'Doanh thu' | 'Đơn hàng'>('Doanh thu')
+  const [stats, setStats] = useState<DashboardStats | null>(null)
+  const [loading, setLoading] = useState(true)
   const [notice, setNotice] = useState('')
+
+  const days = PERIOD_DAYS[period] ?? 30
+
+  useEffect(() => {
+    let cancelled = false
+    adminApi
+      .getDashboard(days)
+      .then((data) => {
+        if (!cancelled) setStats(data)
+      })
+      .catch((err) => {
+        console.error('Lỗi tải dashboard:', err)
+        if (!cancelled) setNotice('Không thể tải số liệu tổng quan.')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [days])
+
+  const handleExportCsv = () => {
+    if (!stats) return
+    const rows = [
+      ['Chi so', 'Gia tri'],
+      ['Khoang thoi gian (ngay)', String(stats.days)],
+      ['Tong doanh thu (VND)', String(stats.total_revenue)],
+      ['Tong don hang', String(stats.total_orders)],
+      ['San pham dang ban', String(stats.active_products)],
+      ['Khach hang', String(stats.total_customers)],
+    ]
+    const csv = rows.map((r) => r.join(',')).join('\n')
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `dashboard-${stats.days}ngay.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const metricCards = [
+    {
+      label: 'Tổng doanh thu',
+      icon: Wallet,
+      value: stats ? formatVnd(stats.total_revenue) : '—',
+      sub: period.toLowerCase(),
+    },
+    {
+      label: 'Tổng đơn hàng',
+      icon: ShoppingBag,
+      value: stats ? String(stats.total_orders) : '—',
+      sub: 'đơn hàng',
+    },
+    {
+      label: 'Sản phẩm',
+      icon: Package,
+      value: stats ? `${stats.active_products}/${stats.total_products}` : '—',
+      sub: 'đang hiển thị',
+    },
+    {
+      label: 'Khách hàng',
+      icon: Users,
+      value: stats ? String(stats.total_customers) : '—',
+      sub: 'tài khoản',
+    },
+  ]
+
+  const setupSteps = [
+    {
+      title: 'Thêm sản phẩm đầu tiên',
+      desc: 'Đưa bộ sưu tập của bạn lên kệ',
+      path: '/admin/products',
+      done: (stats?.total_products ?? 0) > 0,
+    },
+    {
+      title: 'Tùy chỉnh giao diện',
+      desc: 'Kể câu chuyện thương hiệu',
+      path: '/admin/appearance',
+      done: Boolean(stats?.has_appearance_config),
+    },
+    {
+      title: 'Hoàn thiện nội dung',
+      desc: 'Thông tin & chính sách cửa hàng',
+      path: '/admin/pages',
+      done: (stats?.published_pages ?? 0) > 0,
+    },
+  ]
+  const doneCount = setupSteps.filter((s) => s.done).length
+  const series = stats?.revenue_series || []
+  const maxSeriesValue = Math.max(
+    1,
+    ...series.map((p) => (metric === 'Doanh thu' ? p.revenue : p.orders_count)),
+  )
 
   return (
     <main className="page-content">
       <PageHeading
         eyebrow="KHÔNG GIAN QUẢN TRỊ"
         title="Tổng quan cửa hàng"
-        description="Chào ngày mới, cùng chăm chút cho cửa hàng của bạn."
+        description="Theo dõi doanh thu, đơn hàng và hoạt động kinh doanh theo thời gian thực."
         actions={
           <>
             <div className="select-wrap">
@@ -66,36 +154,23 @@ export function DashboardPage() {
               <select
                 aria-label="Khoảng thời gian"
                 value={period}
-                onChange={(e) => setPeriod(e.target.value)}
+                onChange={(e) => {
+                  setLoading(true)
+                  setPeriod(e.target.value)
+                }}
               >
-                {['Hôm nay', '7 ngày qua', '30 ngày qua', '90 ngày qua', 'Năm nay'].map(
-                  (x) => (
-                    <option key={x}>{x}</option>
-                  ),
-                )}
+                {Object.keys(PERIOD_DAYS).map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
               </select>
               <ChevronDown size={14} />
             </div>
-            <AdminButton
-              variant="outline"
-              onClick={() => setNotice('Chưa có dữ liệu để xuất báo cáo.')}
-            >
+            <AdminButton variant="outline" onClick={handleExportCsv} disabled={!stats}>
               <Download /> Xuất báo cáo
             </AdminButton>
           </>
         }
       />
-
-      <ConnectionNote
-        action={
-          <AdminButton variant="link" to="/admin/settings">
-            Thiết lập <ArrowRight />
-          </AdminButton>
-        }
-      >
-        Cửa hàng chưa kết nối dữ liệu{' '}
-        <span className="note-extra">— Các chỉ số sẽ xuất hiện khi có dữ liệu thực.</span>
-      </ConnectionNote>
 
       {notice && (
         <div role="status" className="inline-notice">
@@ -112,7 +187,7 @@ export function DashboardPage() {
       )}
 
       <div className="metrics-grid">
-        {METRICS.map((m) => (
+        {metricCards.map((m) => (
           <div className="metric-card" key={m.label}>
             <div className="metric-top">
               <span>{m.label}</span>
@@ -120,12 +195,10 @@ export function DashboardPage() {
                 <m.icon size={19} />
               </span>
             </div>
-            <div className="metric-value">
-              — <span>{m.unit}</span>
-            </div>
+            <div className="metric-value">{loading ? '...' : m.value}</div>
             <div className="metric-bottom">
-              <span className="tiny-dash">—</span> Chưa có dữ liệu
-              <span className="metric-period">{period.toLowerCase()}</span>
+              <span>Dữ liệu thực</span>
+              <span className="metric-period">{m.sub}</span>
             </div>
           </div>
         ))}
@@ -136,10 +209,10 @@ export function DashboardPage() {
           <div className="panel-heading">
             <div>
               <h2>Hiệu quả kinh doanh</h2>
-              <p>Doanh thu và đơn hàng theo thời gian</p>
+              <p>Doanh thu và đơn hàng theo ngày</p>
             </div>
             <div className="segmented">
-              {['Doanh thu', 'Đơn hàng'].map((x) => (
+              {(['Doanh thu', 'Đơn hàng'] as const).map((x) => (
                 <AdminButton
                   key={x}
                   variant="ghost"
@@ -152,67 +225,68 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="chart-legend">
-            <span>
-              <i className="legend-current" />
-              {metric}
-            </span>
-            <span>
-              <i className="legend-previous" />
-              Kỳ trước
-            </span>
-            <span className="chart-unit">
-              {metric === 'Doanh thu' ? 'Đơn vị: VNĐ' : 'Đơn vị: đơn hàng'}
-            </span>
-          </div>
-
-          <div className="empty-chart">
-            <div className="chart-y">
-              <span>—</span>
-              <span>—</span>
-              <span>—</span>
-              <span>—</span>
-            </div>
-            <div className="chart-grid">
-              <div />
-              <div />
-              <div />
-              <div />
-              <div className="chart-empty-message">
-                <span className="empty-icon">
-                  <ChartNoAxesCombined size={24} />
-                </span>
-                <strong>Chưa có dữ liệu {metric.toLowerCase()}</strong>
-                <p>Dữ liệu sẽ được cập nhật khi cửa hàng có đơn hàng.</p>
+          {series.length === 0 ? (
+            <div className="empty-chart">
+              <div className="chart-grid">
+                <div className="chart-empty-message">
+                  <span className="empty-icon">
+                    <ChartNoAxesCombined size={24} />
+                  </span>
+                  <strong>Chưa có dữ liệu {metric.toLowerCase()} trong {period.toLowerCase()}</strong>
+                  <p>Biểu đồ sẽ hiển thị khi cửa hàng phát sinh đơn hàng.</p>
+                </div>
               </div>
             </div>
-          </div>
-          <div className="chart-x">
-            <span>Đầu kỳ</span>
-            <span>{period}</span>
-            <span>Cuối kỳ</span>
-          </div>
+          ) : (
+            <div className="mt-6">
+              <div className="h-52 flex items-end gap-3 border-b border-gray-200 pb-3 px-2">
+                {series.map((pt) => {
+                  const val = metric === 'Doanh thu' ? pt.revenue : pt.orders_count
+                  const pct = Math.max(8, Math.round((val / maxSeriesValue) * 100))
+                  return (
+                    <div key={pt.label} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                      <span className="text-[10px] text-gray-500 font-medium">
+                        {metric === 'Doanh thu' ? formatVnd(val) : `${val}`}
+                      </span>
+                      <div
+                        className="w-full max-w-[42px] bg-[#7f0019] rounded-t transition-all"
+                        style={{ height: `${pct}%` }}
+                        title={`${pt.label}: ${metric === 'Doanh thu' ? formatVnd(val) : `${val} đơn`}`}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="flex gap-3 px-2 pt-2">
+                {series.map((pt) => (
+                  <div key={pt.label} className="flex-1 text-center text-xs text-gray-500">
+                    {pt.label}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="getting-started">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">BẮT ĐẦU TỪ NHỮNG ĐIỀU NHỎ</span>
+              <span className="eyebrow">TIẾN ĐỘ THIẾT LẬP</span>
               <h2>Sẵn sàng cho cửa hàng</h2>
             </div>
             <Store size={21} />
           </div>
-          <p>Hoàn thiện cửa hàng theo cách của bạn.</p>
+          <p>Trạng thái hoàn thiện dữ liệu cửa hàng.</p>
           <div className="setup-progress">
             <span>Thiết lập cửa hàng</span>
-            <span>0 / 3</span>
+            <span>{doneCount} / 3</span>
           </div>
           <div className="progress-track">
-            <span />
+            <span style={{ width: `${Math.round((doneCount / 3) * 100)}%`, display: 'block', height: '100%', background: '#7f0019' }} />
           </div>
-          {SETUP_STEPS.map((s, i) => (
+          {setupSteps.map((s, i) => (
             <Link to={s.path} key={s.path} className="setup-item">
-              <span className="setup-number">{i + 1}</span>
+              <span className="setup-number">{s.done ? '✓' : i + 1}</span>
               <span>
                 <strong>{s.title}</strong>
                 <small>{s.desc}</small>
@@ -221,7 +295,7 @@ export function DashboardPage() {
             </Link>
           ))}
           <div className="setup-bottom">
-            <CircleCheck size={15} /> Một khởi đầu tốt, một hành trình dài.
+            <CircleCheck size={15} /> Đã kết nối dữ liệu PostgreSQL thực.
           </div>
         </section>
       </div>
@@ -237,28 +311,41 @@ export function DashboardPage() {
               Xem tất cả <ArrowUpRight />
             </AdminButton>
           </div>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  {['MÃ ĐƠN HÀNG', 'KHÁCH HÀNG', 'TRẠNG THÁI', 'TỔNG TIỀN'].map((t) => (
-                    <th key={t}>{t}</th>
+          {!stats || stats.recent_orders.length === 0 ? (
+            <div className="empty-orders">
+              <span className="empty-icon">
+                <ShoppingBag size={25} />
+              </span>
+              <strong>Chưa có đơn hàng nào</strong>
+              <p>Đơn hàng mới sẽ được hiển thị tại đây.</p>
+            </div>
+          ) : (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    {['MÃ ĐƠN HÀNG', 'KHÁCH HÀNG', 'TRẠNG THÁI', 'TỔNG TIỀN'].map((t) => (
+                      <th key={t}>{t}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.recent_orders.map((ord) => (
+                    <tr key={ord.id}>
+                      <td className="font-mono font-semibold">{ord.order_code}</td>
+                      <td>{ord.customer_name}</td>
+                      <td>{STATUS_LABELS[ord.status] || ord.status}</td>
+                      <td className="font-semibold">{formatVnd(ord.total_amount)}</td>
+                    </tr>
                   ))}
-                </tr>
-              </thead>
-            </table>
-          </div>
-          <div className="empty-orders">
-            <span className="empty-icon">
-              <ShoppingBag size={25} />
-            </span>
-            <strong>Chưa có đơn hàng nào</strong>
-            <p>Đơn hàng mới sẽ được hiển thị tại đây.</p>
-          </div>
+                </tbody>
+              </table>
+            </div>
+          )}
           <div className="panel-footer">
-            <span>Chưa có dữ liệu đơn hàng</span>
+            <span>{stats ? `${stats.recent_orders.length} đơn gần nhất` : 'Đang tải...'}</span>
             <span>
-              <RefreshCw size={12} /> Chờ cập nhật
+              <RefreshCw size={12} /> Dữ liệu thực
             </span>
           </div>
         </section>
@@ -267,23 +354,47 @@ export function DashboardPage() {
           <div className="panel-heading">
             <div>
               <h2>Sản phẩm bán chạy</h2>
-              <p>Những thiết kế được yêu thích nhất</p>
+              <p>Top sản phẩm trong {period.toLowerCase()}</p>
             </div>
             <AdminButton variant="ghost" size="icon" to="/admin/reports" aria-label="Xem báo cáo sản phẩm">
               <ArrowUpRight />
             </AdminButton>
           </div>
-          <div className="bestseller-empty">
-            <span className="empty-icon">
-              <Boxes size={25} />
-            </span>
-            <strong>Chưa có sản phẩm bán chạy</strong>
-            <p>Thứ hạng sẽ xuất hiện khi có doanh số.</p>
-            <AdminButton to="/admin/products" variant="outline">
-              <Plus />
-              Thêm sản phẩm
-            </AdminButton>
-          </div>
+          {!stats || stats.bestsellers.length === 0 ? (
+            <div className="bestseller-empty">
+              <span className="empty-icon">
+                <Boxes size={25} />
+              </span>
+              <strong>Chưa có sản phẩm bán chạy</strong>
+              <p>Thứ hạng sẽ xuất hiện khi có đơn hàng.</p>
+              <AdminButton to="/admin/products" variant="outline">
+                <Plus />
+                Thêm sản phẩm
+              </AdminButton>
+            </div>
+          ) : (
+            <ul className="divide-y divide-gray-100 mt-3">
+              {stats.bestsellers.map((item, idx) => (
+                <li key={`${item.product_name}-${idx}`} className="py-2.5 flex items-center gap-3 text-sm">
+                  <span className="w-6 h-6 rounded-full bg-gray-100 text-gray-700 text-xs font-bold flex items-center justify-center shrink-0">
+                    {idx + 1}
+                  </span>
+                  {item.product_image && (
+                    <img
+                      src={item.product_image}
+                      alt={item.product_name}
+                      className="w-9 h-11 object-cover rounded bg-gray-100 shrink-0"
+                    />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-gray-900 truncate">{item.product_name}</p>
+                    <p className="text-xs text-gray-400">Đã bán: {item.units_sold}</p>
+                  </div>
+                  <span className="font-semibold text-[#7f0019] text-xs">{formatVnd(item.revenue)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </div>
 

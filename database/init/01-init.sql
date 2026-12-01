@@ -190,3 +190,25 @@ CREATE TABLE IF NOT EXISTS reviews (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
     UNIQUE(user_id, product_id, order_id)
 );
+
+-- ==========================================
+-- 10. TẠO BẢNG CÀI ĐẶT HỆ THỐNG (SITE SETTINGS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS site_settings (
+    id SERIAL PRIMARY KEY,
+    key VARCHAR(100) UNIQUE NOT NULL,
+    value JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+-- ==========================================
+-- 11. TẠO BẢNG TRANG NỘI DUNG (CMS PAGES)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS cms_pages (
+    id SERIAL PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    slug VARCHAR(150) UNIQUE NOT NULL,
+    content TEXT NOT NULL DEFAULT '',
+    status VARCHAR(20) NOT NULL DEFAULT 'PUBLISHED',
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);

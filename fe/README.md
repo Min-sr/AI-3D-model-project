@@ -1,12 +1,12 @@
 # MUJI Style – Frontend (React + TypeScript)
 
-Frontend cửa hàng thời trang tối giản, migrate từ Vue sang React.
+Frontend cửa hàng thời trang tối giản xây dựng bằng **React 19 + TypeScript + Vite + Tailwind CSS**.
 
 ## Stack
 
 - React 19 + TypeScript
 - Vite
-- React Router
+- React Router v7
 - Tailwind CSS
 - Axios + Zustand
 - Lucide React
@@ -20,34 +20,39 @@ npm install
 npm run dev
 ```
 
-Mở http://localhost:5173
+Mở `http://localhost:5173`
 
 ## Scripts
 
 | Lệnh | Mô tả |
 |------|--------|
 | `npm run dev` | Dev server |
-| `npm run build` | Typecheck + production build |
+| `npm run build` | Typecheck (`tsc -b`) + production build |
 | `npm run preview` | Preview bản build |
 | `npm run lint` | Oxlint |
 
-## Cấu trúc
+## Cấu trúc chính
 
-```
+```text
 src/
-  components/layout/   Header, Footer
-  features/products/   ProductCard, ProductGrid, mock data, productApi
-  layouts/             MainLayout
-  pages/               Home, Category, Product detail, Cart, placeholders
-  routes/              React Router
-  services/            Axios apiClient
-  stores/              Zustand cart
-  types/, utils/, constants/, styles/
+  components/         Header, Footer, Button, Modal
+  constants/          nav.ts (menu, footer, marquee)
+  features/
+    admin/            Dashboard, Orders, Products, Categories, Users, Reports, Appearance, Pages, Settings
+    auth/             Login, Register, VerifyEmail, ForgotPassword, ResetPassword
+    cart/             CartPage, CartItem, CartSummary
+    home/             HomePage, HeroSection, CategoriesGrid, Lookbook, TechPromo, PlaceholderPage
+    orders/           CheckoutPage, VnpaySandboxPage, OrderHistoryPage, OrderDetailPage, orderApi
+    products/         ProductListPage, ProductDetailPage, ProductGallery, ProductReviewsSection, productApi
+    users/            ProfilePage, AddressPage, WishlistPage, ReviewsPage
+  layouts/            MainLayout, AccountLayout, AdminLayout
+  routes/             React Router + ProtectedRoute + AdminRoute
+  services/           apiClient.ts (Axios + JWT interceptor)
+  stores/             authStore, cartStore, wishlistStore, uiStore
+  utils/              format.ts (formatVnd, checkProductStatus)
 ```
 
 ## Ghi chú
 
-- Dữ liệu sản phẩm đang dùng mock local; `productApi` tự fallback khi backend chưa sẵn sàng.
-- Giỏ hàng lưu bằng Zustand + `localStorage` (`muji-cart`).
-- Source Vue cũ nằm ở `../frontend/` (có thể xóa sau khi xác nhận FE mới ổn).
-- Backend Spring Boot + Docker Compose sẽ thêm ở bước sau.
+- Giao tiếp trực tiếp với FastAPI Backend qua `VITE_API_BASE_URL` (mặc định `http://localhost:8000/api/v1`).
+- Giỏ hàng và danh sách yêu thích đồng bộ trực tiếp với PostgreSQL qua Backend API.

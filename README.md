@@ -1,8 +1,9 @@
 # Fashion Store
 
-Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), `ai-service` (FastAPI, tùy chọn).
+Monorepo: `fe` (React + TypeScript + Vite + Tailwind), `backend` (FastAPI + PostgreSQL pgvector), `ai-service` (FastAPI, mở rộng sau).
+```
 52300043_52300134/
-|-- ai-service/                                    # [Dịch vụ AI / RAG độc lập]
+|-- ai-service/                                    # [Dịch vụ AI / RAG độc lập - Mở rộng sau]
 |   |-- app/
 |   |   |-- api/
 |   |   |   `-- .gitkeep                           # [ĐANG TRỐNG] - API endpoints chatbot & phối đồ
@@ -28,14 +29,18 @@ Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), 
 |   |   |   `-- v1/
 |   |   |       |-- endpoints/
 |   |   |       |   |-- addresses.py               # [ĐÃ CÓ CODE] - CRUD sổ địa chỉ giao hàng của user
+|   |   |       |   |-- admin_analytics.py         # [ĐÃ CÓ CODE] - API Dashboard & Báo cáo thống kê Admin
 |   |   |       |   |-- auth.py                    # [ĐÃ CÓ CODE] - Đăng ký, xác thực mail, login, /me, quên/reset MK
 |   |   |       |   |-- carts.py                   # [ĐÃ CÓ CODE] - Giỏ hàng (/carts, /items, /check-stock)
 |   |   |       |   |-- categories.py              # [ĐÃ CÓ CODE] - Lấy & CRUD danh mục (cha/con)
-|   |   |       |   |-- products.py                # [ĐÃ CÓ CODE] - CRUD sản phẩm, biến thể, upload ảnh Cloudinary
+|   |   |       |   |-- orders.py                  # [ĐÃ CÓ CODE] - Đặt hàng COD/VNPAY, hủy đơn, Admin cập nhật đơn
+|   |   |       |   |-- products.py                # [ĐÃ CÓ CODE] - CRUD sản phẩm, tìm kiếm, biến thể, upload ảnh Cloudinary
+|   |   |       |   |-- reviews.py                 # [ĐÃ CÓ CODE] - Đánh giá sản phẩm đã mua
+|   |   |       |   |-- site.py                    # [ĐÃ CÓ CODE] - Cài đặt cửa hàng, giao diện & CMS pages
 |   |   |       |   |-- users.py                   # [ĐÃ CÓ CODE] - Profile, đổi MK, Admin quản lý user
 |   |   |       |   |-- wishlists.py               # [ĐÃ CÓ CODE] - Danh sách sản phẩm yêu thích
 |   |   |       |   `-- __init__.py                # [ĐÃ CÓ CODE] - Package Endpoints
-|   |   |       |-- router.py                      # [ĐÃ CÓ CODE] - Tổng hợp 7 router v1
+|   |   |       |-- router.py                      # [ĐÃ CÓ CODE] - Tổng hợp toàn bộ router v1
 |   |   |       `-- __init__.py                    # [ĐÃ CÓ CODE] - Package v1
 |   |   |-- core/
 |   |   |   |-- config.py                          # [ĐÃ CÓ CODE] - Cấu hình Pydantic BaseSettings
@@ -43,20 +48,24 @@ Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), 
 |   |   |   |-- security.py                        # [ĐÃ CÓ CODE] - Bcrypt & JWT HS256
 |   |   |   `-- __init__.py                        # [ĐÃ CÓ CODE] - Package Core
 |   |   |-- models/
+|   |   |   |-- order.py                           # [ĐÃ CÓ CODE] - Order, OrderItem, Review
 |   |   |   |-- product.py                         # [ĐÃ CÓ CODE] - Category, Product, ProductVariant, ProductImage, Cart, CartItem
+|   |   |   |-- site.py                            # [ĐÃ CÓ CODE] - SiteSetting, CmsPage
 |   |   |   |-- user.py                            # [ĐÃ CÓ CODE] - User, Address, Wishlist
 |   |   |   `-- __init__.py                        # [ĐÃ CÓ CODE] - Export toàn bộ SQLAlchemy models
 |   |   |-- schemas/
-|   |   |   |-- product.py                         # [ĐÃ CÓ CODE] - Schemas Category, Product, Variant, Image
+|   |   |   |-- admin.py                           # [ĐÃ CÓ CODE] - Schemas Dashboard, Reports, Settings, CMS Pages
+|   |   |   |-- order.py                           # [ĐÃ CÓ CODE] - Schemas Order, Checkout, VNPAY, Review
+|   |   |   |-- product.py                         # [ĐÃ CÓ CODE] - Schemas Category, Product, Variant, Image, Cart
 |   |   |   |-- user.py                            # [ĐÃ CÓ CODE] - Schemas User, Auth, Token, Address
-|   |   |   `-- __init__.py                        # [ĐÃ CÓ CODE] - Export User schemas
+|   |   |   `-- __init__.py                        # [ĐÃ CÓ CODE] - Export schemas
 |   |   |-- services/
-|   |   |   |-- cloudinary_service.py              # [ĐÃ CÓ CODE] - Upload file lên Cloudinary
+|   |   |   |-- cloudinary_service.py              # [ĐÃ CÓ CODE] - Upload ảnh bất đồng bộ lên Cloudinary
 |   |   |   `-- email.py                           # [ĐÃ CÓ CODE] - Gửi mail SMTP (verify & reset password)
 |   |   |-- __init__.py                            # [ĐÃ CÓ CODE] - Package App
 |   |   `-- main.py                                # [ĐÃ CÓ CODE] - Entrypoint FastAPI, CORS, mount /api & /api/v1
 |   |-- .env                                       # [LOCAL - BỊ GITIGNORE] - Biến môi trường Backend
-|   |-- .env.example                               # [ĐÃ CÓ CODE] - Mẫu cấu hình môi trường Backend (cần bổ sung đủ biến)
+|   |-- .env.example                               # [ĐÃ CÓ CODE] - Mẫu cấu hình môi trường Backend
 |   |-- Dockerfile                                 # [ĐÃ CÓ CODE] - Docker image Backend
 |   |-- README.md                                  # [ĐÃ CÓ CODE] - Hướng dẫn chạy Backend
 |   |-- requirements.txt                           # [ĐÃ CÓ CODE] - Thư viện Python Backend
@@ -64,11 +73,11 @@ Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), 
 |
 |-- database/                                      # [Cơ sở dữ liệu PostgreSQL + pgvector]
 |   |-- init/
-|   |   |-- 01-init.sql                            # [ĐÃ CÓ CODE] - Extension pgvector, schema 9 bảng & seed 10 categories
+|   |   |-- 01-init.sql                            # [ĐÃ CÓ CODE] - Extension pgvector, 13 bảng & seed 10 categories
 |   |   `-- .gitkeep                               # [ĐANG TRỐNG]
 |   |-- seeds/
 |   |   `-- .gitkeep                               # [ĐANG TRỐNG]
-|   `-- README.md                                  # [ĐANG TRỐNG] - Tài liệu DB, backup/restore
+|   `-- README.md                                  # [ĐÃ CÓ CODE] - Tài liệu DB, backup/restore & reset volume
 |
 |-- docs/                                          # [Tài liệu kỹ thuật hệ thống]
 |   |-- api-specification.md                       # [ĐÃ CÓ CODE] - Đặc tả API Auth & Users
@@ -128,17 +137,17 @@ Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), 
 |   |   |   |   |   |-- StatsCard.tsx              # [ĐANG TRỐNG]
 |   |   |   |   |   `-- VariantEditorSection.tsx   # [ĐÃ CÓ CODE] - Bảng nhập biến thể (màu, size, SKU, kho)
 |   |   |   |   |-- pages/
-|   |   |   |   |   |-- AppearancePage.tsx         # [ĐÃ CÓ CODE] - UI cấu hình giao diện (tĩnh/mock)
-|   |   |   |   |   |-- CategoryManagementPage.tsx # [ĐÃ CÓ CODE] - Xem danh mục cha/con (chưa có UI CRUD)
-|   |   |   |   |   |-- DashboardPage.tsx          # [ĐÃ CÓ CODE] - UI tổng quan Admin (chưa nối API)
-|   |   |   |   |   |-- ManagementPage.tsx         # [ĐÃ CÓ CODE] - Trang quản lý chung (đang lỗi JWT & /pages)
-|   |   |   |   |   |-- OrderManagementPage.tsx    # [ĐÃ CÓ CODE] - UI quản lý đơn hàng (dữ liệu mock)
+|   |   |   |   |   |-- AppearancePage.tsx         # [ĐÃ CÓ CODE] - Cấu hình giao diện (banner, section, footer)
+|   |   |   |   |   |-- CategoryManagementPage.tsx # [ĐÃ CÓ CODE] - Xem danh mục cha/con
+|   |   |   |   |   |-- DashboardPage.tsx          # [ĐÃ CÓ CODE] - Tổng quan quản trị & biểu đồ doanh thu thật
+|   |   |   |   |   |-- ManagementPage.tsx         # [ĐÃ CÓ CODE] - Quản lý trang nội dung CMS (/admin/pages)
+|   |   |   |   |   |-- OrderManagementPage.tsx    # [ĐÃ CÓ CODE] - Quản lý đơn hàng thật với API
 |   |   |   |   |   |-- ProductManagementPage.tsx  # [ĐÃ CÓ CODE] - CRUD sản phẩm thật với API
-|   |   |   |   |   |-- ReportsPage.tsx            # [ĐÃ CÓ CODE] - UI báo cáo thống kê (chưa nối API)
-|   |   |   |   |   |-- SettingsPage.tsx           # [ĐÃ CÓ CODE] - UI cài đặt cửa hàng (tĩnh)
+|   |   |   |   |   |-- ReportsPage.tsx            # [ĐÃ CÓ CODE] - Báo cáo doanh thu, tồn kho thấp & danh mục
+|   |   |   |   |   |-- SettingsPage.tsx           # [ĐÃ CÓ CODE] - Cấu hình cửa hàng (nối API)
 |   |   |   |   |   `-- UserManagementPage.tsx     # [ĐÃ CÓ CODE] - Quản lý tài khoản user thật với API
 |   |   |   |   |-- services/
-|   |   |   |   |   `-- adminApi.ts                # [ĐANG TRỐNG]
+|   |   |   |   |   `-- adminApi.ts                # [ĐÃ CÓ CODE] - API Admin (Orders, Dashboard, Reports, Settings, Pages)
 |   |   |   |   |-- types/
 |   |   |   |   |   `-- admin.types.ts             # [ĐÃ CÓ CODE] - Config cột & type quản trị
 |   |   |   |   |-- index.ts                       # [ĐÃ CÓ CODE] - Export module Admin
@@ -188,24 +197,26 @@ Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), 
 |   |   |   |   |-- components/
 |   |   |   |   |   `-- .gitkeep                   # [ĐANG TRỐNG]
 |   |   |   |   |-- pages/
-|   |   |   |   |   |-- CheckoutPage.tsx           # [ĐANG TRỐNG] - Trang thanh toán (COD / VNPAY)
-|   |   |   |   |   |-- OrderDetailPage.tsx        # [ĐANG TRỐNG] - Chi tiết đơn hàng
-|   |   |   |   |   `-- OrderHistoryPage.tsx       # [ĐANG TRỐNG] - Lịch sử đơn hàng (/account/orders)
+|   |   |   |   |   |-- CheckoutPage.tsx           # [ĐÃ CÓ CODE] - Trang thanh toán (COD / VNPAY)
+|   |   |   |   |   |-- OrderDetailPage.tsx        # [ĐÃ CÓ CODE] - Chi tiết đơn hàng & đánh giá sản phẩm
+|   |   |   |   |   |-- OrderHistoryPage.tsx       # [ĐÃ CÓ CODE] - Lịch sử đơn hàng (/account/orders)
+|   |   |   |   |   `-- VnpaySandboxPage.tsx       # [ĐÃ CÓ CODE] - Cổng mô phỏng VNPAY & xử lý return URL
 |   |   |   |   |-- services/
-|   |   |   |   |   `-- orderApi.ts                # [ĐANG TRỐNG]
+|   |   |   |   |   `-- orderApi.ts                # [ĐÃ CÓ CODE] - API đơn hàng, VNPAY & đánh giá
 |   |   |   |   `-- types/
-|   |   |   |       `-- order.types.ts             # [ĐANG TRỐNG]
+|   |   |   |       `-- order.types.ts             # [ĐÃ CÓ CODE] - Types Order, Checkout, Review
 |   |   |   |-- products/
 |   |   |   |   |-- components/
 |   |   |   |   |   |-- ProductCard.tsx            # [ĐÃ CÓ CODE] - Thẻ sản phẩm + wishlist
 |   |   |   |   |   |-- ProductFilterSidebar.tsx   # [ĐÃ CÓ CODE] - Bộ lọc danh mục, giá, size
-|   |   |   |   |   |-- ProductGallery.tsx         # [ĐANG TRỐNG]
-|   |   |   |   |   `-- ProductGrid.tsx            # [ĐÃ CÓ CODE] - Lưới sản phẩm
+|   |   |   |   |   |-- ProductGallery.tsx         # [ĐÃ CÓ CODE] - Bộ sưu tập nhiều ảnh + thumbnail
+|   |   |   |   |   |-- ProductGrid.tsx            # [ĐÃ CÓ CODE] - Lưới sản phẩm
+|   |   |   |   |   `-- ProductReviewsSection.tsx  # [ĐÃ CÓ CODE] - Hiển thị đánh giá sản phẩm
 |   |   |   |   |-- data/
 |   |   |   |   |   `-- mockProducts.ts            # [ĐÃ CÓ CODE] - Dữ liệu mẫu offline
 |   |   |   |   |-- pages/
-|   |   |   |   |   |-- ProductDetailPage.tsx      # [ĐÃ CÓ CODE] - Chi tiết sản phẩm (chọn màu/size/kho)
-|   |   |   |   |   `-- ProductListPage.tsx        # [ĐÃ CÓ CODE] - Danh sách & lọc sản phẩm
+|   |   |   |   |   |-- ProductDetailPage.tsx      # [ĐÃ CÓ CODE] - Chi tiết sản phẩm (gallery, biến thể, review)
+|   |   |   |   |   `-- ProductListPage.tsx        # [ĐÃ CÓ CODE] - Danh sách, tìm kiếm & lọc sản phẩm
 |   |   |   |   |-- services/
 |   |   |   |   |   `-- productApi.ts              # [ĐÃ CÓ CODE] - Gọi API sản phẩm
 |   |   |   |   |-- types/
@@ -217,6 +228,7 @@ Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), 
 |   |   |   |   |-- pages/
 |   |   |   |   |   |-- AddressPage.tsx            # [ĐÃ CÓ CODE] - Sổ địa chỉ giao hàng
 |   |   |   |   |   |-- ProfilePage.tsx            # [ĐÃ CÓ CODE] - Hồ sơ & đổi mật khẩu
+|   |   |   |   |   |-- ReviewsPage.tsx            # [ĐÃ CÓ CODE] - Đánh giá sản phẩm đã mua (/account/reviews)
 |   |   |   |   |   `-- WishlistPage.tsx           # [ĐÃ CÓ CODE] - Danh sách yêu thích
 |   |   |   |   `-- services/
 |   |   |   |       |-- addressApi.ts              # [ĐÃ CÓ CODE] - API sổ địa chỉ
@@ -280,3 +292,4 @@ Monorepo: `fe` (React + Vite + Three.js), `be` (FastAPI + PostgreSQL pgvector), 
 |-- .gitignore                                     # [ĐÃ CÓ CODE]
 |-- docker-compose.yml                             # [ĐÃ CÓ CODE]
 `-- README.md                                      # [ĐÃ CÓ CODE]
+```
