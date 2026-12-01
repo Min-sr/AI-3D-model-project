@@ -4,6 +4,7 @@ import { useParams } from 'react-router-dom'
 import { ShoppingBag } from 'lucide-react'
 import { fetchProductById } from '@/features/products'
 import { ProductGallery } from '../components/ProductGallery'
+import { ProductReviewsSection } from '../components/ProductReviewsSection'
 import type { Product } from '../types/product.types'
 import { discountPercent, formatVnd } from '@/utils/format'
 import { useCartStore } from '@/stores/cartStore'
@@ -330,6 +331,8 @@ export function ProductDetailPage() {
           </div>
         </div>
       </div>
+
+      <ProductReviewsSection key={product.id} productId={product.id} />
     </div>
   )
 }

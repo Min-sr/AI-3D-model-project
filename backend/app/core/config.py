@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     CLOUDINARY_API_KEY: str = ""
     CLOUDINARY_API_SECRET: str = ""
 
+    # VNPAY (tùy chọn — để trống sẽ dùng chế độ Sandbox Mock nội bộ)
+    VNPAY_TMN_CODE: str = ""
+    VNPAY_HASH_SECRET: str = ""
+    VNPAY_URL: str = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
+    VNPAY_RETURN_URL: str = ""
+
     @model_validator(mode="after")
     def assemble_db_url(self) -> "Settings":
         if not self.DATABASE_URL:

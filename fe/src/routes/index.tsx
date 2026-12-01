@@ -15,6 +15,11 @@ import { VerifyEmailPage } from '@/features/auth/pages/VerifyEmailPage'
 import { AccountLayout } from '@/layouts/AccountLayout';
 import { AddressPage } from '@/features/users/pages/AddressPage';
 import { WishlistPage } from '@/features/users/pages/WishlistPage';
+import { ReviewsPage } from '@/features/users/pages/ReviewsPage';
+import { CheckoutPage } from '@/features/orders/pages/CheckoutPage';
+import { OrderHistoryPage } from '@/features/orders/pages/OrderHistoryPage';
+import { OrderDetailPage } from '@/features/orders/pages/OrderDetailPage';
+import { VnpaySandboxPage } from '@/features/orders/pages/VnpaySandboxPage';
 import { TestUI } from '@/components/ui/TestUI'
 import {
   DashboardPage,
@@ -47,22 +52,26 @@ export const router = createBrowserRouter([
       {
         element: <ProtectedRoute />,
         children: [
+          { path: 'checkout', element: <CheckoutPage /> },
+          { path: 'payment/vnpay-mock', element: <VnpaySandboxPage /> },
+          { path: 'payment/vnpay-return', element: <VnpaySandboxPage /> },
           {
             path: 'account',
             element: <AccountLayout />,
             children: [
               { index: true, element: <ProfilePage /> },
+              { path: 'orders', element: <OrderHistoryPage /> },
+              { path: 'orders/:id', element: <OrderDetailPage /> },
               { path: 'addresses', element: <AddressPage /> },
               { path: 'wishlist', element: <WishlistPage /> },
-              // Sau này sẽ thêm: 
-              // { path: 'orders', element: <OrderHistoryPage /> },
+              { path: 'reviews', element: <ReviewsPage /> },
             ]
           }
         ]
       },
       { path: 'forgot-password', element: <ForgotPasswordPage /> },
       { path: 'reset-password', element: <ResetPasswordPage /> },
-      { path: 'orders', element: <PlaceholderPage title="Theo dõi đơn hàng" /> },
+      { path: 'orders', element: <Navigate to="/account/orders" replace /> },
       { path: 'returns', element: <PlaceholderPage title="Đổi trả & Hoàn tiền" /> },
       { path: 'support', element: <PlaceholderPage title="Hỗ trợ khách hàng" /> },
       { path: 'about', element: <PlaceholderPage title="Câu chuyện thương hiệu" /> },

@@ -139,3 +139,54 @@ CREATE TABLE IF NOT EXISTS cart_items (
 );
 
 SELECT setval('categories_id_seq', (SELECT MAX(id) FROM categories));
+
+-- ==========================================
+-- 7. TẠO BẢNG ĐƠN HÀNG (ORDERS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS orders (
+    id SERIAL PRIMARY KEY,
+    order_code VARCHAR(50) UNIQUE NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    receiver_name VARCHAR(100) NOT NULL,
+    phone VARCHAR(20) NOT NULL,
+    shipping_address VARCHAR(500) NOT NULL,
+    note TEXT,
+    total_amount NUMERIC(12, 2) NOT NULL,
+    payment_method VARCHAR(20) NOT NULL DEFAULT 'COD',
+    payment_status VARCHAR(20) NOT NULL DEFAULT 'UNPAID',
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    vnpay_txn_ref VARCHAR(100),
+    paid_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+-- ==========================================
+-- 8. TẠO BẢNG CHI TIẾT ĐƠN HÀNG (ORDER ITEMS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS order_items (
+    id SERIAL PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+    product_name VARCHAR(255) NOT NULL,
+    product_image VARCHAR(500),
+    size VARCHAR(20),
+    color VARCHAR(50),
+    unit_price NUMERIC(12, 2) NOT NULL,
+    quantity INTEGER NOT NULL,
+    subtotal NUMERIC(12, 2) NOT NULL
+);
+
+-- ==========================================
+-- 9. TẠO BẢNG ĐÁNH GIÁ SẢN PHẨM (REVIEWS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS reviews (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+    comment TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    UNIQUE(user_id, product_id, order_id)
+);

@@ -1,14 +1,17 @@
 // src/features/cart/pages/CartPage.tsx
 import { useEffect, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ShoppingBag } from 'lucide-react'
 import { useCartStore } from '@/stores/cartStore'
+import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
 import { CartItem } from '../components/CartItem'
 import { CartSummary } from '../components/CartSummary'
 import apiClient from '@/services/apiClient'
 
 export function CartPage() {
+  const navigate = useNavigate()
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const items = useCartStore((s) => s.items)
   const fetchCart = useCartStore((s) => s.fetchCart)
   const updateQuantity = useCartStore((s) => s.updateQuantity)
@@ -19,6 +22,9 @@ export function CartPage() {
 
   // Hàm kiểm tra kho (Đồng bộ Real-time)
   const syncStock = useCallback(async () => {
+    if (!useAuthStore.getState().isAuthenticated || !localStorage.getItem('accessToken')) {
+      return
+    }
     try {
       const res = await apiClient.get('/carts/check-stock')
       if (res.data.has_errors) {
@@ -94,7 +100,18 @@ export function CartPage() {
       </ul>
       <CartSummary
         totalAmount={totalAmount()}
-        onCheckout={() => alert("Tính năng Checkout đang kết nối với cổng thanh toán!")}
+        onCheckout={() => {
+          if (!isAuthenticated || !localStorage.getItem('accessToken')) {
+            showModal({
+              type: 'error',
+              title: 'Chưa đăng nhập',
+              message: 'Vui lòng đăng nhập để tiến hành thanh toán!',
+            })
+            navigate('/login')
+            return
+          }
+          navigate('/checkout')
+        }}
       />
     </div>
   )
