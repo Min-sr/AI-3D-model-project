@@ -12,4 +12,5 @@ export interface Product {
   isBestseller?: boolean
   aiTag?: string | null
   categorySlug?: string
+  variants?: any[]
 }

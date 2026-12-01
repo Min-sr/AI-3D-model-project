@@ -142,8 +142,24 @@ async def upload_image(
 async def create_product(
     product_in: ProductCreate,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_active_admin),   # ✅ BẢO VỆ
+    _: User = Depends(get_current_active_admin),
 ):
+    # 1. KIỂM TRA BIẾN THỂ (Chặn sản phẩm không có biến thể)
+    if not product_in.variants or len(product_in.variants) == 0:
+        raise HTTPException(
+            status_code=400, 
+            detail="Sản phẩm bắt buộc phải có ít nhất 1 biến thể (Màu, Size, Tồn kho)."
+        )
+    
+    # 2. KIỂM TRA DỮ LIỆU BIẾN THỂ KHÔNG ĐƯỢC ĐỂ TRỐNG
+    for variant in product_in.variants:
+        if not variant.color or not variant.size or not variant.sku:
+            raise HTTPException(
+                status_code=400,
+                detail="Vui lòng điền đầy đủ thông tin cho tất cả các biến thể (Màu, Size, Mã SKU)."
+            )
+
+    # 3. Tạo sản phẩm
     new_product = Product(
         category_id=product_in.category_id,
         name=product_in.name,
@@ -203,7 +219,6 @@ async def create_product(
     product.category_name = _build_category_name(product.category)
     return product
 
-
 # ============================================================
 # 6. SỬA SẢN PHẨM — ADMIN (KHÔNG đổi slug)
 # ============================================================
@@ -212,13 +227,29 @@ async def update_product(
     product_id: int,
     product_in: ProductCreate,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_active_admin),   # ✅ BẢO VỆ
+    _: User = Depends(get_current_active_admin),
 ):
     stmt = select(Product).where(Product.id == product_id)
     product = (await db.execute(stmt)).scalar_one_or_none()
     if not product:
         raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
 
+    # 1. KIỂM TRA BIẾN THỂ (Chặn sản phẩm không có biến thể)
+    if not product_in.variants or len(product_in.variants) == 0:
+        raise HTTPException(
+            status_code=400, 
+            detail="Sản phẩm bắt buộc phải có ít nhất 1 biến thể (Màu, Size, Tồn kho)."
+        )
+    
+    # 2. KIỂM TRA DỮ LIỆU BIẾN THỂ KHÔNG ĐƯỢC ĐỂ TRỐNG
+    for variant in product_in.variants:
+        if not variant.color or not variant.size or not variant.sku:
+            raise HTTPException(
+                status_code=400,
+                detail="Vui lòng điền đầy đủ thông tin cho tất cả các biến thể (Màu, Size, Mã SKU)."
+            )
+
+    # 3. Cập nhật thông tin sản phẩm
     product.name = product_in.name
     product.price = product_in.price
     product.category_id = product_in.category_id
@@ -232,7 +263,7 @@ async def update_product(
     product.new_to = product_in.new_to
     product.sale_from = product_in.sale_from
     product.sale_to = product_in.sale_to
-    # ⚠️ KHÔNG đổi slug — giữ nguyên như đã chốt
+    # Không đổi slug
 
     # Xóa ảnh/biến thể cũ
     await db.execute(text("DELETE FROM product_images WHERE product_id = :id"), {"id": product_id})

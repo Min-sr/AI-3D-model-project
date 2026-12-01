@@ -1,26 +1,26 @@
 // src/App.tsx
 import { RouterProvider } from 'react-router-dom'
 import { router } from '@/routes'
-import { Modal } from '@/components/ui/Modal' // Gọi Modal của bạn
-import { useWishlistStore } from '@/stores/wishlistStore'
+import { Modal } from '@/components/ui/Modal'
+import { useUIStore } from '@/stores/uiStore'
 
 function App() {
-  const { modal, closeModal } = useWishlistStore()
+  const { isOpen, type, title, message, actionText, onConfirm, closeModal } = useUIStore()
 
   return (
     <>
       <RouterProvider router={router} />
       
-      {/* Modal Dùng Chung */}
+      {/* GỌI FILE MODAL CỦA BẠN */}
       <Modal
-        isOpen={modal.isOpen}
+        isOpen={isOpen}
         onClose={closeModal}
-        type={modal.type}
-        title={modal.title}
-        onConfirm={modal.onConfirm}
-        actionText={modal.type === 'confirm' ? 'Đồng ý xóa' : 'Đóng'}
+        type={type}
+        title={title}
+        actionText={actionText}
+        onConfirm={onConfirm}
       >
-        {modal.message}
+        {message}
       </Modal>
     </>
   )

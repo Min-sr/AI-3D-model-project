@@ -25,7 +25,14 @@ export function VariantEditorSection({
   }
 
   const handleRemoveRow = (index: number) => {
-    setVariants(variants.filter((_, i) => i !== index))
+    if (variants.length <= 1) {
+      alert("Sản phẩm phải có ít nhất 1 biến thể. Không thể xóa dòng cuối cùng!");
+      return;
+    }
+    
+    // Còn lại thì cho phép xóa bình thường
+    const newVariants = variants.filter((_, i) => i !== index);
+    setVariants(newVariants);
   }
 
   const handleFieldChange = (

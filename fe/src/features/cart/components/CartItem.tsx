@@ -1,6 +1,8 @@
+// src/features/cart/components/CartItem.tsx
 import { Link } from 'react-router-dom'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { formatVnd } from '@/utils/format'
+import { useUIStore } from '@/stores/uiStore'
 
 export type CartItemProps = {
   item: {
@@ -15,11 +17,42 @@ export type CartItemProps = {
     size?: string
     color?: string
   }
-  onUpdateQuantity: (productId: number, quantity: number, size?: string) => void
+  onUpdateQuantity: (productId: number, quantity: number, size?: string) => Promise<void>
   onRemove: (productId: number, size?: string) => void
 }
 
 export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
+  const { showModal } = useUIStore()
+
+  // Hàm xử lý khi bấm nút Tăng (+)
+  const handleIncrease = async () => {
+    try {
+      await onUpdateQuantity(item.product.id, item.quantity + 1, item.size)
+    } catch (error: any) {
+      // Backend sẽ trả về lỗi 400 với câu "Chỉ còn X sản phẩm trong kho."
+      const msg = error.response?.data?.detail || 'Không thể tăng số lượng. Có thể sản phẩm đã hết hàng!'
+      showModal({
+        type: 'error',
+        title: 'Không thể thêm',
+        message: msg
+      })
+    }
+  }
+
+  // Hàm xử lý khi bấm nút Giảm (-)
+  const handleDecrease = async () => {
+    try {
+      await onUpdateQuantity(item.product.id, item.quantity - 1, item.size)
+    } catch (error: any) {
+      const msg = error.response?.data?.detail || 'Có lỗi xảy ra khi cập nhật số lượng.'
+      showModal({
+        type: 'error',
+        title: 'Lỗi',
+        message: msg
+      })
+    }
+  }
+
   return (
     <li className="py-6 flex gap-4 md:gap-6">
       <Link to={`/product/${item.product.id}`} className="w-24 md:w-28 flex-shrink-0 bg-gray-50">
@@ -49,7 +82,7 @@ export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
             <button
               type="button"
               className="p-2 text-gray-600 hover:text-gray-900"
-              onClick={() => onUpdateQuantity(item.product.id, item.quantity - 1, item.size)}
+              onClick={handleDecrease}
               aria-label="Giảm số lượng"
             >
               <Minus size={14} strokeWidth={1.5} />
@@ -58,7 +91,7 @@ export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
             <button
               type="button"
               className="p-2 text-gray-600 hover:text-gray-900"
-              onClick={() => onUpdateQuantity(item.product.id, item.quantity + 1, item.size)}
+              onClick={handleIncrease}
               aria-label="Tăng số lượng"
             >
               <Plus size={14} strokeWidth={1.5} />

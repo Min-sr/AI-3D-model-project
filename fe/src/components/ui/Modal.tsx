@@ -66,7 +66,7 @@ export const Modal: React.FC<ModalProps> = ({
               className={`w-full py-3 rounded font-semibold text-white transition-colors duration-200 
                 ${type === 'success' ? 'bg-[#7f0019] hover:bg-[#5c0013]' : 'bg-gray-800 hover:bg-gray-900'}`}
             >
-              {actionText || (type === 'success' ? 'Đóng' : 'Thử lại')}
+              {type === 'success' ? 'Đóng' : (actionText || 'Thử lại')}
             </button>
           )
         )}

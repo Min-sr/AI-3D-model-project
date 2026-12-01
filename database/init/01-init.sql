@@ -117,3 +117,23 @@ CREATE TABLE IF NOT EXISTS wishlists (
     product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
     UNIQUE(user_id, product_id)
 );
+-- ==========================================
+-- TẠO BẢNG GIỎ HÀNG (CARTS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS carts (
+    id SERIAL PRIMARY KEY,
+    user_id BIGINT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- ==========================================
+-- TẠO BẢNG CHI TIẾT GIỎ HÀNG (CART ITEMS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS cart_items (
+    id SERIAL PRIMARY KEY,
+    cart_id INTEGER NOT NULL REFERENCES carts(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    quantity INTEGER DEFAULT 1,
+    size VARCHAR(20),
+    color VARCHAR(50),
+    UNIQUE(cart_id, product_id, size)
+);
