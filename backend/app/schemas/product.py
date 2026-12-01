@@ -1,16 +1,36 @@
-from pydantic import BaseModel, ConfigDict
-from typing import Optional, List
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Optional, List, Literal
 from datetime import datetime
+
+class CategoryBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    slug: str = Field(..., min_length=1, max_length=120)
+    parent_id: Optional[int] = None
+    description: Optional[str] = Field(None, max_length=500)
+    status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
+
+
+class CategoryCreate(CategoryBase):
+    pass
+
+
+class CategoryUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    slug: Optional[str] = Field(None, min_length=1, max_length=120)
+    parent_id: Optional[int] = None
+    description: Optional[str] = Field(None, max_length=500)
+    status: Optional[Literal["ACTIVE", "INACTIVE"]] = None
+
 
 class CategoryResponse(BaseModel):
     id: int
     name: str
     slug: str
     parent_id: Optional[int] = None
+    description: Optional[str] = None
     status: str
     category_name: Optional[str] = None
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class ProductVariantResponse(BaseModel):
     id: int

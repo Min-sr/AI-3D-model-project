@@ -118,6 +118,23 @@ export interface CmsPagePayload {
   status: 'PUBLISHED' | 'DRAFT'
 }
 
+export interface CategoryItem {
+  id: number
+  name: string
+  slug: string
+  parent_id: number | null
+  description?: string | null
+  status: 'ACTIVE' | 'INACTIVE' | string
+}
+
+export interface CategoryPayload {
+  name: string
+  slug: string
+  parent_id: number | null
+  description?: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+}
+
 export const adminApi = {
   // Orders
   getOrders: async (params?: { status?: string; keyword?: string }): Promise<Order[]> => {
@@ -196,5 +213,27 @@ export const adminApi = {
 
   deletePage: async (pageId: number): Promise<void> => {
     await apiClient.delete(`/pages/${pageId}`)
+  },
+
+  // Categories
+  getCategories: async (includeInactive = true): Promise<CategoryItem[]> => {
+    const res = await apiClient.get<CategoryItem[]>('/categories/', {
+      params: { include_inactive: includeInactive },
+    })
+    return res.data
+  },
+
+  createCategory: async (payload: CategoryPayload): Promise<CategoryItem> => {
+    const res = await apiClient.post<CategoryItem>('/categories/', payload)
+    return res.data
+  },
+
+  updateCategory: async (categoryId: number, payload: Partial<CategoryPayload>): Promise<CategoryItem> => {
+    const res = await apiClient.put<CategoryItem>(`/categories/${categoryId}`, payload)
+    return res.data
+  },
+
+  deleteCategory: async (categoryId: number): Promise<void> => {
+    await apiClient.delete(`/categories/${categoryId}`)
   },
 }
