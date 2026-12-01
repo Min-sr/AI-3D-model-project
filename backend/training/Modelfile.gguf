@@ -1,0 +1,22 @@
+# Modelfile cho model Qwen2.5-0.5B LoRA đã fine-tune & convert sang GGUF
+# Chạy sau khi có file ./outputs/muji-stylist-qwen2.5-0.5b-q8_0.gguf:
+#   ollama create muji-stylist -f Modelfile.gguf
+
+FROM ./outputs/muji-stylist-qwen2.5-0.5b-q8_0.gguf
+
+TEMPLATE """{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{- range .Messages }}{{- if eq .Role "user" }}<|im_start|>user
+{{ .Content }}<|im_end|>
+{{ else if eq .Role "assistant" }}<|im_start|>assistant
+{{ .Content }}<|im_end|>
+{{ end }}{{- end }}<|im_start|>assistant
+"""
+
+PARAMETER stop "<|im_start|>"
+PARAMETER stop "<|im_end|>"
+PARAMETER temperature 0.2
+PARAMETER top_p 0.9
+PARAMETER num_ctx 4096
+
+SYSTEM """Bạn là bộ phân tích yêu cầu thời trang cho cửa hàng MUJI. Hãy trích xuất câu nói của khách hàng thành JSON thuần theo schema: {"intent": "search_product|size_advice|outfit_advice|general_chat", "tags": [], "exclude_tags": [], "exclude_material": null, "material": null, "color": null, "height_cm": null, "weight_kg": null, "max_price": null, "need_outfit": false, "search_query": ""}. Chỉ sử dụng tag hợp lệ trong danh mục chuẩn và chỉ trả về JSON."""

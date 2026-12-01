@@ -1,0 +1,331 @@
+import { useEffect, useState } from 'react'
+import { Check, Loader2, Ruler, Sparkles, X } from 'lucide-react'
+import { aiApi } from '@/features/ai-assistant/services/aiApi'
+import type {
+  ProductSizeChartResponse,
+  SizeAdviceResult,
+} from '@/features/ai-assistant/types/ai.types'
+
+interface ProductSizeGuideModalProps {
+  open: boolean
+  onClose: () => void
+  productId: number
+  productName: string
+  availableSizes: string[]
+  onSelectSize?: (size: string) => void
+}
+
+function formatRange(
+  min?: number | null,
+  max?: number | null,
+  unit = ''
+): string {
+  if (min == null && max == null) return '—'
+  if (min != null && max != null) return `${min} - ${max}${unit}`
+  if (min != null) return `Từ ${min}${unit}`
+  return `Đến ${max}${unit}`
+}
+
+export function ProductSizeGuideModal({
+  open,
+  onClose,
+  productId,
+  productName,
+  availableSizes,
+  onSelectSize,
+}: ProductSizeGuideModalProps) {
+  const [chart, setChart] = useState<ProductSizeChartResponse | null>(null)
+  const [loadedProductId, setLoadedProductId] = useState<number | null>(null)
+
+  const [heightCm, setHeightCm] = useState('')
+  const [weightKg, setWeightKg] = useState('')
+  const [advice, setAdvice] = useState<SizeAdviceResult | null>(null)
+  const [advising, setAdvising] = useState(false)
+  const [adviceError, setAdviceError] = useState('')
+
+  const loadingChart = open && loadedProductId !== productId
+
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    aiApi
+      .getProductSizeChart(productId)
+      .then((res) => {
+        if (!cancelled) {
+          setChart(res)
+          setLoadedProductId(productId)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setChart(null)
+          setLoadedProductId(productId)
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [open, productId])
+
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
+  if (!open) return null
+
+  const handleCalculateSize = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const h = heightCm.trim() ? Number(heightCm) : undefined
+    const w = weightKg.trim() ? Number(weightKg) : undefined
+
+    if (!h && !w) {
+      setAdviceError('Vui lòng nhập ít nhất chiều cao (cm) hoặc cân nặng (kg).')
+      return
+    }
+    if (h !== undefined && (Number.isNaN(h) || h < 100 || h > 230)) {
+      setAdviceError('Chiều cao hợp lệ trong khoảng 100 - 230 cm.')
+      return
+    }
+    if (w !== undefined && (Number.isNaN(w) || w < 25 || w > 200)) {
+      setAdviceError('Cân nặng hợp lệ trong khoảng 25 - 200 kg.')
+      return
+    }
+
+    try {
+      setAdvising(true)
+      setAdviceError('')
+      const res = await aiApi.getSizeAdvice({
+        product_id: productId,
+        height_cm: h,
+        weight_kg: w,
+      })
+      setAdvice(res)
+      if (!res) {
+        setAdviceError('Chưa tìm được size phù hợp từ bảng thông số hiện tại.')
+      }
+    } catch {
+      setAdviceError('Không thể tính gợi ý size lúc này. Vui lòng thử lại.')
+    } finally {
+      setAdvising(false)
+    }
+  }
+
+  const canApplyRecommended = Boolean(
+    advice?.recommended_size &&
+      onSelectSize &&
+      availableSizes.some(
+        (s) => s.toUpperCase() === advice.recommended_size.toUpperCase()
+      )
+  )
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div
+        className="relative w-full max-w-2xl overflow-hidden rounded-xl bg-white shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Bảng Size & Gợi ý chọn Size"
+      >
+        <div className="flex items-start justify-between border-b border-gray-100 px-6 py-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Ruler size={17} className="text-[#7f0019]" />
+              <h2 className="text-base font-medium text-gray-900">
+                Bảng Size &amp; Tư vấn kích cỡ
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+              {productName}{' '}
+              {chart && (
+                <span className="ml-1 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] text-gray-600">
+                  {chart.source === 'product'
+                    ? 'Bảng Size riêng của sản phẩm'
+                    : 'Bảng Size chuẩn MUJI'}
+                </span>
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng bảng size"
+            className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="max-h-[75vh] space-y-5 overflow-y-auto px-6 py-5">
+          {/* Công cụ nhập số đo gợi ý Size */}
+          <form
+            onSubmit={handleCalculateSize}
+            className="rounded-xl border border-gray-200 bg-[#fafafa] p-4"
+          >
+            <div className="mb-3 flex items-center gap-1.5 text-xs font-medium text-gray-900">
+              <Sparkles size={14} className="text-[#7f0019]" />
+              <span>Nhập số đo cơ thể để gợi ý Size nhanh</span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+              <div>
+                <label className="mb-1 block text-[11px] text-gray-600">
+                  Chiều cao (cm)
+                </label>
+                <input
+                  type="number"
+                  min={100}
+                  max={230}
+                  value={heightCm}
+                  onChange={(e) => setHeightCm(e.target.value)}
+                  placeholder="VD: 165"
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs outline-none focus:border-[#7f0019]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] text-gray-600">
+                  Cân nặng (kg)
+                </label>
+                <input
+                  type="number"
+                  min={25}
+                  max={200}
+                  value={weightKg}
+                  onChange={(e) => setWeightKg(e.target.value)}
+                  placeholder="VD: 55"
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs outline-none focus:border-[#7f0019]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={advising}
+                className="flex h-[34px] items-center justify-center gap-1.5 rounded-lg bg-[#7f0019] px-4 text-xs font-medium text-white transition-colors hover:bg-[#5c0013] disabled:opacity-50"
+              >
+                {advising ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" /> Đang tính...
+                  </>
+                ) : (
+                  'Gợi ý Size'
+                )}
+              </button>
+            </div>
+
+            {adviceError && (
+              <p className="mt-2.5 text-xs text-red-600">{adviceError}</p>
+            )}
+
+            {advice && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5">
+                <div>
+                  <p className="text-xs font-semibold text-emerald-900">
+                    Size phù hợp: {advice.recommended_size}
+                    {advice.note ? ` — ${advice.note}` : ''}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-emerald-800">
+                    {advice.fit_reason}
+                  </p>
+                </div>
+
+                {canApplyRecommended && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const matched = availableSizes.find(
+                        (s) =>
+                          s.toUpperCase() ===
+                          advice.recommended_size.toUpperCase()
+                      )
+                      if (matched && onSelectSize) {
+                        onSelectSize(matched)
+                        onClose()
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-800"
+                  >
+                    <Check size={13} /> Chọn Size {advice.recommended_size}
+                  </button>
+                )}
+              </div>
+            )}
+          </form>
+
+          {/* Bảng thông số */}
+          {loadingChart ? (
+            <div className="flex items-center justify-center gap-2 py-8 text-xs text-gray-500">
+              <Loader2 size={15} className="animate-spin text-[#7f0019]" />
+              <span>Đang tải bảng size...</span>
+            </div>
+          ) : !chart || chart.rows.length === 0 ? (
+            <p className="py-6 text-center text-xs text-gray-500">
+              Sản phẩm chưa có thông số bảng size chi tiết.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-gray-200">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-gray-200 bg-gray-50 text-[11px] font-medium text-gray-600">
+                    <th className="px-3 py-2.5">Size</th>
+                    <th className="px-3 py-2.5">Chiều cao</th>
+                    <th className="px-3 py-2.5">Cân nặng</th>
+                    <th className="px-3 py-2.5">Ngực / Eo</th>
+                    <th className="px-3 py-2.5">Form dáng / Ghi chú</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {chart.rows.map((row) => {
+                    const isHighlighted =
+                      advice?.recommended_size?.toUpperCase() ===
+                      row.size.toUpperCase()
+                    return (
+                      <tr
+                        key={row.size}
+                        className={`border-b border-gray-100 last:border-b-0 ${
+                          isHighlighted ? 'bg-amber-50/80 font-medium' : 'bg-white'
+                        }`}
+                      >
+                        <td className="px-3 py-2.5 font-semibold text-gray-900">
+                          {row.size}
+                          {isHighlighted && (
+                            <span className="ml-1.5 rounded bg-[#7f0019] px-1.5 py-0.5 text-[9px] text-white">
+                              Gợi ý
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-gray-700">
+                          {formatRange(row.height_min, row.height_max, ' cm')}
+                        </td>
+                        <td className="px-3 py-2.5 text-gray-700">
+                          {formatRange(row.weight_min, row.weight_max, ' kg')}
+                        </td>
+                        <td className="px-3 py-2.5 text-gray-700">
+                          {formatRange(row.chest_min, row.chest_max, ' cm')}
+                        </td>
+                        <td className="px-3 py-2.5 text-gray-500">
+                          {row.note || '—'}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

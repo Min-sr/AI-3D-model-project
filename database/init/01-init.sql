@@ -221,3 +221,87 @@ CREATE TABLE IF NOT EXISTS newsletter_subscribers (
     email VARCHAR(255) UNIQUE NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
+
+-- ==========================================
+-- 13. BẢNG METADATA AI & BẢNG SIZE SẢN PHẨM
+-- ==========================================
+CREATE TABLE IF NOT EXISTS product_ai_metadata (
+    product_id INTEGER PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
+    ai_context TEXT NOT NULL DEFAULT '',
+    size_chart JSONB NOT NULL DEFAULT '[]'::jsonb,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+-- ==========================================
+-- 14. BẢNG STYLE TAGS (CONTROLLED VOCABULARY + 5 CẶP ĐỐI LẬP)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS style_tags (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(80) UNIQUE NOT NULL,
+    slug VARCHAR(100) UNIQUE NOT NULL,
+    tag_group VARCHAR(50) NOT NULL,
+    pair_key VARCHAR(50),
+    opposite_tag_id INTEGER REFERENCES style_tags(id) ON DELETE SET NULL
+);
+
+INSERT INTO style_tags (id, name, slug, tag_group, pair_key, opposite_tag_id) VALUES
+(1, 'Đơn giản', 'don-gian', 'Cặp đối lập', 'simple_luxury', NULL),
+(2, 'Quý phái', 'quy-phai', 'Cặp đối lập', 'simple_luxury', NULL),
+(3, 'Mát mẻ', 'mat-me', 'Cặp đối lập', 'cool_warm', NULL),
+(4, 'Ấm áp', 'am-ap', 'Cặp đối lập', 'cool_warm', NULL),
+(5, 'Thanh lịch', 'thanh-lich', 'Cặp đối lập', 'dynamic_elegant', NULL),
+(6, 'Năng động', 'nang-dong', 'Cặp đối lập', 'dynamic_elegant', NULL),
+(7, 'Dễ thương', 'de-thuong', 'Cặp đối lập', 'cute_mature', NULL),
+(8, 'Trưởng thành', 'truong-thanh', 'Cặp đối lập', 'cute_mature', NULL),
+(9, 'Trong sáng', 'trong-sang', 'Cặp đối lập', 'innocent_sensual', NULL),
+(10, 'Gợi cảm', 'goi-cam', 'Cặp đối lập', 'innocent_sensual', NULL),
+(11, 'Tối giản', 'toi-gian', 'Phong cách', NULL, NULL),
+(12, 'Streetwear', 'streetwear', 'Phong cách', NULL, NULL),
+(13, 'Vintage', 'vintage', 'Phong cách', NULL, NULL),
+(14, 'Hàn Quốc', 'han-quoc', 'Phong cách', NULL, NULL),
+(15, 'Preppy / Học đường', 'preppy', 'Phong cách', NULL, NULL),
+(16, 'Y2K', 'y2k', 'Phong cách', NULL, NULL),
+(17, 'Đi làm / Công sở', 'di-lam', 'Bối cảnh', NULL, NULL),
+(18, 'Đi học', 'di-hoc', 'Bối cảnh', NULL, NULL),
+(19, 'Đi chơi / Dạo phố', 'di-choi', 'Bối cảnh', NULL, NULL),
+(20, 'Dự tiệc', 'du-tiec', 'Bối cảnh', NULL, NULL),
+(21, 'Ở nhà', 'o-nha', 'Bối cảnh', NULL, NULL),
+(22, 'Mùa hè', 'mua-he', 'Bối cảnh', NULL, NULL),
+(23, 'Mùa đông', 'mua-dong', 'Bối cảnh', NULL, NULL),
+(24, 'Du lịch / Đi biển', 'du-lich', 'Bối cảnh', NULL, NULL)
+ON CONFLICT (id) DO NOTHING;
+
+UPDATE style_tags SET opposite_tag_id = CASE id
+    WHEN 1 THEN 2 WHEN 2 THEN 1
+    WHEN 3 THEN 4 WHEN 4 THEN 3
+    WHEN 5 THEN 6 WHEN 6 THEN 5
+    WHEN 7 THEN 8 WHEN 8 THEN 7
+    WHEN 9 THEN 10 WHEN 10 THEN 9
+    ELSE opposite_tag_id
+END
+WHERE id BETWEEN 1 AND 10;
+
+SELECT setval('style_tags_id_seq', (SELECT MAX(id) FROM style_tags));
+
+-- ==========================================
+-- 15. BẢNG GẮN TAG CHO TỪNG BIẾN THỂ (VARIANT TAGS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS product_variant_tags (
+    variant_id INTEGER NOT NULL REFERENCES product_variants(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES style_tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (variant_id, tag_id)
+);
+
+-- ==========================================
+-- 16. BẢNG VECTOR EMBEDDING CHO TỪNG BIẾN THỂ (PGVECTOR)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS product_variant_embeddings (
+    variant_id INTEGER PRIMARY KEY REFERENCES product_variants(id) ON DELETE CASCADE,
+    source_text TEXT NOT NULL DEFAULT '',
+    embedding vector(1024) NOT NULL,
+    model_name VARCHAR(100) NOT NULL DEFAULT 'BAAI/bge-m3',
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_variant_embeddings_hnsw
+    ON product_variant_embeddings USING hnsw (embedding vector_cosine_ops);

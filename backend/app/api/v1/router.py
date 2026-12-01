@@ -11,6 +11,8 @@ from app.api.v1.endpoints import (
     reviews,
     admin_analytics,
     site,
+    ai_admin,
+    ai_client,
 )
 
 api_router = APIRouter()
@@ -25,3 +27,5 @@ api_router.include_router(orders.router)
 api_router.include_router(reviews.router)
 api_router.include_router(admin_analytics.router)
 api_router.include_router(site.router)
+api_router.include_router(ai_admin.router)
+api_router.include_router(ai_client.router)

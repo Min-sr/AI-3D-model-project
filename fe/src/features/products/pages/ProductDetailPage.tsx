@@ -1,10 +1,11 @@
 // src/features/products/pages/ProductDetailPage.tsx
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { ShoppingBag } from 'lucide-react'
+import { Ruler, ShoppingBag } from 'lucide-react'
 import { fetchProductById } from '@/features/products'
 import { ProductGallery } from '../components/ProductGallery'
 import { ProductReviewsSection } from '../components/ProductReviewsSection'
+import { ProductSizeGuideModal } from '../components/ProductSizeGuideModal'
 import type { Product } from '../types/product.types'
 import { discountPercent, formatVnd } from '@/utils/format'
 import { useCartStore } from '@/stores/cartStore'
@@ -27,6 +28,7 @@ export function ProductDetailPage() {
   const [selectedSize, setSelectedSize] = useState<string | undefined>()
   const [selectedColor, setSelectedColor] = useState<string | undefined>()
   const [added, setAdded] = useState(false)
+  const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false)
 
   const addItem = useCartStore((s) => s.addItem)
   const { wishlistIds, toggleWishlist } = useWishlistStore()
@@ -266,7 +268,16 @@ export function ProductDetailPage() {
           {/* CHỌN SIZE */}
           {displaySizes.length > 0 && (
             <div className="mt-6">
-              <p className="text-[10px] tracking-widest uppercase text-gray-500 mb-3">Size</p>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <p className="text-[10px] tracking-widest uppercase text-gray-500">Size</p>
+                <button
+                  type="button"
+                  onClick={() => setIsSizeGuideOpen(true)}
+                  className="inline-flex items-center gap-1 text-[11px] text-gray-600 underline underline-offset-2 transition-colors hover:text-[#7f0019]"
+                >
+                  <Ruler size={12} /> Bảng Size &amp; Gợi ý AI
+                </button>
+              </div>
               <div className="flex flex-wrap gap-2">
                 {displaySizes.map((size) => {
                   const clickable = isSizeClickable(size);
@@ -333,6 +344,24 @@ export function ProductDetailPage() {
       </div>
 
       <ProductReviewsSection key={product.id} productId={product.id} />
+
+      <ProductSizeGuideModal
+        open={isSizeGuideOpen}
+        onClose={() => setIsSizeGuideOpen(false)}
+        productId={product.id}
+        productName={product.name}
+        availableSizes={displaySizes}
+        onSelectSize={(size) => {
+          setAdded(false)
+          setSelectedSize(size)
+          if (selectedColor && !hasVariant(selectedColor, size)) {
+            const firstColorForSize = variants.find(
+              (v) => v.size === size && v.color
+            )?.color
+            setSelectedColor(firstColorForSize ?? undefined)
+          }
+        }}
+      />
     </div>
   )
 }

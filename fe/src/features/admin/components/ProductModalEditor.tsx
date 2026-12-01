@@ -1,5 +1,6 @@
+// fe/src/features/admin/components/ProductModalEditor.tsx
 import { useState, useEffect } from 'react'
-import { Check } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { AdminModal } from './AdminModal'
 import { AdminButton } from './AdminButton'
 import { FormField } from './FormField'
@@ -8,6 +9,16 @@ import { ProductImageUploader } from './ProductImageUploader'
 import type { ProductImageItem } from './ProductImageUploader'
 import { VariantEditorSection } from './VariantEditorSection'
 import type { VariantItem } from './VariantEditorSection'
+import {
+  ProductAiContextTab,
+  ProductSizeChartTab,
+  ProductVariantTagsTab,
+} from './ProductAiTabs'
+import {
+  adminApi,
+  type SizeChartRow,
+  type StyleTagItem,
+} from '../services/adminApi'
 import apiClient from '@/services/apiClient'
 
 export type ProductModalEditorProps = {
@@ -88,26 +99,116 @@ function ProductModalEditorContent({
   const [saleFrom, setSaleFrom] = useState(() => formatDateForInput(editData?.sale_from))
   const [saleTo, setSaleTo] = useState(() => formatDateForInput(editData?.sale_to))
 
-  const tabs = ['Thông tin chung', 'Hình ảnh & 3D', 'Biến thể']
+  // State cho Thông tin AI, Bảng Size & Style Tags
+  const [aiContext, setAiContext] = useState('')
+  const [sizeChart, setSizeChart] = useState<SizeChartRow[]>([])
+  const [embeddingCount, setEmbeddingCount] = useState(0)
+  const [styleTags, setStyleTags] = useState<StyleTagItem[]>([])
+  const [variantTagsBySku, setVariantTagsBySku] = useState<Record<string, number[]>>({})
+  const [aiDataLoaded, setAiDataLoaded] = useState(() => !editData?.id)
+
+  // State mini-modal thêm Tag mới
+  const [newTagModalOpen, setNewTagModalOpen] = useState(false)
+  const [newTagName, setNewTagName] = useState('')
+  const [newTagGroup, setNewTagGroup] = useState<'Phong cách' | 'Bối cảnh'>('Phong cách')
+  const [newTagTargetSku, setNewTagTargetSku] = useState('')
+  const [newTagSaving, setNewTagSaving] = useState(false)
+  const [newTagError, setNewTagError] = useState('')
+
+  const tabs = [
+    'Thông tin chung',
+    'Hình ảnh & 3D',
+    'Biến thể',
+    'Thông tin AI',
+    'Bảng Size',
+    'Gắn Tag',
+  ]
 
   useEffect(() => {
-    if (open) {
-      apiClient
-        .get('/categories/')
-        .then((res) => {
-          const cats = res.data || []
-          const roots = cats.filter((c: any) => !c.parent_id)
-          const children = cats.filter((c: any) => c.parent_id)
-          const mapped = roots.map((r: any) => ({
-            ...r,
-            isRoot: true,
-            children: children.filter((c: any) => c.parent_id === r.id),
-          }))
-          setCategories(mapped)
+    if (!open) return
+
+    apiClient
+      .get('/categories/')
+      .then((res) => {
+        const cats = res.data || []
+        const roots = cats.filter((c: any) => !c.parent_id)
+        const children = cats.filter((c: any) => c.parent_id)
+        const mapped = roots.map((r: any) => ({
+          ...r,
+          isRoot: true,
+          children: children.filter((c: any) => c.parent_id === r.id),
+        }))
+        setCategories(mapped)
+      })
+      .catch(console.error)
+
+    adminApi.getStyleTags().then(setStyleTags).catch(console.error)
+
+    if (editData?.id) {
+      adminApi
+        .getProductAiInfo(editData.id)
+        .then((info) => {
+          setAiContext(info.ai_context || '')
+          setSizeChart(info.size_chart || [])
+          setEmbeddingCount(info.embedding_count || 0)
+          const map: Record<string, number[]> = {}
+          for (const v of info.variants || []) {
+            map[v.sku] = v.tag_ids || []
+          }
+          setVariantTagsBySku(map)
+          setAiDataLoaded(true)
         })
-        .catch(console.error)
+        .catch((err) => {
+          console.error('Lỗi tải AI info:', err)
+        })
     }
-  }, [open])
+  }, [open, editData?.id])
+
+  async function handleCreateCustomTag() {
+    const trimmed = newTagName.trim()
+    if (!trimmed) {
+      setNewTagError('Vui lòng nhập tên Tag.')
+      return
+    }
+    try {
+      setNewTagSaving(true)
+      setNewTagError('')
+      const created = await adminApi.createStyleTag({
+        name: trimmed,
+        tag_group: newTagGroup,
+      })
+      setStyleTags((prev) => [...prev, created])
+      if (newTagTargetSku) {
+        setVariantTagsBySku((prev) => ({
+          ...prev,
+          [newTagTargetSku]: [...(prev[newTagTargetSku] || []), created.id],
+        }))
+      }
+      setNewTagName('')
+      setNewTagModalOpen(false)
+    } catch (err: any) {
+      setNewTagError(err?.response?.data?.detail || 'Không thể tạo tag mới.')
+    } finally {
+      setNewTagSaving(false)
+    }
+  }
+
+  async function handleDeleteCustomTag(tagId: number) {
+    try {
+      await adminApi.deleteStyleTag(tagId)
+      setStyleTags((prev) => prev.filter((t) => t.id !== tagId))
+      setVariantTagsBySku((prev) => {
+        const next: Record<string, number[]> = {}
+        for (const [sku, ids] of Object.entries(prev)) {
+          next[sku] = ids.filter((id) => id !== tagId)
+        }
+        return next
+      })
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.detail || 'Không thể xóa tag này.')
+      setIsErrorModalOpen(true)
+    }
+  }
 
   async function upload(files: FileList | null) {
     if (!files) return
@@ -175,6 +276,24 @@ function ProductModalEditorContent({
     }
     if (hasVariantError) return
 
+    const nonBlankSizeRows = sizeChart.filter(
+      (r) =>
+        r.size.trim() ||
+        r.height_min != null ||
+        r.height_max != null ||
+        r.weight_min != null ||
+        r.weight_max != null ||
+        r.chest_min != null ||
+        r.chest_max != null ||
+        (r.note && r.note.trim())
+    )
+    if (nonBlankSizeRows.some((r) => !r.size.trim())) {
+      setErrorMsg('Có dòng trong Bảng Size chưa nhập tên Size (VD: S, M, L)!')
+      setTab('Bảng Size')
+      setIsErrorModalOpen(true)
+      return
+    }
+
     try {
       setLoading(true)
       const toIsoOrNull = (val: string) => (val ? new Date(val).toISOString() : null)
@@ -203,10 +322,33 @@ function ProductModalEditorContent({
         })),
       }
 
-      if (editData) {
-        await apiClient.put(`/products/${editData.id}`, payload)
-      } else {
-        await apiClient.post('/products/', payload)
+      const savedRes = editData
+        ? await apiClient.put(`/products/${editData.id}`, payload)
+        : await apiClient.post('/products/', payload)
+      const savedProduct = savedRes.data
+
+      const shouldSyncAi =
+        aiDataLoaded &&
+        (Boolean(editData?.id) ||
+          Boolean(aiContext.trim()) ||
+          nonBlankSizeRows.length > 0 ||
+          Object.values(variantTagsBySku).some((ids) => ids.length > 0))
+
+      if (shouldSyncAi && savedProduct?.id) {
+        const savedVariants: { id: number; sku: string }[] = savedProduct.variants || []
+        const variantTagsPayload = savedVariants.map((sv) => ({
+          variant_id: sv.id,
+          tag_ids: variantTagsBySku[sv.sku] || [],
+        }))
+        await adminApi.updateProductAiInfo(savedProduct.id, {
+          ai_context: aiContext.trim(),
+          size_chart: nonBlankSizeRows.map((r) => ({
+            ...r,
+            size: r.size.trim(),
+            note: r.note?.trim() || null,
+          })),
+          variant_tags: variantTagsPayload,
+        })
       }
 
       if (onSuccess) onSuccess()
@@ -467,6 +609,38 @@ function ProductModalEditorContent({
                 setVariants={setVariants}
               />
             )}
+
+            {tab === 'Thông tin AI' && (
+              <ProductAiContextTab
+                aiContext={aiContext}
+                setAiContext={setAiContext}
+                embeddingCount={embeddingCount}
+                isEditing={Boolean(editData?.id)}
+              />
+            )}
+
+            {tab === 'Bảng Size' && (
+              <ProductSizeChartTab
+                sizeChart={sizeChart}
+                setSizeChart={setSizeChart}
+              />
+            )}
+
+            {tab === 'Gắn Tag' && (
+              <ProductVariantTagsTab
+                variants={variants}
+                styleTags={styleTags}
+                variantTagsBySku={variantTagsBySku}
+                setVariantTagsBySku={setVariantTagsBySku}
+                onOpenNewTagModal={(targetSku) => {
+                  setNewTagTargetSku(targetSku)
+                  setNewTagName('')
+                  setNewTagError('')
+                  setNewTagModalOpen(true)
+                }}
+                onDeleteCustomTag={handleDeleteCustomTag}
+              />
+            )}
           </div>
 
           <div className="editor-footer">
@@ -483,6 +657,111 @@ function ProductModalEditorContent({
           </div>
         </form>
       </AdminModal>
+
+      {newTagModalOpen && (
+        <div
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !newTagSaving) {
+              setNewTagModalOpen(false)
+            }
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(17, 24, 39, 0.5)',
+            zIndex: 1100,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              background: '#fff',
+              borderRadius: '10px',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.25)',
+              padding: '20px',
+              position: 'relative',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setNewTagModalOpen(false)}
+              disabled={newTagSaving}
+              aria-label="Đóng"
+              style={{
+                position: 'absolute',
+                top: '14px',
+                right: '14px',
+                border: 'none',
+                background: 'transparent',
+                cursor: 'pointer',
+                color: '#6b7280',
+              }}
+            >
+              <X size={18} />
+            </button>
+
+            <h3 style={{ margin: '0 0 6px', fontSize: '16px' }}>Thêm Style Tag mới</h3>
+            <p style={{ margin: '0 0 14px', fontSize: '12px', color: '#6b7280' }}>
+              Tag mới sẽ được lưu vào hệ thống và tự động gắn cho biến thể đang chọn.
+            </p>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <FormField label="Tên Tag *" wide>
+                <input
+                  value={newTagName}
+                  onChange={(e) => setNewTagName(e.target.value)}
+                  placeholder="VD: Minimalist, Đi đám cưới, Chống nắng..."
+                  autoFocus
+                />
+              </FormField>
+
+              <FormField label="Nhóm Tag *" wide>
+                <select
+                  value={newTagGroup}
+                  onChange={(e) =>
+                    setNewTagGroup(e.target.value as 'Phong cách' | 'Bối cảnh')
+                  }
+                >
+                  <option value="Phong cách">Phong cách</option>
+                  <option value="Bối cảnh">Bối cảnh</option>
+                </select>
+              </FormField>
+
+              {newTagError && (
+                <p style={{ margin: 0, fontSize: '12px', color: '#dc2626' }}>
+                  {newTagError}
+                </p>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
+                <AdminButton
+                  type="button"
+                  variant="ghost"
+                  disabled={newTagSaving}
+                  onClick={() => setNewTagModalOpen(false)}
+                >
+                  Hủy
+                </AdminButton>
+                <AdminButton
+                  type="button"
+                  disabled={newTagSaving}
+                  onClick={handleCreateCustomTag}
+                >
+                  {newTagSaving ? 'Đang thêm...' : 'Tạo Tag'}
+                </AdminButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Modal
         isOpen={isErrorModalOpen}

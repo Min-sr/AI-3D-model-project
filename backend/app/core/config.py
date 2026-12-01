@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     VNPAY_URL: str = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
     VNPAY_RETURN_URL: str = ""
 
+    # AI Stylist / Ollama Local LLM (Giai đoạn 4-5)
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_MODEL: str = "muji-stylist"
+    OLLAMA_CHAT_MODEL: str = ""  # Để trống để dùng template chuẩn DB, tránh model 0.5B NLU tự bịa câu
+    OLLAMA_TIMEOUT_SECONDS: float = 20.0
+
     @model_validator(mode="after")
     def assemble_db_url(self) -> "Settings":
         if not self.DATABASE_URL:

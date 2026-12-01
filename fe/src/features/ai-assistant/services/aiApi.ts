@@ -1,1 +1,52 @@
-export {}
+import apiClient from '@/services/apiClient'
+import type {
+  AiStatusResponse,
+  ChatResponse,
+  ProductSizeChartResponse,
+  SizeAdviceResult,
+} from '../types/ai.types'
+
+export const aiApi = {
+  getStatus: async (): Promise<AiStatusResponse> => {
+    const res = await apiClient.get<AiStatusResponse>('/ai/status')
+    return res.data
+  },
+
+  sendChatMessage: async (
+    message: string,
+    productId?: number,
+    limit = 4
+  ): Promise<ChatResponse> => {
+    const res = await apiClient.post<ChatResponse>(
+      '/ai/chat',
+      {
+        message,
+        product_id: productId ?? null,
+        limit,
+      },
+      { timeout: 60000 }
+    )
+    return res.data
+  },
+
+  getProductSizeChart: async (
+    productId: number
+  ): Promise<ProductSizeChartResponse> => {
+    const res = await apiClient.get<ProductSizeChartResponse>(
+      `/products/${productId}/size-chart`
+    )
+    return res.data
+  },
+
+  getSizeAdvice: async (payload: {
+    product_id?: number
+    height_cm?: number
+    weight_kg?: number
+  }): Promise<SizeAdviceResult | null> => {
+    const res = await apiClient.post<SizeAdviceResult | null>(
+      '/ai/size-advice',
+      payload
+    )
+    return res.data
+  },
+}

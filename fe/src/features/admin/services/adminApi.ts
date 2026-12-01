@@ -1,3 +1,4 @@
+// fe/src/features/admin/services/adminApi.ts
 import apiClient from '@/services/apiClient'
 import type { Order, OrderStatus } from '@/features/orders/types/order.types'
 
@@ -100,6 +101,70 @@ export interface SiteSettingsPayload {
     instagram?: string
     tiktok?: string
   }
+  size_chart_default?: {
+    unit?: string
+    rows?: SizeChartRow[]
+  }
+}
+
+export interface SizeChartRow {
+  size: string
+  height_min?: number | null
+  height_max?: number | null
+  weight_min?: number | null
+  weight_max?: number | null
+  chest_min?: number | null
+  chest_max?: number | null
+  note?: string | null
+}
+
+export interface StyleTagItem {
+  id: number
+  name: string
+  slug: string
+  tag_group: 'Cặp đối lập' | 'Phong cách' | 'Bối cảnh' | string
+  pair_key?: string | null
+  opposite_tag_id?: number | null
+}
+
+export interface StyleTagCreatePayload {
+  name: string
+  tag_group: 'Phong cách' | 'Bối cảnh'
+}
+
+export interface VariantTagSummary {
+  variant_id: number
+  sku: string
+  color: string
+  size: string
+  tag_ids: number[]
+}
+
+export interface VariantTagAssignment {
+  variant_id: number
+  tag_ids: number[]
+}
+
+export interface ProductAiInfoResponse {
+  product_id: number
+  ai_context: string
+  size_chart: SizeChartRow[]
+  variants: VariantTagSummary[]
+  embedding_count: number
+  updated_at?: string | null
+}
+
+export interface ProductAiInfoUpdatePayload {
+  ai_context: string
+  size_chart: SizeChartRow[]
+  variant_tags: VariantTagAssignment[]
+}
+
+export interface ProductSizeChartResponse {
+  product_id: number
+  source: 'product' | 'default'
+  unit: string
+  rows: SizeChartRow[]
 }
 
 export interface CmsPageItem {
@@ -196,6 +261,7 @@ export const adminApi = {
       appearance_banner: payload.appearance_banner || {},
       appearance_sections: payload.appearance_sections || {},
       appearance_footer: payload.appearance_footer || {},
+      size_chart_default: payload.size_chart_default || {},
     })
     publicSettingsPromise = Promise.resolve(res.data)
     return res.data
@@ -262,5 +328,41 @@ export const adminApi = {
 
   deleteCategory: async (categoryId: number): Promise<void> => {
     await apiClient.delete(`/categories/${categoryId}`)
+  },
+
+  // AI Metadata, Size Chart & Style Tags
+  getStyleTags: async (): Promise<StyleTagItem[]> => {
+    const res = await apiClient.get<StyleTagItem[]>('/style-tags/')
+    return res.data
+  },
+
+  createStyleTag: async (payload: StyleTagCreatePayload): Promise<StyleTagItem> => {
+    const res = await apiClient.post<StyleTagItem>('/admin/style-tags', payload)
+    return res.data
+  },
+
+  deleteStyleTag: async (tagId: number): Promise<void> => {
+    await apiClient.delete(`/admin/style-tags/${tagId}`)
+  },
+
+  getProductAiInfo: async (productId: number): Promise<ProductAiInfoResponse> => {
+    const res = await apiClient.get<ProductAiInfoResponse>(`/admin/products/${productId}/ai-info`)
+    return res.data
+  },
+
+  updateProductAiInfo: async (
+    productId: number,
+    payload: ProductAiInfoUpdatePayload
+  ): Promise<ProductAiInfoResponse> => {
+    const res = await apiClient.patch<ProductAiInfoResponse>(
+      `/admin/products/${productId}/ai-info`,
+      payload
+    )
+    return res.data
+  },
+
+  getProductSizeChart: async (productId: number): Promise<ProductSizeChartResponse> => {
+    const res = await apiClient.get<ProductSizeChartResponse>(`/products/${productId}/size-chart`)
+    return res.data
   },
 }

@@ -36,3 +36,11 @@ backend/uploads/
 *.class
 target/
 *.iml
+
+# --- AI Training Weights & Local Tools (tránh push file nặng lên Git) ---
+backend/training/outputs/*
+!backend/training/outputs/.gitkeep
+backend/training/.tools/
+backend/training/venv_train/
+*.gguf
+!backend/training/Modelfile.gguf

@@ -1,0 +1,10 @@
+# Các thư viện để Fine-tune LoRA Qwen2.5-0.5B-Instruct & xuất GGUF (Giai đoạn 4)
+# Khuyên dùng trong venv riêng (venv_train) hoặc Google Colab GPU.
+# Lưu ý: Cần có PyTorch (torch) tương thích CUDA/CPU (Colab có sẵn; local Windows xem run_local_pipeline.ps1).
+transformers>=4.45.0
+datasets>=3.0.0
+peft>=0.13.0
+accelerate>=1.0.0
+gguf>=0.10.0
+sentencepiece>=0.2.0
+protobuf>=4.25.0

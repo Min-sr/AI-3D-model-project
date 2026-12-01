@@ -16,37 +16,48 @@ backend/
 │   │       └── endpoints/
 │   │           ├── addresses.py     # CRUD sổ địa chỉ giao hàng
 │   │           ├── admin_analytics.py # Dashboard & Báo cáo thống kê Admin
+│   │           ├── ai_admin.py      # Style tags, AI metadata/size chart & đồng bộ embedding
+│   │           ├── ai_client.py     # /ai/status, /ai/parse, /ai/search, /ai/size-advice, /ai/chat
 │   │           ├── auth.py          # /auth/register, /verify-email, /login, /me, /forgot-password, /reset-password
 │   │           ├── carts.py         # Giỏ hàng & kiểm tra tồn kho
 │   │           ├── categories.py    # Danh mục sản phẩm (cha/con, include_inactive, chống vòng lặp)
 │   │           ├── orders.py        # Đặt hàng COD/VNPAY, hủy đơn, Admin cập nhật trạng thái
-│   │           ├── products.py      # CRUD sản phẩm, biến thể, tìm kiếm, upload ảnh Cloudinary
+│   │           ├── products.py      # CRUD sản phẩm, biến thể, tìm kiếm, upload ảnh Cloudinary, size chart
 │   │           ├── reviews.py       # Đánh giá sản phẩm đã mua
-│   │           ├── site.py          # Cài đặt cửa hàng, giao diện, CMS pages & Newsletter
+│   │           ├── site.py          # Cài đặt cửa hàng, giao diện, CMS pages, size_chart_default & Newsletter
 │   │           ├── users.py         # Hồ sơ, đổi mật khẩu, Admin quản lý user
 │   │           └── wishlists.py     # Danh sách yêu thích
 │   ├── core/
-│   │   ├── config.py                # Cấu hình Pydantic BaseSettings
+│   │   ├── config.py                # Cấu hình Pydantic BaseSettings (DB, JWT, Mail, Cloudinary, VNPAY, Ollama)
 │   │   ├── database.py              # Kết nối SQLAlchemy 2.0 Async Session & init_db()
 │   │   └── security.py              # Mã hóa bcrypt, phát hành & xác thực JWT
 │   ├── models/
+│   │   ├── ai.py                    # VectorType(1024), StyleTag, ProductAiMetadata, ProductVariantTag, ProductVariantEmbedding
 │   │   ├── order.py                 # Order, OrderItem, Review
 │   │   ├── product.py               # Category, Product, ProductVariant, ProductImage, Cart, CartItem
 │   │   ├── site.py                  # SiteSetting, CmsPage, NewsletterSubscriber
 │   │   └── user.py                  # User, Address, Wishlist
 │   ├── schemas/
 │   │   ├── admin.py                 # Schemas Dashboard, Reports, Settings, CMS Pages, Newsletter
+│   │   ├── ai.py                    # Schemas StyleTag, ProductAiInfo, SizeChartRow
 │   │   ├── order.py                 # Schemas Order, Checkout, VNPAY, Review
-│   │   ├── product.py               # Schemas Product, Variant, Category, Cart
+│   │   ├── product.py               # Schemas Category, Product, Variant, Cart
 │   │   └── user.py                  # Schemas Auth, User, Address
 │   ├── services/
+│   │   ├── ai_seed.py               # Seed 24 style_tags (5 cặp đối lập) & size_chart_default
+│   │   ├── ai_sync_service.py       # Đồng bộ vector embedding BAAI/bge-m3 cho biến thể
 │   │   ├── cloudinary_service.py    # Upload ảnh bất đồng bộ lên Cloudinary
-│   │   └── email.py                 # Gửi email xác thực & đặt lại mật khẩu
+│   │   ├── email.py                 # Gửi email xác thực & đặt lại mật khẩu
+│   │   ├── embedding_service.py     # Load lazy BAAI/bge-m3 & encode vector 1024 chiều
+│   │   ├── llm_service.py           # Parse NLU qua Ollama muji-stylist (+ fallback) & sinh câu trả lời chuẩn DB
+│   │   └── size_advisor.py          # Gợi ý size theo chiều cao & cân nặng
 │   └── main.py                      # FastAPI Application Entrypoint, CORS & Lifespan
+├── training/                        # Pipeline train LoRA Qwen2.5-0.5B → GGUF → Ollama
 ├── .env.example
 ├── Dockerfile
 ├── requirements.txt
-└── seed.py                          # Khởi tạo tài khoản Admin & 10 danh mục mẫu
+├── seed.py                          # Khởi tạo tài khoản Admin, danh mục & AI seed
+└── seed_embeddings.py               # Tạo embedding hàng loạt cho các biến thể hiện có
 ```
 
 ---

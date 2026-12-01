@@ -1,297 +1,370 @@
-# Fashion Store
+# Fashion Store (MUJI Style + AI Stylist)
 
-Monorepo: `fe` (React + TypeScript + Vite + Tailwind), `backend` (FastAPI + PostgreSQL pgvector), `ai-service` (FastAPI, mở rộng sau).
-```
+Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BAAI/bge-m3` + `pgvector` + Local LLM `Qwen2.5-0.5B` LoRA via Ollama)** & **Tư vấn Size**:
+- `fe/`: React 19 + TypeScript + Vite + Tailwind CSS
+- `backend/`: FastAPI + Async SQLAlchemy 2.0 + PostgreSQL (`pgvector`) + Sentence-Transformers + Ollama Client
+- `backend/training/`: Pipeline dataset & Fine-tune LoRA (`Qwen2.5-0.5B-Instruct` → `.gguf` → Ollama `muji-stylist`)
+- `ai-service/`: Thư mục dự phòng cho microservice AI độc lập (mở rộng sau)
+
+---
+
+## Cây thư mục dự án
+
+> Quy ước ghi chú: File đã có mã nguồn chỉ ghi chức năng/nhiệm vụ; file chưa triển khai (rỗng hoặc mới có `export {}`/`.gitkeep`) được đánh dấu `[No Code]`.
+
+```text
 52300043_52300134/
-|-- ai-service/                                    # [Dịch vụ AI / RAG độc lập - Mở rộng sau]
+|-- ai-service/                                      # Microservice AI độc lập (dự phòng mở rộng sau)
 |   |-- app/
 |   |   |-- api/
-|   |   |   `-- .gitkeep                           # [ĐANG TRỐNG] - API endpoints chatbot & phối đồ
+|   |   |   `-- .gitkeep                             # [No Code] - Dự phòng endpoints API cho AI service rời
 |   |   |-- rag/
-|   |   |   `-- .gitkeep                           # [ĐANG TRỐNG] - Vector Retrieval & prompt RAG
+|   |   |   `-- .gitkeep                             # [No Code] - Dự phòng module truy xuất vector RAG
 |   |   |-- schemas/
-|   |   |   `-- .gitkeep                           # [ĐANG TRỐNG] - Pydantic schemas cho AI
+|   |   |   `-- .gitkeep                             # [No Code] - Dự phòng Pydantic schemas AI service
 |   |   |-- services/
-|   |   |   `-- .gitkeep                           # [ĐANG TRỐNG] - Embedding & kết nối LLM
-|   |   |-- config.py                              # [ĐANG TRỐNG] - Cấu hình API Key & model
-|   |   `-- main.py                                # [ĐANG TRỐNG] - Entrypoint FastAPI AI service
+|   |   |   `-- .gitkeep                             # [No Code] - Dự phòng service embedding & LLM
+|   |   |-- config.py                                # [No Code] - Dự phòng cấu hình AI service
+|   |   `-- main.py                                  # [No Code] - Dự phòng entrypoint FastAPI AI service
 |   |-- tests/
-|   |   `-- .gitkeep                               # [ĐANG TRỐNG] - Unit test AI service
-|   |-- .env.example                               # [ĐANG TRỐNG] - Mẫu biến môi trường AI service
-|   |-- Dockerfile                                 # [ĐANG TRỐNG] - Docker image AI service
-|   `-- requirements.txt                           # [ĐANG TRỐNG] - Dependencies Python AI
+|   |   `-- .gitkeep                                 # [No Code] - Dự phòng unit test AI service
+|   |-- .env.example                                 # [No Code] - Dự phòng mẫu biến môi trường AI service
+|   |-- Dockerfile                                   # [No Code] - Dự phòng Dockerfile AI service
+|   `-- requirements.txt                             # [No Code] - Dự phòng dependencies AI service
 |
-|-- backend/                                       # [Máy chủ API Backend - FastAPI + PostgreSQL pgvector]
+|-- backend/                                         # Máy chủ API FastAPI + PostgreSQL pgvector + AI Stylist
 |   |-- app/
 |   |   |-- api/
-|   |   |   |-- deps.py                            # [ĐÃ CÓ CODE] - get_db, get_current_user, get_current_active_admin
-|   |   |   |-- __init__.py                        # [ĐÃ CÓ CODE] - Package API
+|   |   |   |-- deps.py                              # Dependency injection: get_db, get_current_user, get_current_active_admin
+|   |   |   |-- __init__.py                          # Package API
 |   |   |   `-- v1/
 |   |   |       |-- endpoints/
-|   |   |       |   |-- addresses.py               # [ĐÃ CÓ CODE] - CRUD sổ địa chỉ giao hàng của user
-|   |   |       |   |-- admin_analytics.py         # [ĐÃ CÓ CODE] - API Dashboard & Báo cáo thống kê Admin
-|   |   |       |   |-- auth.py                    # [ĐÃ CÓ CODE] - Đăng ký, xác thực mail, login, /me, quên/reset MK
-|   |   |       |   |-- carts.py                   # [ĐÃ CÓ CODE] - Giỏ hàng (/carts, /items, /check-stock)
-|   |   |       |   |-- categories.py              # [ĐÃ CÓ CODE] - Lấy & CRUD danh mục (cha/con)
-|   |   |       |   |-- orders.py                  # [ĐÃ CÓ CODE] - Đặt hàng COD/VNPAY, hủy đơn, Admin cập nhật đơn
-|   |   |       |   |-- products.py                # [ĐÃ CÓ CODE] - CRUD sản phẩm, tìm kiếm, biến thể, upload ảnh Cloudinary
-|   |   |       |   |-- reviews.py                 # [ĐÃ CÓ CODE] - Đánh giá sản phẩm đã mua
-|   |   |       |   |-- site.py                    # [ĐÃ CÓ CODE] - Cài đặt cửa hàng, giao diện, CMS pages & Newsletter
-|   |   |       |   |-- users.py                   # [ĐÃ CÓ CODE] - Profile, đổi MK, Admin quản lý user
-|   |   |       |   |-- wishlists.py               # [ĐÃ CÓ CODE] - Danh sách sản phẩm yêu thích
-|   |   |       |   `-- __init__.py                # [ĐÃ CÓ CODE] - Package Endpoints
-|   |   |       |-- router.py                      # [ĐÃ CÓ CODE] - Tổng hợp toàn bộ router v1
-|   |   |       `-- __init__.py                    # [ĐÃ CÓ CODE] - Package v1
+|   |   |       |   |-- addresses.py                 # CRUD sổ địa chỉ giao hàng của người dùng
+|   |   |       |   |-- admin_analytics.py           # API Dashboard tổng quan & báo cáo thống kê Admin
+|   |   |       |   |-- ai_admin.py                  # Quản lý style tags, thông tin AI sản phẩm (ai_context, size_chart, tags) & kích hoạt sync embedding
+|   |   |       |   |-- ai_client.py                 # API AI phía khách: /ai/status, /ai/parse, /ai/search, /ai/size-advice, /ai/chat
+|   |   |       |   |-- auth.py                      # Đăng ký, xác thực email, đăng nhập JWT, /me, quên & đặt lại mật khẩu
+|   |   |       |   |-- carts.py                     # Quản lý giỏ hàng & kiểm tra tồn kho
+|   |   |       |   |-- categories.py                # CRUD danh mục sản phẩm (cây cha/con, ẩn/hiện)
+|   |   |       |   |-- orders.py                    # Đặt hàng COD/VNPAY, hủy đơn, Admin cập nhật trạng thái đơn
+|   |   |       |   |-- products.py                  # CRUD sản phẩm & biến thể, lọc/tìm kiếm, upload ảnh Cloudinary, bảng size sản phẩm
+|   |   |       |   |-- reviews.py                   # Đánh giá sản phẩm đã mua
+|   |   |       |   |-- site.py                      # Cài đặt cửa hàng, giao diện, CMS pages, size_chart_default & Newsletter
+|   |   |       |   |-- users.py                     # Hồ sơ cá nhân, đổi mật khẩu & Admin quản lý người dùng
+|   |   |       |   |-- wishlists.py                 # Quản lý danh sách sản phẩm yêu thích
+|   |   |       |   `-- __init__.py                  # Package endpoints v1
+|   |   |       |-- router.py                        # Gom toàn bộ router endpoints vào /api/v1
+|   |   |       `-- __init__.py                      # Package v1
 |   |   |-- core/
-|   |   |   |-- config.py                          # [ĐÃ CÓ CODE] - Cấu hình Pydantic BaseSettings
-|   |   |   |-- database.py                        # [ĐÃ CÓ CODE] - Async SQLAlchemy 2.0 & init_db()
-|   |   |   |-- security.py                        # [ĐÃ CÓ CODE] - Bcrypt & JWT HS256
-|   |   |   `-- __init__.py                        # [ĐÃ CÓ CODE] - Package Core
+|   |   |   |-- config.py                            # Đọc biến môi trường (.env): DB, JWT, Mail, Cloudinary, VNPAY, Ollama
+|   |   |   |-- database.py                          # Cấu hình Async SQLAlchemy 2.0, init_db() & auto-seed dữ liệu AI
+|   |   |   |-- security.py                          # Hash mật khẩu bcrypt, tạo & giải mã JWT HS256
+|   |   |   `-- __init__.py                          # Export package core
 |   |   |-- models/
-|   |   |   |-- order.py                           # [ĐÃ CÓ CODE] - Order, OrderItem, Review
-|   |   |   |-- product.py                         # [ĐÃ CÓ CODE] - Category, Product, ProductVariant, ProductImage, Cart, CartItem
-|   |   |   |-- site.py                            # [ĐÃ CÓ CODE] - SiteSetting, CmsPage, NewsletterSubscriber
-|   |   |   |-- user.py                            # [ĐÃ CÓ CODE] - User, Address, Wishlist
-|   |   |   `-- __init__.py                        # [ĐÃ CÓ CODE] - Export toàn bộ SQLAlchemy models
+|   |   |   |-- ai.py                                # ORM AI: VectorType(1024), StyleTag, ProductAiMetadata, ProductVariantTag, ProductVariantEmbedding
+|   |   |   |-- order.py                             # ORM đơn hàng: Order, OrderItem, Review
+|   |   |   |-- product.py                           # ORM sản phẩm: Category, Product, ProductVariant, ProductImage, Cart, CartItem
+|   |   |   |-- site.py                              # ORM hệ thống: SiteSetting, CmsPage, NewsletterSubscriber
+|   |   |   |-- user.py                              # ORM tài khoản: User, Address, Wishlist
+|   |   |   `-- __init__.py                          # Import & export toàn bộ SQLAlchemy models cho metadata/init_db
 |   |   |-- schemas/
-|   |   |   |-- admin.py                           # [ĐÃ CÓ CODE] - Schemas Dashboard, Reports, Settings, CMS Pages, Newsletter
-|   |   |   |-- order.py                           # [ĐÃ CÓ CODE] - Schemas Order, Checkout, VNPAY, Review
-|   |   |   |-- product.py                         # [ĐÃ CÓ CODE] - Schemas Category, Product, Variant, Image, Cart
-|   |   |   |-- user.py                            # [ĐÃ CÓ CODE] - Schemas User, Auth, Token, Address
-|   |   |   `-- __init__.py                        # [ĐÃ CÓ CODE] - Export schemas
+|   |   |   |-- admin.py                             # Schemas Dashboard, Reports, Settings (gồm size_chart_default), CMS Pages, Newsletter
+|   |   |   |-- ai.py                                # Schemas StyleTag, ProductAiInfo, SizeChartRow, VariantTagAssignment
+|   |   |   |-- order.py                             # Schemas Order, Checkout, VNPAY, Review
+|   |   |   |-- product.py                           # Schemas Category, Product, ProductVariant, ProductImage, Cart
+|   |   |   |-- user.py                              # Schemas User, Auth, Token, Address
+|   |   |   `-- __init__.py                          # Export schemas dùng chung
 |   |   |-- services/
-|   |   |   |-- cloudinary_service.py              # [ĐÃ CÓ CODE] - Upload ảnh bất đồng bộ lên Cloudinary
-|   |   |   `-- email.py                           # [ĐÃ CÓ CODE] - Gửi mail SMTP (verify & reset password)
-|   |   |-- __init__.py                            # [ĐÃ CÓ CODE] - Package App
-|   |   `-- main.py                                # [ĐÃ CÓ CODE] - Entrypoint FastAPI, CORS, mount /api & /api/v1
-|   |-- .env                                       # [LOCAL - BỊ GITIGNORE] - Biến môi trường Backend
-|   |-- .env.example                               # [ĐÃ CÓ CODE] - Mẫu cấu hình môi trường Backend
-|   |-- Dockerfile                                 # [ĐÃ CÓ CODE] - Docker image Backend
-|   |-- README.md                                  # [ĐÃ CÓ CODE] - Hướng dẫn chạy Backend
-|   |-- requirements.txt                           # [ĐÃ CÓ CODE] - Thư viện Python Backend
-|   `-- seed.py                                    # [ĐÃ CÓ CODE] - Seed tài khoản Admin & 10 danh mục mẫu
+|   |   |   |-- ai_seed.py                           # Seed 24 style tags chuẩn (gồm 5 cặp đối lập) & size_chart_default khi khởi tạo DB
+|   |   |   |-- ai_sync_service.py                   # Ghép ngữ nghĩa sản phẩm + biến thể và đồng bộ vector vào product_variant_embeddings
+|   |   |   |-- cloudinary_service.py                # Upload ảnh sản phẩm bất đồng bộ lên Cloudinary
+|   |   |   |-- email.py                             # Gửi email SMTP (xác thực tài khoản & khôi phục mật khẩu)
+|   |   |   |-- embedding_service.py                 # Load lazy BAAI/bge-m3 và sinh vector embedding 1024 chiều (L2 normalized)
+|   |   |   |-- llm_service.py                       # Gọi Ollama (muji-stylist) parse NLU JSON (có rule fallback) & tạo câu trả lời bám sát DB
+|   |   |   `-- size_advisor.py                      # Thuật toán tính size phù hợp nhất theo chiều cao & cân nặng từ bảng size
+|   |   |-- __init__.py                              # Package app
+|   |   `-- main.py                                  # Entrypoint FastAPI, cấu hình CORS, lifespan init_db & mount /api, /api/v1
+|   |-- training/                                    # Pipeline huấn luyện LoRA Qwen2.5-0.5B & đóng gói GGUF cho Ollama
+|   |   |-- outputs/
+|   |   |   |-- .gitkeep                             # [No Code] - Giữ cấu trúc thư mục outputs trên Git
+|   |   |   `-- muji-stylist-qwen2.5-0.5b-q8_0.gguf  # [Local - Gitignored] - File weights GGUF ~531MB sau khi train/export
+|   |   |-- MUJI_AI_Stylist_Colab_Train.ipynb        # Notebook Google Colab GPU trọn gói: train LoRA, merge & export GGUF
+|   |   |-- Modelfile                                # Modelfile Ollama chạy nhanh trực tiếp từ qwen2.5:0.5b gốc
+|   |   |-- Modelfile.gguf                           # Modelfile Ollama trỏ vào weights fine-tune .gguf kèm template ChatML Qwen2.5
+|   |   |-- README.md                                # Hướng dẫn chạy pipeline train LoRA local (RTX GPU) & Google Colab
+|   |   |-- export_gguf.py                           # Script convert HuggingFace merged model sang GGUF (llama.cpp) & nạp Ollama
+|   |   |-- generate_dataset.py                      # Sinh bộ dữ liệu huấn luyện NLU tiếng Việt chuẩn theo 24 style tags
+|   |   |-- requirements-train.txt                   # Thư viện Python phục vụ train LoRA & xuất GGUF
+|   |   |-- run_local_pipeline.ps1                   # Script PowerShell tự động tạo venv_train, cài PyTorch CUDA, train & tạo model Ollama
+|   |   |-- train_data.jsonl                         # Tập dữ liệu ChatML (394 mẫu) dùng cho fine-tune NLU MUJI Stylist
+|   |   `-- train_lora.py                            # Script fine-tune LoRA Qwen/Qwen2.5-0.5B-Instruct & merge weights
+|   |-- .env                                         # [Local - Gitignored] - Biến môi trường thực tế của Backend
+|   |-- .env.example                                 # Mẫu cấu hình .env Backend (DB, JWT, Mail, Cloudinary, Ollama)
+|   |-- Dockerfile                                   # Đóng gói container Backend FastAPI
+|   |-- README.md                                    # Hướng dẫn cài đặt và chạy Backend
+|   |-- requirements.txt                             # Danh sách thư viện Python runtime cho Backend
+|   |-- seed.py                                      # Seed dữ liệu mẫu: Admin, 10 danh mục, sản phẩm & kích hoạt seed AI tags/size
+|   `-- seed_embeddings.py                           # Script CLI tạo vector embedding hàng loạt cho toàn bộ sản phẩm hiện có
 |
-|-- database/                                      # [Cơ sở dữ liệu PostgreSQL + pgvector]
+|-- database/                                        # Khởi tạo và tài liệu PostgreSQL + pgvector
 |   |-- init/
-|   |   |-- 01-init.sql                            # [ĐÃ CÓ CODE] - Extension pgvector, 15 bảng & seed 10 categories
-|   |   `-- .gitkeep                               # [ĐANG TRỐNG]
+|   |   |-- 01-init.sql                              # Script SQL khởi tạo extension vector, toàn bộ bảng (kể cả bảng AI) & seed danh mục
+|   |   `-- .gitkeep                                 # [No Code] - Giữ thư mục init
 |   |-- seeds/
-|   |   `-- .gitkeep                               # [ĐANG TRỐNG]
-|   `-- README.md                                  # [ĐÃ CÓ CODE] - Tài liệu DB, backup/restore & reset volume
+|   |   `-- .gitkeep                                 # [No Code] - Dự phòng file SQL seed rời
+|   `-- README.md                                    # Hướng dẫn Docker DB, backup/restore & reset volume
 |
-|-- docs/                                          # [Tài liệu kỹ thuật hệ thống]
-|   |-- api-specification.md                       # [ĐÃ CÓ CODE] - Đặc tả toàn bộ API hiện hành
-|   |-- architecture.md                            # [ĐÃ CÓ CODE] - Kiến trúc hệ thống & luồng nghiệp vụ
-|   |-- database-design.md                         # [ĐÃ CÓ CODE] - Thiết kế CSDL (15 bảng PostgreSQL + pgvector)
+|-- docs/                                            # Tài liệu thiết kế và đặc tả kỹ thuật
+|   |-- api-specification.md                         # Đặc tả danh sách API của hệ thống
+|   |-- architecture.md                              # Mô tả kiến trúc tổng thể & luồng nghiệp vụ
+|   |-- database-design.md                           # Thiết kế lược đồ cơ sở dữ liệu PostgreSQL + pgvector
 |   `-- reports/
-|       `-- .gitkeep                               # [ĐANG TRỐNG]
+|       `-- .gitkeep                                 # [No Code] - Dự phòng lưu báo cáo đồ án
 |
-|-- fe/                                            # [Frontend - React 19 + TypeScript + Vite + Tailwind]
+|-- fe/                                              # Ứng dụng Frontend React 19 + TypeScript + Vite
 |   |-- public/
 |   |   |-- images/
-|   |   |   `-- .gitkeep                           # [ĐANG TRỐNG]
+|   |   |   `-- .gitkeep                             # [No Code] - Dự phòng ảnh tĩnh public
 |   |   |-- models/
-|   |   |   `-- .gitkeep                           # [ĐANG TRỐNG] - Sẽ lưu file 3D .glb/.gltf
-|   |   |-- favicon.ico                            # [ĐANG TRỐNG]
-|   |   |-- favicon.svg                            # [ĐÃ CÓ CODE] - Favicon SVG
-|   |   `-- icons.svg                              # [ĐÃ CÓ CODE] - Icon sprite SVG
+|   |   |   `-- .gitkeep                             # [No Code] - Dự phòng file 3D .glb/.gltf
+|   |   |-- favicon.ico                              # [No Code] - File favicon .ico trống (đang dùng favicon.svg)
+|   |   |-- favicon.svg                              # Biểu tượng favicon SVG trên tab trình duyệt
+|   |   `-- icons.svg                                # Tập sprite icon SVG dùng cho giao diện
 |   |-- src/
 |   |   |-- assets/
 |   |   |   |-- fonts/
-|   |   |   |   `-- .gitkeep                       # [ĐANG TRỐNG]
+|   |   |   |   `-- .gitkeep                         # [No Code] - Dự phòng font chữ local
 |   |   |   |-- icons/
-|   |   |   |   `-- .gitkeep                       # [ĐANG TRỐNG]
+|   |   |   |   `-- .gitkeep                         # [No Code] - Dự phòng icon asset
 |   |   |   `-- images/
-|   |   |       `-- hero.png                       # [ĐÃ CÓ CODE] - Ảnh banner hero
+|   |   |       `-- hero.png                         # Ảnh banner hero mặc định của trang chủ
 |   |   |-- components/
 |   |   |   |-- layout/
-|   |   |   |   |-- Breadcrumb.tsx                 # [ĐANG TRỐNG]
-|   |   |   |   |-- Footer.tsx                     # [ĐÃ CÓ CODE] - Chân trang (đọc site_settings + form newsletter)
-|   |   |   |   |-- Header.tsx                     # [ĐÃ CÓ CODE] - Đầu trang (menu, badge giỏ hàng, tìm kiếm)
-|   |   |   |   `-- Sidebar.tsx                    # [ĐANG TRỐNG]
+|   |   |   |   |-- Breadcrumb.tsx                   # [No Code] - Dự phòng thanh điều hướng breadcrumb
+|   |   |   |   |-- Footer.tsx                       # Chân trang cửa hàng (đọc site_settings & form đăng ký newsletter)
+|   |   |   |   |-- Header.tsx                       # Thanh đầu trang (menu danh mục, tìm kiếm, badge giỏ hàng/tài khoản)
+|   |   |   |   `-- Sidebar.tsx                      # [No Code] - Dự phòng sidebar layout chung
 |   |   |   `-- ui/
-|   |   |       |-- Button.tsx                     # [ĐÃ CÓ CODE] - Nút bấm dùng chung
-|   |   |       |-- ConfirmDialog.tsx              # [ĐANG TRỐNG]
-|   |   |       |-- Input.tsx                      # [ĐANG TRỐNG]
-|   |   |       |-- Loading.tsx                    # [ĐANG TRỐNG]
-|   |   |       |-- Modal.tsx                      # [ĐÃ CÓ CODE] - Hộp thoại thông báo & confirm
-|   |   |       |-- Pagination.tsx                 # [ĐANG TRỐNG]
-|   |   |       `-- TestUI.tsx                     # [ĐÃ CÓ CODE] - Trang test component UI
+|   |   |       |-- Button.tsx                       # Nút bấm UI dùng chung
+|   |   |       |-- ConfirmDialog.tsx                # [No Code] - Dự phòng dialog xác nhận tách riêng
+|   |   |       |-- Input.tsx                        # [No Code] - Dự phòng component Input dùng chung
+|   |   |       |-- Loading.tsx                      # [No Code] - Dự phòng spinner/loading dùng chung
+|   |   |       |-- Modal.tsx                        # Hộp thoại thông báo & xác nhận toàn cục
+|   |   |       |-- Pagination.tsx                   # [No Code] - Dự phòng component phân trang tách riêng
+|   |   |       `-- TestUI.tsx                       # Trang kiểm thử các UI component cơ bản
 |   |   |-- constants/
-|   |   |   |-- config.ts                          # [ĐANG TRỐNG]
-|   |   |   |-- nav.ts                             # [ĐÃ CÓ CODE] - Dữ liệu menu Header, Footer, Marquee
-|   |   |   `-- routes.ts                          # [ĐANG TRỐNG]
+|   |   |   |-- config.ts                            # [No Code] - Dự phòng hằng số cấu hình FE
+|   |   |   |-- nav.ts                               # Dữ liệu menu điều hướng Header, Footer và thanh chạy chữ Marquee
+|   |   |   `-- routes.ts                            # [No Code] - Dự phòng hằng số đường dẫn route
 |   |   |-- features/
 |   |   |   |-- admin/
 |   |   |   |   |-- components/
-|   |   |   |   |   |-- AdminButton.tsx            # [ĐÃ CÓ CODE] - Nút bấm giao diện Admin
-|   |   |   |   |   |-- AdminHeader.tsx            # [ĐANG TRỐNG]
-|   |   |   |   |   |-- AdminModal.tsx             # [ĐÃ CÓ CODE] - Modal thao tác Admin
-|   |   |   |   |   |-- AdminSidebar.tsx           # [ĐANG TRỐNG]
-|   |   |   |   |   |-- ConnectionNote.tsx         # [ĐÃ CÓ CODE] - Banner thông báo trạng thái kết nối
-|   |   |   |   |   |-- EntityEditor.tsx           # [ĐÃ CÓ CODE] - Adapter sang ProductModalEditor
-|   |   |   |   |   |-- FormField.tsx              # [ĐÃ CÓ CODE] - Wrapper nhãn + input form Admin
-|   |   |   |   |   |-- PageHeading.tsx            # [ĐÃ CÓ CODE] - Tiêu đề trang Admin
-|   |   |   |   |   |-- ProductImageUploader.tsx   # [ĐÃ CÓ CODE] - Upload ảnh Cloudinary & stub chọn .glb
-|   |   |   |   |   |-- ProductModalEditor.tsx     # [ĐÃ CÓ CODE] - Modal thêm/sửa sản phẩm & biến thể
-|   |   |   |   |   |-- StatsCard.tsx              # [ĐANG TRỐNG]
-|   |   |   |   |   `-- VariantEditorSection.tsx   # [ĐÃ CÓ CODE] - Bảng nhập biến thể (màu, size, SKU, kho)
+|   |   |   |   |   |-- AdminButton.tsx              # Nút bấm chuẩn phong cách Admin
+|   |   |   |   |   |-- AdminHeader.tsx              # [No Code] - Dự phòng header Admin tách riêng
+|   |   |   |   |   |-- AdminModal.tsx               # Hộp thoại modal thao tác trong Admin
+|   |   |   |   |   |-- AdminSidebar.tsx             # [No Code] - Dự phòng sidebar Admin tách riêng
+|   |   |   |   |   |-- ConnectionNote.tsx           # Banner thông báo trạng thái kết nối API
+|   |   |   |   |   |-- EntityEditor.tsx             # Adapter mở ProductModalEditor trong trang quản lý sản phẩm
+|   |   |   |   |   |-- FormField.tsx                # Wrapper nhãn và ô nhập liệu biểu mẫu Admin
+|   |   |   |   |   |-- PageHeading.tsx              # Tiêu đề và phần mô tả đầu mỗi trang Admin
+|   |   |   |   |   |-- ProductAiTabs.tsx            # 3 tab cấu hình AI trong modal sản phẩm (Ngữ cảnh RAG, Style Tags đối lập, Bảng Size)
+|   |   |   |   |   |-- ProductImageUploader.tsx     # Upload nhiều ảnh sản phẩm lên Cloudinary & chọn đường dẫn 3D
+|   |   |   |   |   |-- ProductModalEditor.tsx       # Modal thêm/sửa sản phẩm đa tab (Thông tin, Biến thể, Ảnh, AI Stylist)
+|   |   |   |   |   |-- StatsCard.tsx                # [No Code] - Dự phòng thẻ thống kê Admin tách riêng
+|   |   |   |   |   `-- VariantEditorSection.tsx     # Bảng thêm/sửa biến thể (màu sắc, kích cỡ, SKU, giá, tồn kho)
 |   |   |   |   |-- pages/
-|   |   |   |   |   |-- AppearancePage.tsx         # [ĐÃ CÓ CODE] - Cấu hình giao diện (banner, section, footer)
-|   |   |   |   |   |-- CategoryManagementPage.tsx # [ĐÃ CÓ CODE] - CRUD danh mục cha/con (modal thêm/sửa/xóa, lọc, ẩn/hiện)
-|   |   |   |   |   |-- DashboardPage.tsx          # [ĐÃ CÓ CODE] - Tổng quan quản trị & biểu đồ doanh thu thật
-|   |   |   |   |   |-- ManagementPage.tsx         # [ĐÃ CÓ CODE] - Quản lý trang nội dung CMS (/admin/pages)
-|   |   |   |   |   |-- OrderManagementPage.tsx    # [ĐÃ CÓ CODE] - Quản lý đơn hàng thật với API
-|   |   |   |   |   |-- ProductManagementPage.tsx  # [ĐÃ CÓ CODE] - CRUD sản phẩm thật với API
-|   |   |   |   |   |-- ReportsPage.tsx            # [ĐÃ CÓ CODE] - Báo cáo doanh thu, tồn kho thấp & danh mục
-|   |   |   |   |   |-- SettingsPage.tsx           # [ĐÃ CÓ CODE] - Cấu hình cửa hàng (nối API)
-|   |   |   |   |   `-- UserManagementPage.tsx     # [ĐÃ CÓ CODE] - Quản lý tài khoản user thật (chặn tự khóa/hạ quyền)
+|   |   |   |   |   |-- AppearancePage.tsx           # Cấu hình giao diện trang chủ (banner, section, footer)
+|   |   |   |   |   |-- CategoryManagementPage.tsx   # Quản lý CRUD danh mục cha/con, lọc & bật/tắt trạng thái
+|   |   |   |   |   |-- DashboardPage.tsx            # Tổng quan quản trị & biểu đồ doanh thu từ API thật
+|   |   |   |   |   |-- ManagementPage.tsx           # Quản lý các trang nội dung tĩnh CMS (/admin/pages)
+|   |   |   |   |   |-- OrderManagementPage.tsx      # Quản lý, lọc & cập nhật trạng thái đơn hàng
+|   |   |   |   |   |-- ProductManagementPage.tsx    # Quản lý CRUD sản phẩm & xem trạng thái đồng bộ AI
+|   |   |   |   |   |-- ReportsPage.tsx              # Báo cáo doanh thu, danh mục & cảnh báo tồn kho thấp
+|   |   |   |   |   |-- SettingsPage.tsx             # Cấu hình thông tin cửa hàng (liên hệ, vận chuyển, size mặc định)
+|   |   |   |   |   `-- UserManagementPage.tsx       # Quản lý danh sách người dùng, khóa/mở khóa & phân quyền
 |   |   |   |   |-- services/
-|   |   |   |   |   `-- adminApi.ts                # [ĐÃ CÓ CODE] - API Admin (Orders, Dashboard, Reports, Categories, Settings, Pages, Newsletter)
+|   |   |   |   |   `-- adminApi.ts                  # Tập API Admin (Dashboard, Orders, Products, Categories, AI Info, Settings, CMS)
 |   |   |   |   |-- types/
-|   |   |   |   |   `-- admin.types.ts             # [ĐÃ CÓ CODE] - Config cột & type quản trị
-|   |   |   |   |-- index.ts                       # [ĐÃ CÓ CODE] - Export module Admin
-|   |   |   |   `-- navigation.ts                  # [ĐÃ CÓ CODE] - Menu Sidebar Admin
+|   |   |   |   |   `-- admin.types.ts               # Định nghĩa kiểu dữ liệu & cấu hình cột cho khu vực Admin
+|   |   |   |   |-- index.ts                         # Export công khai module Admin
+|   |   |   |   `-- navigation.ts                    # Cấu hình danh sách menu Sidebar Admin
 |   |   |   |-- ai-assistant/
 |   |   |   |   |-- components/
-|   |   |   |   |   |-- ChatMessage.tsx            # [ĐANG TRỐNG]
-|   |   |   |   |   `-- ChatWidget.tsx             # [ĐANG TRỐNG]
+|   |   |   |   |   |-- ChatMessage.tsx              # Hiển thị bong bóng chat, chip ràng buộc NLU, khối gợi ý Size & thẻ sản phẩm gợi ý
+|   |   |   |   |   `-- ChatWidget.tsx               # Bong bóng chat AI Stylist góc phải dưới, tự nhận biết /product/:id
 |   |   |   |   |-- services/
-|   |   |   |   |   `-- aiApi.ts                   # [ĐANG TRỐNG]
+|   |   |   |   |   `-- aiApi.ts                     # Gọi API /ai/status, /ai/chat, /products/:id/size-chart, /ai/size-advice
 |   |   |   |   `-- types/
-|   |   |   |       `-- ai.types.ts                # [ĐANG TRỐNG]
+|   |   |   |       `-- ai.types.ts                  # Interfaces cho ChatResponse, ParsedIntent, SizeAdviceResult, ProductSearchResult
 |   |   |   |-- auth/
 |   |   |   |   |-- components/
-|   |   |   |   |   `-- .gitkeep                   # [ĐANG TRỐNG]
+|   |   |   |   |   `-- .gitkeep                     # [No Code] - Dự phòng component xác thực dùng chung
 |   |   |   |   |-- pages/
-|   |   |   |   |   |-- ForgotPasswordPage.tsx     # [ĐÃ CÓ CODE] - Quên mật khẩu
-|   |   |   |   |   |-- LoginPage.tsx              # [ĐÃ CÓ CODE] - Đăng nhập
-|   |   |   |   |   |-- RegisterPage.tsx           # [ĐÃ CÓ CODE] - Đăng ký
-|   |   |   |   |   |-- ResetPasswordPage.tsx      # [ĐÃ CÓ CODE] - Đặt lại mật khẩu
-|   |   |   |   |   `-- VerifyEmailPage.tsx        # [ĐÃ CÓ CODE] - Xác thực email
+|   |   |   |   |   |-- ForgotPasswordPage.tsx       # Trang yêu cầu gửi email khôi phục mật khẩu
+|   |   |   |   |   |-- LoginPage.tsx                # Trang đăng nhập tài khoản
+|   |   |   |   |   |-- RegisterPage.tsx             # Trang đăng ký tài khoản mới
+|   |   |   |   |   |-- ResetPasswordPage.tsx        # Trang đặt lại mật khẩu từ token email
+|   |   |   |   |   `-- VerifyEmailPage.tsx          # Trang xác thực email kích hoạt tài khoản
 |   |   |   |   `-- services/
-|   |   |   |       `-- authApi.ts                 # [ĐANG TRỐNG]
+|   |   |   |       `-- authApi.ts                   # [No Code] - Dự phòng tách API auth khỏi authStore
 |   |   |   |-- cart/
 |   |   |   |   |-- components/
-|   |   |   |   |   |-- CartItem.tsx               # [ĐÃ CÓ CODE] - Dòng sản phẩm trong giỏ
-|   |   |   |   |   `-- CartSummary.tsx            # [ĐÃ CÓ CODE] - Tạm tính & nút thanh toán
+|   |   |   |   |   |-- CartItem.tsx                 # Hiển thị từng dòng sản phẩm, tăng/giảm số lượng trong giỏ hàng
+|   |   |   |   |   `-- CartSummary.tsx              # Tóm tắt tạm tính tiền & nút chuyển sang thanh toán
 |   |   |   |   |-- pages/
-|   |   |   |   |   `-- CartPage.tsx               # [ĐÃ CÓ CODE] - Trang giỏ hàng & sync tồn kho
+|   |   |   |   |   `-- CartPage.tsx                 # Trang giỏ hàng & đồng bộ kiểm tra tồn kho
 |   |   |   |   |-- services/
-|   |   |   |   |   `-- cartApi.ts                 # [ĐANG TRỐNG]
+|   |   |   |   |   `-- cartApi.ts                   # [No Code] - Dự phòng tách API giỏ hàng khỏi cartStore
 |   |   |   |   `-- types/
-|   |   |   |       `-- cart.types.ts              # [ĐANG TRỐNG]
+|   |   |   |       `-- cart.types.ts                # [No Code] - Dự phòng tách types giỏ hàng
 |   |   |   |-- home/
 |   |   |   |   |-- components/
-|   |   |   |   |   |-- BrandStorySection.tsx      # [ĐÃ CÓ CODE] - Giới thiệu thương hiệu (đọc appearance_sections)
-|   |   |   |   |   |-- CategoriesGridSection.tsx  # [ĐÃ CÓ CODE] - Lưới danh mục Nữ/Nam/Phụ kiện
-|   |   |   |   |   |-- HeroSection.tsx            # [ĐÃ CÓ CODE] - Banner hero trang chủ (đọc appearance_banner)
-|   |   |   |   |   |-- LookbookVideoSection.tsx   # [ĐÃ CÓ CODE] - Lookbook & VideoModal placeholder
-|   |   |   |   |   |-- NewsletterSection.tsx      # [ĐÃ CÓ CODE] - Form đăng ký nhận tin (nối API /newsletter/subscribe)
-|   |   |   |   |   `-- TechPromoSection.tsx       # [ĐÃ CÓ CODE] - Banner AI Stylist & 3D Try-On
+|   |   |   |   |   |-- BrandStorySection.tsx        # Section câu chuyện thương hiệu trang chủ (đọc site_settings)
+|   |   |   |   |   |-- CategoriesGridSection.tsx    # Lưới danh mục nổi bật trên trang chủ
+|   |   |   |   |   |-- HeroSection.tsx              # Banner hero trang chủ (đọc cấu hình appearance)
+|   |   |   |   |   |-- LookbookVideoSection.tsx     # Khu vực lookbook & video modal giới thiệu bộ sưu tập
+|   |   |   |   |   |-- NewsletterSection.tsx        # Form đăng ký nhận bản tin qua API /newsletter/subscribe
+|   |   |   |   |   `-- TechPromoSection.tsx         # Banner giới thiệu tính năng AI Stylist & 3D Try-On
 |   |   |   |   |-- hooks/
-|   |   |   |   |   `-- useNewsletterForm.ts       # [ĐÃ CÓ CODE] - Hook dùng chung cho form Newsletter
+|   |   |   |   |   `-- useNewsletterForm.ts         # Custom hook xử lý validate & gửi form Newsletter
 |   |   |   |   `-- pages/
-|   |   |   |       |-- HomePage.tsx               # [ĐÃ CÓ CODE] - Trang chủ
-|   |   |   |       |-- NotFoundPage.tsx           # [ĐANG TRỐNG]
-|   |   |   |       `-- PlaceholderPage.tsx        # [ĐÃ CÓ CODE] - Hiển thị trang CMS theo slug (fallback sắp ra mắt)
+|   |   |   |       |-- HomePage.tsx                 # Trang chủ ghép các section cửa hàng
+|   |   |   |       |-- NotFoundPage.tsx             # [No Code] - Dự phòng trang báo lỗi 404
+|   |   |   |       `-- PlaceholderPage.tsx          # Hiển thị nội dung trang CMS theo slug (hoặc thông báo sắp ra mắt)
 |   |   |   |-- orders/
 |   |   |   |   |-- components/
-|   |   |   |   |   `-- .gitkeep                   # [ĐANG TRỐNG]
+|   |   |   |   |   `-- .gitkeep                     # [No Code] - Dự phòng component đơn hàng
 |   |   |   |   |-- pages/
-|   |   |   |   |   |-- CheckoutPage.tsx           # [ĐÃ CÓ CODE] - Trang thanh toán (COD / VNPAY)
-|   |   |   |   |   |-- OrderDetailPage.tsx        # [ĐÃ CÓ CODE] - Chi tiết đơn hàng & đánh giá sản phẩm
-|   |   |   |   |   |-- OrderHistoryPage.tsx       # [ĐÃ CÓ CODE] - Lịch sử đơn hàng (/account/orders)
-|   |   |   |   |   `-- VnpaySandboxPage.tsx       # [ĐÃ CÓ CODE] - Cổng mô phỏng VNPAY & xử lý return URL
+|   |   |   |   |   |-- CheckoutPage.tsx             # Trang đặt hàng, chọn địa chỉ & phương thức COD/VNPAY
+|   |   |   |   |   |-- OrderDetailPage.tsx          # Xem chi tiết đơn hàng, hủy đơn & đánh giá sản phẩm
+|   |   |   |   |   |-- OrderHistoryPage.tsx         # Danh sách lịch sử đơn hàng của khách (/account/orders)
+|   |   |   |   |   `-- VnpaySandboxPage.tsx         # Cổng thanh toán mô phỏng VNPAY & xử lý URL trả về
 |   |   |   |   |-- services/
-|   |   |   |   |   `-- orderApi.ts                # [ĐÃ CÓ CODE] - API đơn hàng, VNPAY & đánh giá
+|   |   |   |   |   `-- orderApi.ts                  # API tạo đơn, hủy đơn, VNPAY & gửi đánh giá
 |   |   |   |   `-- types/
-|   |   |   |       `-- order.types.ts             # [ĐÃ CÓ CODE] - Types Order, Checkout, Review
+|   |   |   |       `-- order.types.ts               # Định nghĩa types Order, Checkout, Review
 |   |   |   |-- products/
 |   |   |   |   |-- components/
-|   |   |   |   |   |-- ProductCard.tsx            # [ĐÃ CÓ CODE] - Thẻ sản phẩm + wishlist
-|   |   |   |   |   |-- ProductFilterSidebar.tsx   # [ĐÃ CÓ CODE] - Bộ lọc danh mục, giá, size
-|   |   |   |   |   |-- ProductGallery.tsx         # [ĐÃ CÓ CODE] - Bộ sưu tập nhiều ảnh + thumbnail
-|   |   |   |   |   |-- ProductGrid.tsx            # [ĐÃ CÓ CODE] - Lưới sản phẩm
-|   |   |   |   |   `-- ProductReviewsSection.tsx  # [ĐÃ CÓ CODE] - Hiển thị đánh giá sản phẩm
+|   |   |   |   |   |-- ProductCard.tsx              # Thẻ sản phẩm + nút yêu thích wishlist
+|   |   |   |   |   |-- ProductFilterSidebar.tsx     # Thanh lọc theo danh mục, khoảng giá & kích cỡ
+|   |   |   |   |   |-- ProductGallery.tsx           # Thư viện ảnh sản phẩm kèm thumbnail chuyển ảnh
+|   |   |   |   |   |-- ProductGrid.tsx              # Lưới hiển thị danh sách ProductCard
+|   |   |   |   |   |-- ProductReviewsSection.tsx    # Khu vực hiển thị danh sách đánh giá khách hàng
+|   |   |   |   |   `-- ProductSizeGuideModal.tsx    # Modal xem bảng size chi tiết & tính gợi ý Size AI theo chiều cao/cân nặng
 |   |   |   |   |-- data/
-|   |   |   |   |   `-- mockProducts.ts            # [ĐÃ CÓ CODE] - Dữ liệu mẫu offline
+|   |   |   |   |   `-- mockProducts.ts              # Dữ liệu sản phẩm mẫu dự phòng offline
 |   |   |   |   |-- pages/
-|   |   |   |   |   |-- ProductDetailPage.tsx      # [ĐÃ CÓ CODE] - Chi tiết sản phẩm (gallery, biến thể, review)
-|   |   |   |   |   `-- ProductListPage.tsx        # [ĐÃ CÓ CODE] - Danh sách, tìm kiếm & lọc sản phẩm
+|   |   |   |   |   |-- ProductDetailPage.tsx        # Trang chi tiết sản phẩm (chọn màu/size, bảng size AI, thêm giỏ, reviews)
+|   |   |   |   |   `-- ProductListPage.tsx          # Trang danh sách, tìm kiếm & lọc sản phẩm
 |   |   |   |   |-- services/
-|   |   |   |   |   `-- productApi.ts              # [ĐÃ CÓ CODE] - Gọi API sản phẩm
+|   |   |   |   |   `-- productApi.ts                # Gọi API danh mục & sản phẩm
 |   |   |   |   |-- types/
-|   |   |   |   |   `-- product.types.ts           # [ĐÃ CÓ CODE] - Interface Product
-|   |   |   |   `-- index.ts                       # [ĐÃ CÓ CODE] - Export module sản phẩm
+|   |   |   |   |   `-- product.types.ts             # Interface Product, ProductVariant, Category
+|   |   |   |   `-- index.ts                       # Export công khai module products
 |   |   |   |-- users/
 |   |   |   |   |-- components/
-|   |   |   |   |   `-- .gitkeep                   # [ĐANG TRỐNG]
+|   |   |   |   |   `-- .gitkeep                     # [No Code] - Dự phòng component khu vực tài khoản
 |   |   |   |   |-- pages/
-|   |   |   |   |   |-- AddressPage.tsx            # [ĐÃ CÓ CODE] - Sổ địa chỉ giao hàng
-|   |   |   |   |   |-- ProfilePage.tsx            # [ĐÃ CÓ CODE] - Hồ sơ & đổi mật khẩu
-|   |   |   |   |   |-- ReviewsPage.tsx            # [ĐÃ CÓ CODE] - Đánh giá sản phẩm đã mua (/account/reviews)
-|   |   |   |   |   `-- WishlistPage.tsx           # [ĐÃ CÓ CODE] - Danh sách yêu thích
+|   |   |   |   |   |-- AddressPage.tsx              # Trang quản lý sổ địa chỉ giao hàng
+|   |   |   |   |   |-- ProfilePage.tsx              # Trang thông tin hồ sơ & đổi mật khẩu
+|   |   |   |   |   |-- ReviewsPage.tsx              # Trang quản lý các đánh giá sản phẩm đã viết (/account/reviews)
+|   |   |   |   |   `-- WishlistPage.tsx             # Trang danh sách sản phẩm yêu thích
 |   |   |   |   `-- services/
-|   |   |   |       |-- addressApi.ts              # [ĐÃ CÓ CODE] - API sổ địa chỉ
-|   |   |   |       `-- userApi.ts                 # [ĐÃ CÓ CODE] - API profile & đổi mật khẩu
+|   |   |   |       |-- addressApi.ts                # API CRUD sổ địa chỉ
+|   |   |   |       `-- userApi.ts                   # API cập nhật hồ sơ & đổi mật khẩu
 |   |   |   `-- virtual-try-on/
 |   |   |       |-- components/
-|   |   |       |   |-- ModelControls.tsx          # [ĐANG TRỐNG]
-|   |   |       |   `-- TryOnViewer.tsx            # [ĐANG TRỐNG]
+|   |   |       |   |-- ModelControls.tsx            # [No Code] - Dự phòng điều khiển mô hình thử đồ 3D
+|   |   |       |   `-- TryOnViewer.tsx              # [No Code] - Dự phòng khung hiển thị thử đồ 3D
 |   |   |       |-- services/
-|   |   |       |   `-- tryOnApi.ts                # [ĐANG TRỐNG]
+|   |   |       |   `-- tryOnApi.ts                  # [No Code] - Dự phòng API thử đồ 3D
 |   |   |       `-- types/
-|   |   |           `-- tryOn.types.ts             # [ĐANG TRỐNG]
+|   |   |           `-- tryOn.types.ts               # [No Code] - Dự phòng types thử đồ 3D
 |   |   |-- layouts/
-|   |   |   |-- AccountLayout.tsx                  # [ĐÃ CÓ CODE] - Layout khu vực tài khoản
-|   |   |   |-- AdminLayout.tsx                    # [ĐÃ CÓ CODE] - Layout trang quản trị
-|   |   |   |-- AuthLayout.tsx                     # [ĐANG TRỐNG]
-|   |   |   `-- MainLayout.tsx                     # [ĐÃ CÓ CODE] - Layout khách hàng
+|   |   |   |-- AccountLayout.tsx                    # Layout có sidebar điều hướng cho khu vực tài khoản cá nhân
+|   |   |   |-- AdminLayout.tsx                      # Layout khu vực quản trị Admin
+|   |   |   |-- AuthLayout.tsx                       # [No Code] - Dự phòng layout riêng cho trang đăng nhập/đăng ký
+|   |   |   `-- MainLayout.tsx                       # Layout chính (Header, nội dung trang, Footer & ChatWidget AI Stylist)
 |   |   |-- routes/
-|   |   |   |-- AdminRoute.tsx                     # [ĐÃ CÓ CODE] - Guard quyền admin
-|   |   |   |-- ProtectedRoute.tsx                 # [ĐÃ CÓ CODE] - Guard đã đăng nhập
-|   |   |   `-- index.tsx                          # [ĐÃ CÓ CODE] - Router chính
+|   |   |   |-- AdminRoute.tsx                       # Guard kiểm tra quyền Admin
+|   |   |   |-- ProtectedRoute.tsx                   # Guard kiểm tra đã đăng nhập
+|   |   |   `-- index.tsx                            # Cấu hình toàn bộ router ứng dụng
 |   |   |-- services/
-|   |   |   `-- apiClient.ts                       # [ĐÃ CÓ CODE] - Axios instance + JWT interceptor
+|   |   |   `-- apiClient.ts                         # Axios instance cấu hình baseURL & interceptor gắn JWT
 |   |   |-- stores/
-|   |   |   |-- authStore.ts                       # [ĐÃ CÓ CODE] - State đăng nhập/đăng ký
-|   |   |   |-- cartStore.ts                       # [ĐÃ CÓ CODE] - State giỏ hàng (đồng bộ API /carts/)
-|   |   |   |-- uiStore.ts                         # [ĐÃ CÓ CODE] - State modal thông báo/xác nhận
-|   |   |   `-- wishlistStore.ts                   # [ĐÃ CÓ CODE] - State danh sách yêu thích
+|   |   |   |-- authStore.ts                         # Zustand store trạng thái đăng nhập & thông tin người dùng
+|   |   |   |-- cartStore.ts                         # Zustand store giỏ hàng (đồng bộ API /carts/)
+|   |   |   |-- uiStore.ts                           # Zustand store hộp thoại thông báo/xác nhận toàn cục
+|   |   |   `-- wishlistStore.ts                     # Zustand store danh sách yêu thích
 |   |   |-- styles/
-|   |   |   |-- admin.css                          # [ĐÃ CÓ CODE] - CSS trang Admin
-|   |   |   |-- index.css                          # [ĐÃ CÓ CODE] - Tailwind CSS & components
-|   |   |   `-- variables.css                      # [ĐANG TRỐNG]
+|   |   |   |-- admin.css                            # Stylesheet giao diện khu vực Admin
+|   |   |   |-- index.css                            # Stylesheet chính Tailwind CSS
+|   |   |   `-- variables.css                        # [No Code] - Dự phòng biến CSS theme rời
 |   |   |-- types/
-|   |   |   `-- api.types.ts                       # [ĐANG TRỐNG]
+|   |   |   `-- api.types.ts                         # [No Code] - Dự phòng type response API dùng chung
 |   |   |-- utils/
-|   |   |   |-- format.ts                          # [ĐÃ CÓ CODE] - formatVnd, checkProductStatus...
-|   |   |   |-- storage.ts                         # [ĐANG TRỐNG]
-|   |   |   `-- validators.ts                      # [ĐANG TRỐNG]
-|   |   |-- App.tsx                                # [ĐÃ CÓ CODE] - Root App + Global Modal
-|   |   `-- main.tsx                               # [ĐÃ CÓ CODE] - React entry
-|   |-- .dockerignore                              # [ĐÃ CÓ CODE]
-|   |-- .env                                       # [LOCAL - BỊ GITIGNORE]
-|   |-- .env.example                               # [ĐÃ CÓ CODE] - Mẫu biến môi trường VITE_API_BASE_URL
-|   |-- .gitignore                                 # [ĐÃ CÓ CODE]
-|   |-- .oxlintrc.json                             # [ĐÃ CÓ CODE]
-|   |-- Dockerfile                                 # [ĐÃ CÓ CODE]
-|   |-- index.html                                 # [ĐÃ CÓ CODE]
-|   |-- nginx.conf                                 # [ĐÃ CÓ CODE]
-|   |-- package.json                               # [ĐÃ CÓ CODE]
-|   |-- package-lock.json                          # [ĐÃ CÓ CODE]
-|   |-- postcss.config.js                          # [ĐÃ CÓ CODE]
-|   |-- README.md                                  # [ĐÃ CÓ CODE]
-|   |-- tailwind.config.js                         # [ĐÃ CÓ CODE]
-|   |-- tsconfig.app.json                          # [ĐÃ CÓ CODE]
-|   |-- tsconfig.json                              # [ĐÃ CÓ CODE]
-|   |-- tsconfig.node.json                         # [ĐÃ CÓ CODE]
-|   `-- vite.config.ts                             # [ĐÃ CÓ CODE]
+|   |   |   |-- format.ts                            # Hàm tiện ích formatVnd, kiểm tra trạng thái sản phẩm
+|   |   |   |-- storage.ts                           # [No Code] - Dự phòng wrapper localStorage
+|   |   |   `-- validators.ts                        # [No Code] - Dự phòng hàm validate form dùng chung
+|   |   |-- App.tsx                                  # Root component + Global Modal
+|   |   `-- main.tsx                                 # Entrypoint khởi chạy React
+|   |-- .dockerignore                                # Loại trừ node_modules/dist khi build Docker Frontend
+|   |-- .env                                         # [Local - Gitignored] - Biến môi trường Frontend local
+|   |-- .env.example                                 # Mẫu biến môi trường VITE_API_BASE_URL
+|   |-- .gitignore                                   # Quy tắc bỏ qua file build/IDE trong thư mục fe
+|   |-- .oxlintrc.json                               # Cấu hình linter Oxlint cho TypeScript/React
+|   |-- Dockerfile                                   # Đóng gói container Frontend (build Vite + Nginx)
+|   |-- index.html                                   # HTML gốc của ứng dụng Vite React
+|   |-- nginx.conf                                   # Cấu hình Nginx phục vụ SPA Frontend trong Docker
+|   |-- package.json                                 # Khai báo dependencies & scripts npm (dev, build, lint)
+|   |-- package-lock.json                            # Khóa phiên bản chính xác các gói npm
+|   |-- postcss.config.js                            # Cấu hình PostCSS cho Tailwind CSS
+|   |-- README.md                                    # Hướng dẫn cài đặt và cấu trúc Frontend
+|   |-- tailwind.config.js                           # Cấu hình Tailwind CSS
+|   |-- tsconfig.app.json                            # Cấu hình TypeScript cho mã nguồn src/
+|   |-- tsconfig.json                                # Cấu hình TypeScript gốc tham chiếu project
+|   |-- tsconfig.node.json                           # Cấu hình TypeScript cho vite.config.ts
+|   `-- vite.config.ts                               # Cấu hình Vite dev server, alias @ & build
 |
-|-- .env                                           # [LOCAL - BỊ GITIGNORE]
-|-- .env.example                                   # [ĐÃ CÓ CODE]
-|-- .gitignore                                     # [ĐÃ CÓ CODE]
-|-- docker-compose.yml                             # [ĐÃ CÓ CODE]
-`-- README.md                                      # [ĐÃ CÓ CODE]
+|-- .env                                             # [Local - Gitignored] - Biến môi trường chạy Docker Compose
+|-- .env.example                                     # Mẫu biến môi trường cho Docker Compose
+|-- .gitignore                                       # Quy tắc loại trừ venv, node_modules, .env, ảnh upload & model .gguf nặng khỏi Git
+|-- docker-compose.yml                               # Khởi chạy PostgreSQL + pgvector container
+`-- README.md                                        # Tài liệu tổng quan & cây thư mục toàn dự án
 ```
+
+---
+
+## Lưu ý khi Push Git & Cài đặt lại trên máy mới
+
+### 1. Các file KHÔNG push lên Git (đã cấu hình trong `.gitignore`)
+- `.env`, `backend/.env`, `fe/.env`: Chứa mật khẩu DB, JWT secret, API key.
+- `backend/venv/`, `backend/training/venv_train/`, `fe/node_modules/`, `fe/dist/`, `__pycache__/`: Môi trường cài đặt thư viện và file build.
+- `backend/training/outputs/*` (ngoại trừ `.gitkeep`) và `*.gguf` nặng (như `muji-stylist-qwen2.5-0.5b-q8_0.gguf` ~531MB): File trọng số model nặng vượt giới hạn 100MB của GitHub nên lưu local/Drive/Colab riêng. File `backend/training/Modelfile.gguf` là file text cấu hình nên **vẫn được giữ lại trên Git** (`!backend/training/Modelfile.gguf`).
+
+### 2. Cài đặt thư viện & Khởi chạy nhanh
+1. **Database**: `docker compose up -d`
+2. **Backend + Embedding (`BAAI/bge-m3`)**:
+   ```bash
+   cd backend
+   python -m venv venv
+   # Windows: .\venv\Scripts\activate  |  Linux/macOS: source venv/bin/activate
+   pip install -r requirements.txt
+   cp .env.example .env
+   python seed.py
+   python seed_embeddings.py
+   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+   ```
+3. **Ollama Model (`muji-stylist`)**:
+   - Cài [Ollama](https://ollama.com/download), đặt file `muji-stylist-qwen2.5-0.5b-q8_0.gguf` vào `backend/training/outputs/` (hoặc train lại theo [backend/training/README.md](backend/training/README.md)), rồi chạy:
+   ```bash
+   cd backend/training
+   ollama create muji-stylist -f Modelfile.gguf
+   ```
+4. **Frontend**:
+   ```bash
+   cd fe
+   cp .env.example .env
+   npm install
+   npm run dev
+   ```

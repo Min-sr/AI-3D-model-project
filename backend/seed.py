@@ -3,6 +3,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.user import User
 from app.models.product import Category # Thêm import Category
 from app.core.security import get_password_hash
+from app.services.ai_seed import seed_style_tags
 from sqlalchemy import select, text
 
 async def seed_data():
@@ -60,6 +61,10 @@ async def seed_data():
         await db.execute(text("SELECT setval('categories_id_seq', (SELECT MAX(id) FROM categories));"))
         await db.commit()
         print("Nạp danh mục hoàn tất!")
+
+        print("Đang nạp 26 style_tags (gồm 5 cặp đối lập)...")
+        await seed_style_tags(db)
+        print("Nạp style_tags hoàn tất!")
 
 if __name__ == "__main__":
     print("Bắt đầu chạy seed data...")

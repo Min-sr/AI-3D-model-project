@@ -38,12 +38,13 @@ src/
   components/         Header, Footer (site_settings + newsletter), Button, Modal
   constants/          nav.ts (menu, footer, marquee)
   features/
-    admin/            Dashboard, Orders, Products, Categories (CRUD), Users, Reports, Appearance, Pages, Settings
+    admin/            Dashboard, Orders, Products (+ ProductAiTabs), Categories (CRUD), Users, Reports, Appearance, Pages, Settings
+    ai-assistant/     ChatWidget, ChatMessage, aiApi, ai.types (AI Stylist chatbot)
     auth/             Login, Register, VerifyEmail, ForgotPassword, ResetPassword
     cart/             CartPage, CartItem, CartSummary
     home/             HomePage, HeroSection, BrandStorySection, CategoriesGrid, Lookbook, TechPromo, NewsletterSection, useNewsletterForm, PlaceholderPage
     orders/           CheckoutPage, VnpaySandboxPage, OrderHistoryPage, OrderDetailPage, orderApi
-    products/         ProductListPage, ProductDetailPage, ProductGallery, ProductReviewsSection, productApi
+    products/         ProductListPage, ProductDetailPage, ProductGallery, ProductReviewsSection, ProductSizeGuideModal, productApi
     users/            ProfilePage, AddressPage, WishlistPage, ReviewsPage
   layouts/            MainLayout, AccountLayout, AdminLayout
   routes/             React Router + ProtectedRoute + AdminRoute

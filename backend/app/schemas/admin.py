@@ -1,3 +1,4 @@
+# backend/app/schemas/admin.py
 from datetime import datetime
 from typing import Any, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -76,6 +77,7 @@ class SiteSettingsPayload(BaseModel):
     appearance_banner: dict[str, Any] = Field(default_factory=dict)
     appearance_sections: dict[str, Any] = Field(default_factory=dict)
     appearance_footer: dict[str, Any] = Field(default_factory=dict)
+    size_chart_default: dict[str, Any] = Field(default_factory=dict)
 
 
 class CmsPageBase(BaseModel):

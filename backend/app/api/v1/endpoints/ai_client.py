@@ -1,0 +1,512 @@
+from typing import Annotated, List, Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.api.deps import get_db
+from app.api.v1.endpoints.site import DEFAULT_SETTINGS
+from app.models.ai import (
+    ProductAiMetadata,
+    ProductVariantEmbedding,
+    ProductVariantTag,
+    StyleTag,
+)
+from app.models.product import Product, ProductVariant
+from app.models.site import SiteSetting
+from app.services.embedding_service import (
+    MODEL_NAME as EMBEDDING_MODEL_NAME,
+    get_embedding_async,
+)
+from app.services.llm_service import (
+    ParsedIntent,
+    check_ollama_status,
+    generate_stylist_reply,
+    parse_user_query,
+)
+from app.services.size_advisor import recommend_size_from_rows
+
+router = APIRouter(prefix="/ai", tags=["AI Client"])
+
+
+class SearchQuery(BaseModel):
+    query: str
+    limit: int = Field(5, ge=1, le=20)
+    only_in_stock: bool = True
+    exclude_material: Optional[str] = None
+    material: Optional[str] = None
+    color: Optional[str] = None
+    tag_ids: Optional[List[int]] = None
+    exclude_tag_ids: Optional[List[int]] = None
+    max_price: Optional[float] = None
+
+
+class ProductSearchResult(BaseModel):
+    variant_id: int
+    product_id: int
+    name: str
+    slug: str
+    color: str
+    size: str
+    price: float
+    stock: int
+    material: Optional[str] = None
+    image_url: Optional[str] = None
+    tags: List[str] = Field(default_factory=list)
+    ai_context: Optional[str] = None
+    distance: float
+
+
+class ParseQueryRequest(BaseModel):
+    query: str
+
+
+class ParseQueryResponse(ParsedIntent):
+    tag_ids: List[int] = Field(default_factory=list)
+    exclude_tag_ids: List[int] = Field(default_factory=list)
+
+
+class AiStatusResponse(BaseModel):
+    embedding_model: str
+    embeddings_count: int
+    style_tags_count: int
+    ollama_online: bool
+    ollama_url: str
+    configured_model: str
+    model_ready: bool
+    available_models: List[str] = Field(default_factory=list)
+
+
+class SizeAdviceRequest(BaseModel):
+    product_id: Optional[int] = None
+    height_cm: Optional[float] = Field(None, ge=100, le=230)
+    weight_kg: Optional[float] = Field(None, ge=25, le=200)
+
+
+class SizeAdviceResult(BaseModel):
+    recommended_size: str
+    note: Optional[str] = None
+    fit_reason: str
+    height_cm: Optional[float] = None
+    weight_kg: Optional[float] = None
+    source: Literal["product", "default"]
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=1000)
+    product_id: Optional[int] = None
+    limit: int = Field(4, ge=1, le=10)
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    parsed: ParseQueryResponse
+    suggested_products: List[ProductSearchResult] = Field(default_factory=list)
+    size_advice: Optional[SizeAdviceResult] = None
+    reply_source: Literal["ollama", "template_fallback"]
+
+
+async def _load_effective_size_rows(
+    db: AsyncSession,
+    product_id: Optional[int],
+) -> tuple[list[dict], Literal["product", "default"]]:
+    if product_id is not None:
+        meta = (
+            await db.execute(
+                select(ProductAiMetadata).where(ProductAiMetadata.product_id == product_id)
+            )
+        ).scalar_one_or_none()
+        if meta and meta.size_chart:
+            return list(meta.size_chart), "product"
+
+    default_row = (
+        await db.execute(select(SiteSetting).where(SiteSetting.key == "size_chart_default"))
+    ).scalar_one_or_none()
+    fallback = dict(DEFAULT_SETTINGS["size_chart_default"])
+    if default_row and isinstance(default_row.value, dict):
+        fallback = {**fallback, **default_row.value}
+    return list(fallback.get("rows") or []), "default"
+
+
+async def _resolve_size_advice(
+    db: AsyncSession,
+    product_id: Optional[int],
+    height_cm: Optional[float],
+    weight_kg: Optional[float],
+) -> Optional[SizeAdviceResult]:
+    if height_cm is None and weight_kg is None:
+        return None
+    rows, source = await _load_effective_size_rows(db, product_id)
+    rec = recommend_size_from_rows(rows, height_cm, weight_kg)
+    if not rec:
+        return None
+    return SizeAdviceResult(**rec, source=source)
+
+
+async def _query_variant_candidates(
+    db: AsyncSession,
+    *,
+    query_vec: list[float],
+    fetch_limit: int,
+    only_in_stock: bool,
+    exclude_material: Optional[str],
+    material: Optional[str],
+    color: Optional[str],
+    tag_ids: Optional[List[int]],
+    exclude_tag_ids: Optional[List[int]],
+    max_price: Optional[float],
+    preferred_size: Optional[str] = None,
+    deduplicate_products: bool = False,
+) -> list[ProductSearchResult]:
+    vec_str = "[" + ",".join(f"{float(v):.8f}" for v in query_vec) + "]"
+
+    conditions = ["p.status = 'ACTIVE'"]
+    params: dict[str, object] = {"vec": vec_str, "limit": fetch_limit}
+
+    if only_in_stock:
+        conditions.append("pv.stock > 0 AND pv.status = 'ACTIVE'")
+
+    if max_price is not None:
+        conditions.append("COALESCE(pv.price, p.price) <= :max_price")
+        params["max_price"] = max_price
+
+    if exclude_material and exclude_material.strip():
+        conditions.append(
+            "LOWER(COALESCE(p.material, '')) NOT LIKE :exclude_mat "
+            "AND LOWER(COALESCE(p.name, '')) NOT LIKE :exclude_mat"
+        )
+        params["exclude_mat"] = f"%{exclude_material.strip().lower()}%"
+
+    if material and material.strip():
+        conditions.append(
+            "(LOWER(COALESCE(p.material, '')) LIKE :req_mat "
+            "OR LOWER(COALESCE(p.name, '')) LIKE :req_mat)"
+        )
+        params["req_mat"] = f"%{material.strip().lower()}%"
+
+    if color and color.strip():
+        conditions.append("LOWER(pv.color) LIKE :req_color")
+        params["req_color"] = f"%{color.strip().lower()}%"
+
+    if tag_ids:
+        conditions.append(
+            "EXISTS (SELECT 1 FROM product_variant_tags pvt "
+            "WHERE pvt.variant_id = pv.id AND pvt.tag_id = ANY(:tag_ids))"
+        )
+        params["tag_ids"] = tag_ids
+
+    if exclude_tag_ids:
+        conditions.append(
+            "NOT EXISTS (SELECT 1 FROM product_variant_tags pvt "
+            "WHERE pvt.variant_id = pv.id AND pvt.tag_id = ANY(:exclude_tag_ids))"
+        )
+        params["exclude_tag_ids"] = exclude_tag_ids
+
+    where_clause = " AND ".join(conditions)
+    raw_sql = text(
+        f"""
+        SELECT e.variant_id, (e.embedding <=> CAST(:vec AS vector)) AS distance
+        FROM product_variant_embeddings e
+        JOIN product_variants pv ON pv.id = e.variant_id
+        JOIN products p ON p.id = pv.product_id
+        WHERE {where_clause}
+        ORDER BY distance ASC
+        LIMIT :limit
+        """
+    )
+
+    rows = (await db.execute(raw_sql, params)).fetchall()
+    if not rows:
+        return []
+
+    variant_ids = [row.variant_id for row in rows]
+    detail_stmt = (
+        select(ProductVariant)
+        .where(ProductVariant.id.in_(variant_ids))
+        .options(
+            selectinload(ProductVariant.product).selectinload(Product.images),
+            selectinload(ProductVariant.product).selectinload(Product.ai_metadata),
+            selectinload(ProductVariant.variant_tags).selectinload(ProductVariantTag.tag),
+        )
+    )
+    variants = (await db.execute(detail_stmt)).scalars().all()
+    variant_map = {v.id: v for v in variants}
+
+    # Nếu cần gộp theo sản phẩm và có size gợi ý, ưu tiên chọn biến thể đúng size đó
+    distance_by_vid = {row.variant_id: float(row.distance) for row in rows}
+    ordered_vids = [row.variant_id for row in rows]
+
+    if preferred_size and deduplicate_products:
+        pref_upper = preferred_size.strip().upper()
+        ordered_vids.sort(
+            key=lambda vid: (
+                0 if (variant_map.get(vid) and variant_map[vid].size.strip().upper() == pref_upper) else 1,
+                distance_by_vid.get(vid, 99.0),
+            )
+        )
+
+    results: list[ProductSearchResult] = []
+    seen_products: set[int] = set()
+    for vid in ordered_vids:
+        v = variant_map.get(vid)
+        if not v or not v.product:
+            continue
+        if deduplicate_products:
+            if v.product.id in seen_products:
+                continue
+            seen_products.add(v.product.id)
+
+        sorted_imgs = sorted(
+            v.product.images, key=lambda img: (not img.is_primary, img.sort_order)
+        )
+        img_url = sorted_imgs[0].image_url if sorted_imgs else None
+        tag_names = [vt.tag.name for vt in v.variant_tags if vt.tag]
+        raw_meta = v.product.ai_metadata
+        meta = raw_meta[0] if isinstance(raw_meta, list) and raw_meta else raw_meta
+        ai_ctx = (meta.ai_context or "").strip() if isinstance(meta, ProductAiMetadata) else None
+
+        results.append(
+            ProductSearchResult(
+                variant_id=v.id,
+                product_id=v.product.id,
+                name=v.product.name,
+                slug=v.product.slug,
+                color=v.color,
+                size=v.size,
+                price=float(v.price if v.price is not None else v.product.price),
+                stock=int(v.stock),
+                material=v.product.material,
+                image_url=img_url,
+                tags=tag_names,
+                ai_context=ai_ctx or None,
+                distance=distance_by_vid[vid],
+            )
+        )
+
+    return results
+
+
+@router.post(
+    "/search",
+    response_model=List[ProductSearchResult],
+    summary="Tìm kiếm sản phẩm theo ngữ nghĩa bằng AI (RAG + pgvector)",
+)
+async def semantic_search(
+    payload: SearchQuery,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    if not payload.query or not payload.query.strip():
+        return []
+
+    try:
+        query_vec = await get_embedding_async(payload.query)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    if not query_vec:
+        return []
+
+    return await _query_variant_candidates(
+        db,
+        query_vec=query_vec,
+        fetch_limit=payload.limit,
+        only_in_stock=payload.only_in_stock,
+        exclude_material=payload.exclude_material,
+        material=payload.material,
+        color=payload.color,
+        tag_ids=payload.tag_ids,
+        exclude_tag_ids=payload.exclude_tag_ids,
+        max_price=payload.max_price,
+    )
+
+
+@router.get(
+    "/status",
+    response_model=AiStatusResponse,
+    summary="Kiểm tra trạng thái hệ thống AI (Embedding, pgvector, Ollama Local LLM)",
+)
+async def get_ai_status(db: Annotated[AsyncSession, Depends(get_db)]):
+    emb_count = (
+        await db.execute(select(func.count(ProductVariantEmbedding.variant_id)))
+    ).scalar_one()
+    tag_count = (await db.execute(select(func.count(StyleTag.id)))).scalar_one()
+    ollama_info = await check_ollama_status()
+    return AiStatusResponse(
+        embedding_model=EMBEDDING_MODEL_NAME,
+        embeddings_count=int(emb_count or 0),
+        style_tags_count=int(tag_count or 0),
+        **ollama_info,
+    )
+
+
+@router.post(
+    "/parse",
+    response_model=ParseQueryResponse,
+    summary="Phân tích câu hỏi tiếng Việt sang JSON tham số (Ollama Qwen2.5-0.5B / Fallback)",
+)
+async def parse_query_endpoint(
+    payload: ParseQueryRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    if not payload.query or not payload.query.strip():
+        raise HTTPException(status_code=400, detail="Vui lòng nhập nội dung câu hỏi.")
+
+    all_tags = (await db.execute(select(StyleTag))).scalars().all()
+    tag_name_to_id = {t.name: t.id for t in all_tags}
+    available_names = [t.name for t in all_tags]
+
+    parsed = await parse_user_query(payload.query, available_tag_names=available_names)
+    tag_ids = [tag_name_to_id[name] for name in parsed.tags if name in tag_name_to_id]
+    exclude_tag_ids = [
+        tag_name_to_id[name] for name in parsed.exclude_tags if name in tag_name_to_id
+    ]
+    return ParseQueryResponse(
+        **parsed.model_dump(),
+        tag_ids=tag_ids,
+        exclude_tag_ids=exclude_tag_ids,
+    )
+
+
+@router.post(
+    "/size-advice",
+    response_model=Optional[SizeAdviceResult],
+    summary="Tư vấn chọn Size theo chiều cao & cân nặng dựa trên bảng Size sản phẩm/hệ thống",
+)
+async def size_advice_endpoint(
+    payload: SizeAdviceRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    if payload.height_cm is None and payload.weight_kg is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Vui lòng nhập ít nhất chiều cao (cm) hoặc cân nặng (kg).",
+        )
+    return await _resolve_size_advice(
+        db,
+        product_id=payload.product_id,
+        height_cm=payload.height_cm,
+        weight_kg=payload.weight_kg,
+    )
+
+
+@router.post(
+    "/chat",
+    response_model=ChatResponse,
+    summary="Trợ lý Thời trang AI Stylist (NLU -> RAG pgvector -> Tư vấn Size -> Phản hồi thực tế)",
+)
+async def ai_stylist_chat(
+    payload: ChatRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    clean_message = payload.message.strip()
+    if not clean_message:
+        raise HTTPException(status_code=400, detail="Vui lòng nhập câu hỏi.")
+
+    # Bước 1: Phân tích ý định & ràng buộc bằng Ollama LoRA (hoặc rule fallback)
+    all_tags = (await db.execute(select(StyleTag))).scalars().all()
+    tag_name_to_id = {t.name: t.id for t in all_tags}
+    available_names = [t.name for t in all_tags]
+
+    parsed = await parse_user_query(clean_message, available_tag_names=available_names)
+    tag_ids = [tag_name_to_id[name] for name in parsed.tags if name in tag_name_to_id]
+    exclude_tag_ids = [
+        tag_name_to_id[name] for name in parsed.exclude_tags if name in tag_name_to_id
+    ]
+    parsed_resp = ParseQueryResponse(
+        **parsed.model_dump(),
+        tag_ids=tag_ids,
+        exclude_tag_ids=exclude_tag_ids,
+    )
+
+    # Bước 2: Tư vấn Size trước nếu khách có cung cấp số đo để ưu tiên biến thể đúng size
+    size_advice = await _resolve_size_advice(
+        db,
+        product_id=payload.product_id,
+        height_cm=parsed.height_cm,
+        weight_kg=parsed.weight_kg,
+    )
+
+    # Bước 3: RAG pgvector tìm sản phẩm thật đang ACTIVE & còn tồn kho
+    suggested: list[ProductSearchResult] = []
+    should_search = parsed.intent != "general_chat" or any(
+        [tag_ids, parsed.color, parsed.material, parsed.exclude_material, parsed.max_price]
+    )
+
+    if should_search:
+        search_text = parsed.search_query or clean_message
+        try:
+            query_vec = await get_embedding_async(search_text)
+        except RuntimeError:
+            query_vec = []
+
+        if query_vec:
+            pref_size = size_advice.recommended_size if size_advice else None
+            fetch_cap = max(payload.limit * 4, 16)
+
+            # Lượt 1: Khớp chặt theo tags + chất liệu + màu sắc + điều kiện phủ định
+            suggested = await _query_variant_candidates(
+                db,
+                query_vec=query_vec,
+                fetch_limit=fetch_cap,
+                only_in_stock=True,
+                exclude_material=parsed.exclude_material,
+                material=parsed.material,
+                color=parsed.color,
+                tag_ids=tag_ids or None,
+                exclude_tag_ids=exclude_tag_ids or None,
+                max_price=parsed.max_price,
+                preferred_size=pref_size,
+                deduplicate_products=True,
+            )
+
+            # Lượt 2: Nếu filter tag/màu/chất liệu cứng không ra kết quả, nới tag/màu nhưng giữ chặt ràng buộc phủ định & giá
+            if not suggested and (tag_ids or parsed.color or parsed.material):
+                suggested = await _query_variant_candidates(
+                    db,
+                    query_vec=query_vec,
+                    fetch_limit=fetch_cap,
+                    only_in_stock=True,
+                    exclude_material=parsed.exclude_material,
+                    material=None,
+                    color=None,
+                    tag_ids=None,
+                    exclude_tag_ids=exclude_tag_ids or None,
+                    max_price=parsed.max_price,
+                    preferred_size=pref_size,
+                    deduplicate_products=True,
+                )
+
+            suggested = suggested[: payload.limit]
+
+    # Nếu chưa có size_advice theo product_id nhưng tìm thấy sản phẩm khớp có bảng size riêng, tính lại theo sản phẩm top 1
+    if (
+        (parsed.height_cm is not None or parsed.weight_kg is not None)
+        and payload.product_id is None
+        and suggested
+    ):
+        refined_size = await _resolve_size_advice(
+            db,
+            product_id=suggested[0].product_id,
+            height_cm=parsed.height_cm,
+            weight_kg=parsed.weight_kg,
+        )
+        if refined_size:
+            size_advice = refined_size
+
+    # Bước 4: Sinh câu trả lời tư vấn dựa hoàn toàn trên dữ liệu thật vừa truy vấn
+    reply_text, reply_source = await generate_stylist_reply(
+        clean_message,
+        parsed,
+        [item.model_dump() for item in suggested],
+        size_advice.model_dump() if size_advice else None,
+    )
+
+    return ChatResponse(
+        reply=reply_text,
+        parsed=parsed_resp,
+        suggested_products=suggested,
+        size_advice=size_advice,
+        reply_source=reply_source,
+    )

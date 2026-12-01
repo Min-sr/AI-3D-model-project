@@ -1,3 +1,4 @@
+# backend/app/core/database.py
 from typing import AsyncGenerator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
@@ -30,16 +31,29 @@ class Base(DeclarativeBase):
 
 
 async def init_db() -> None:
-    """Initialize database extensions (e.g. pgvector) and tables."""
-    import app.models 
+    """Initialize database extensions (e.g. pgvector), tables, and default style tags."""
+    import app.models
+    from app.services.ai_seed import seed_style_tags
+
     async with engine.begin() as conn:
         try:
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
         except Exception as e:
             print(f"[Warning] Could not enable pgvector extension: {e}")
-        
-        # Lúc này Base đã biết đủ 5 bảng (users, categories, products...)
+
         await conn.run_sync(Base.metadata.create_all)
+        try:
+            await conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS idx_variant_embeddings_hnsw "
+                    "ON product_variant_embeddings USING hnsw (embedding vector_cosine_ops);"
+                )
+            )
+        except Exception as e:
+            print(f"[Warning] Could not create HNSW index: {e}")
+
+    async with AsyncSessionLocal() as session:
+        await seed_style_tags(session)
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:

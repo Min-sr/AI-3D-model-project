@@ -1,3 +1,4 @@
+# backend/app/api/v1/endpoints/products.py
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, UploadFile, File, HTTPException, status
 from sqlalchemy import func, or_, select, text
@@ -318,20 +319,42 @@ async def update_product(
     product.sale_to = product_in.sale_to
     # Không đổi slug
 
-    # Xóa ảnh/biến thể cũ
+    # Xóa ảnh cũ để thay thế danh sách mới
     await db.execute(text("DELETE FROM product_images WHERE product_id = :id"), {"id": product_id})
-    await db.execute(text("DELETE FROM product_variants WHERE product_id = :id"), {"id": product_id})
 
-    # Thêm lại ảnh/biến thể mới
     for index, url in enumerate(product_in.image_urls):
         db.add(ProductImage(product_id=product.id, image_url=url,
                             is_primary=(index == 0), sort_order=index))
 
+    # Cập nhật biến thể tại chỗ theo SKU để giữ nguyên variant_id (tránh mất tags/embeddings)
+    existing_variants = (
+        await db.execute(select(ProductVariant).where(ProductVariant.product_id == product_id))
+    ).scalars().all()
+    existing_by_sku = {v.sku: v for v in existing_variants}
+    incoming_skus: set[str] = set()
+
     for variant in product_in.variants:
-        db.add(ProductVariant(
-            product_id=product.id, color=variant.color, size=variant.size,
-            sku=variant.sku, stock=variant.stock, price=variant.price,
-        ))
+        if variant.sku in incoming_skus:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Mã SKU '{variant.sku}' bị trùng trong danh sách biến thể.",
+            )
+        incoming_skus.add(variant.sku)
+        existing_var = existing_by_sku.get(variant.sku)
+        if existing_var:
+            existing_var.color = variant.color
+            existing_var.size = variant.size
+            existing_var.stock = variant.stock
+            existing_var.price = variant.price
+        else:
+            db.add(ProductVariant(
+                product_id=product.id, color=variant.color, size=variant.size,
+                sku=variant.sku, stock=variant.stock, price=variant.price,
+            ))
+
+    for existing_var in existing_variants:
+        if existing_var.sku not in incoming_skus:
+            await db.delete(existing_var)
 
     try:
         await db.commit()

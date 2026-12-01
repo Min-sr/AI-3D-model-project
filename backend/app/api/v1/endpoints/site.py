@@ -1,3 +1,4 @@
+# backend/app/api/v1/endpoints/site.py
 from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -50,6 +51,15 @@ DEFAULT_SETTINGS: dict[str, dict] = {
         "facebook": "https://facebook.com",
         "instagram": "https://instagram.com",
         "tiktok": "https://tiktok.com",
+    },
+    "size_chart_default": {
+        "unit": "cm / kg",
+        "rows": [
+            {"size": "S", "height_min": 150, "height_max": 162, "weight_min": 42, "weight_max": 52, "chest_min": 78, "chest_max": 86, "note": "Vừa vặn / Dáng gọn"},
+            {"size": "M", "height_min": 160, "height_max": 170, "weight_min": 50, "weight_max": 60, "chest_min": 84, "chest_max": 92, "note": "Chuẩn phổ thông"},
+            {"size": "L", "height_min": 168, "height_max": 176, "weight_min": 58, "weight_max": 70, "chest_min": 90, "chest_max": 98, "note": "Thoải mái"},
+            {"size": "XL", "height_min": 174, "height_max": 185, "weight_min": 68, "weight_max": 82, "chest_min": 96, "chest_max": 106, "note": "Rộng rãi"},
+        ],
     },
 }
 
