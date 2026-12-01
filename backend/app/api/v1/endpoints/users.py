@@ -122,7 +122,7 @@ async def get_user_by_id(
 async def admin_update_user(
     user_id: int,
     update_data: UserAdminUpdate,
-    _admin: Annotated[User, Depends(get_current_active_admin)],
+    current_admin: Annotated[User, Depends(get_current_active_admin)],
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
     stmt = select(User).where(User.id == user_id)
@@ -130,6 +130,18 @@ async def admin_update_user(
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=404, detail="Không tìm thấy người dùng này")
+
+    if user.id == current_admin.id:
+        if update_data.is_active is False:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Không thể tự khóa tài khoản Quản trị viên đang đăng nhập."
+            )
+        if update_data.role is not None and update_data.role.lower() != "admin":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Không thể tự hạ quyền Quản trị viên của chính bạn."
+            )
 
     if update_data.fullname is not None:
         user.fullname = update_data.fullname.strip()

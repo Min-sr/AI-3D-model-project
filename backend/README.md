@@ -18,11 +18,11 @@ backend/
 │   │           ├── admin_analytics.py # Dashboard & Báo cáo thống kê Admin
 │   │           ├── auth.py          # /auth/register, /verify-email, /login, /me, /forgot-password, /reset-password
 │   │           ├── carts.py         # Giỏ hàng & kiểm tra tồn kho
-│   │           ├── categories.py    # Danh mục sản phẩm (cha/con)
+│   │           ├── categories.py    # Danh mục sản phẩm (cha/con, include_inactive, chống vòng lặp)
 │   │           ├── orders.py        # Đặt hàng COD/VNPAY, hủy đơn, Admin cập nhật trạng thái
 │   │           ├── products.py      # CRUD sản phẩm, biến thể, tìm kiếm, upload ảnh Cloudinary
 │   │           ├── reviews.py       # Đánh giá sản phẩm đã mua
-│   │           ├── site.py          # Cài đặt cửa hàng, giao diện & CMS pages
+│   │           ├── site.py          # Cài đặt cửa hàng, giao diện, CMS pages & Newsletter
 │   │           ├── users.py         # Hồ sơ, đổi mật khẩu, Admin quản lý user
 │   │           └── wishlists.py     # Danh sách yêu thích
 │   ├── core/
@@ -32,10 +32,10 @@ backend/
 │   ├── models/
 │   │   ├── order.py                 # Order, OrderItem, Review
 │   │   ├── product.py               # Category, Product, ProductVariant, ProductImage, Cart, CartItem
-│   │   ├── site.py                  # SiteSetting, CmsPage
+│   │   ├── site.py                  # SiteSetting, CmsPage, NewsletterSubscriber
 │   │   └── user.py                  # User, Address, Wishlist
 │   ├── schemas/
-│   │   ├── admin.py                 # Schemas Dashboard, Reports, Settings, CMS Pages
+│   │   ├── admin.py                 # Schemas Dashboard, Reports, Settings, CMS Pages, Newsletter
 │   │   ├── order.py                 # Schemas Order, Checkout, VNPAY, Review
 │   │   ├── product.py               # Schemas Product, Variant, Category, Cart
 │   │   └── user.py                  # Schemas Auth, User, Address

@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, List, Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class RecentOrderItem(BaseModel):
@@ -95,5 +95,24 @@ class CmsPageUpdate(BaseModel):
 class CmsPageResponse(CmsPageBase):
     id: int
     updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class NewsletterSubscribeRequest(BaseModel):
+    email: EmailStr
+
+
+class NewsletterSubscribeResponse(BaseModel):
+    email: str
+    message: str
+    already_subscribed: bool = False
+    created_at: datetime
+
+
+class NewsletterSubscriberItem(BaseModel):
+    id: int
+    email: str
+    created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

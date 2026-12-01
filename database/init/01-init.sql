@@ -212,3 +212,12 @@ CREATE TABLE IF NOT EXISTS cms_pages (
     status VARCHAR(20) NOT NULL DEFAULT 'PUBLISHED',
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
+
+-- ==========================================
+-- 12. BẢNG ĐĂNG KÝ NHẬN TIN (NEWSLETTER)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+    id SERIAL PRIMARY KEY,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);

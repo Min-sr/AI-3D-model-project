@@ -36,7 +36,7 @@ Monorepo: `fe` (React + TypeScript + Vite + Tailwind), `backend` (FastAPI + Post
 |   |   |       |   |-- orders.py                  # [ĐÃ CÓ CODE] - Đặt hàng COD/VNPAY, hủy đơn, Admin cập nhật đơn
 |   |   |       |   |-- products.py                # [ĐÃ CÓ CODE] - CRUD sản phẩm, tìm kiếm, biến thể, upload ảnh Cloudinary
 |   |   |       |   |-- reviews.py                 # [ĐÃ CÓ CODE] - Đánh giá sản phẩm đã mua
-|   |   |       |   |-- site.py                    # [ĐÃ CÓ CODE] - Cài đặt cửa hàng, giao diện & CMS pages
+|   |   |       |   |-- site.py                    # [ĐÃ CÓ CODE] - Cài đặt cửa hàng, giao diện, CMS pages & Newsletter
 |   |   |       |   |-- users.py                   # [ĐÃ CÓ CODE] - Profile, đổi MK, Admin quản lý user
 |   |   |       |   |-- wishlists.py               # [ĐÃ CÓ CODE] - Danh sách sản phẩm yêu thích
 |   |   |       |   `-- __init__.py                # [ĐÃ CÓ CODE] - Package Endpoints
@@ -50,11 +50,11 @@ Monorepo: `fe` (React + TypeScript + Vite + Tailwind), `backend` (FastAPI + Post
 |   |   |-- models/
 |   |   |   |-- order.py                           # [ĐÃ CÓ CODE] - Order, OrderItem, Review
 |   |   |   |-- product.py                         # [ĐÃ CÓ CODE] - Category, Product, ProductVariant, ProductImage, Cart, CartItem
-|   |   |   |-- site.py                            # [ĐÃ CÓ CODE] - SiteSetting, CmsPage
+|   |   |   |-- site.py                            # [ĐÃ CÓ CODE] - SiteSetting, CmsPage, NewsletterSubscriber
 |   |   |   |-- user.py                            # [ĐÃ CÓ CODE] - User, Address, Wishlist
 |   |   |   `-- __init__.py                        # [ĐÃ CÓ CODE] - Export toàn bộ SQLAlchemy models
 |   |   |-- schemas/
-|   |   |   |-- admin.py                           # [ĐÃ CÓ CODE] - Schemas Dashboard, Reports, Settings, CMS Pages
+|   |   |   |-- admin.py                           # [ĐÃ CÓ CODE] - Schemas Dashboard, Reports, Settings, CMS Pages, Newsletter
 |   |   |   |-- order.py                           # [ĐÃ CÓ CODE] - Schemas Order, Checkout, VNPAY, Review
 |   |   |   |-- product.py                         # [ĐÃ CÓ CODE] - Schemas Category, Product, Variant, Image, Cart
 |   |   |   |-- user.py                            # [ĐÃ CÓ CODE] - Schemas User, Auth, Token, Address
@@ -73,16 +73,16 @@ Monorepo: `fe` (React + TypeScript + Vite + Tailwind), `backend` (FastAPI + Post
 |
 |-- database/                                      # [Cơ sở dữ liệu PostgreSQL + pgvector]
 |   |-- init/
-|   |   |-- 01-init.sql                            # [ĐÃ CÓ CODE] - Extension pgvector, 13 bảng & seed 10 categories
+|   |   |-- 01-init.sql                            # [ĐÃ CÓ CODE] - Extension pgvector, 15 bảng & seed 10 categories
 |   |   `-- .gitkeep                               # [ĐANG TRỐNG]
 |   |-- seeds/
 |   |   `-- .gitkeep                               # [ĐANG TRỐNG]
 |   `-- README.md                                  # [ĐÃ CÓ CODE] - Tài liệu DB, backup/restore & reset volume
 |
 |-- docs/                                          # [Tài liệu kỹ thuật hệ thống]
-|   |-- api-specification.md                       # [ĐÃ CÓ CODE] - Đặc tả API Auth & Users
-|   |-- architecture.md                            # [ĐÃ CÓ CODE] - Kiến trúc hệ thống
-|   |-- database-design.md                         # [ĐÃ CÓ CODE] - Thiết kế CSDL
+|   |-- api-specification.md                       # [ĐÃ CÓ CODE] - Đặc tả toàn bộ API hiện hành
+|   |-- architecture.md                            # [ĐÃ CÓ CODE] - Kiến trúc hệ thống & luồng nghiệp vụ
+|   |-- database-design.md                         # [ĐÃ CÓ CODE] - Thiết kế CSDL (15 bảng PostgreSQL + pgvector)
 |   `-- reports/
 |       `-- .gitkeep                               # [ĐANG TRỐNG]
 |
@@ -106,8 +106,8 @@ Monorepo: `fe` (React + TypeScript + Vite + Tailwind), `backend` (FastAPI + Post
 |   |   |-- components/
 |   |   |   |-- layout/
 |   |   |   |   |-- Breadcrumb.tsx                 # [ĐANG TRỐNG]
-|   |   |   |   |-- Footer.tsx                     # [ĐÃ CÓ CODE] - Chân trang
-|   |   |   |   |-- Header.tsx                     # [ĐÃ CÓ CODE] - Đầu trang (menu, badge giỏ hàng, search UI)
+|   |   |   |   |-- Footer.tsx                     # [ĐÃ CÓ CODE] - Chân trang (đọc site_settings + form newsletter)
+|   |   |   |   |-- Header.tsx                     # [ĐÃ CÓ CODE] - Đầu trang (menu, badge giỏ hàng, tìm kiếm)
 |   |   |   |   `-- Sidebar.tsx                    # [ĐANG TRỐNG]
 |   |   |   `-- ui/
 |   |   |       |-- Button.tsx                     # [ĐÃ CÓ CODE] - Nút bấm dùng chung
@@ -138,16 +138,16 @@ Monorepo: `fe` (React + TypeScript + Vite + Tailwind), `backend` (FastAPI + Post
 |   |   |   |   |   `-- VariantEditorSection.tsx   # [ĐÃ CÓ CODE] - Bảng nhập biến thể (màu, size, SKU, kho)
 |   |   |   |   |-- pages/
 |   |   |   |   |   |-- AppearancePage.tsx         # [ĐÃ CÓ CODE] - Cấu hình giao diện (banner, section, footer)
-|   |   |   |   |   |-- CategoryManagementPage.tsx # [ĐÃ CÓ CODE] - Xem danh mục cha/con
+|   |   |   |   |   |-- CategoryManagementPage.tsx # [ĐÃ CÓ CODE] - CRUD danh mục cha/con (modal thêm/sửa/xóa, lọc, ẩn/hiện)
 |   |   |   |   |   |-- DashboardPage.tsx          # [ĐÃ CÓ CODE] - Tổng quan quản trị & biểu đồ doanh thu thật
 |   |   |   |   |   |-- ManagementPage.tsx         # [ĐÃ CÓ CODE] - Quản lý trang nội dung CMS (/admin/pages)
 |   |   |   |   |   |-- OrderManagementPage.tsx    # [ĐÃ CÓ CODE] - Quản lý đơn hàng thật với API
 |   |   |   |   |   |-- ProductManagementPage.tsx  # [ĐÃ CÓ CODE] - CRUD sản phẩm thật với API
 |   |   |   |   |   |-- ReportsPage.tsx            # [ĐÃ CÓ CODE] - Báo cáo doanh thu, tồn kho thấp & danh mục
 |   |   |   |   |   |-- SettingsPage.tsx           # [ĐÃ CÓ CODE] - Cấu hình cửa hàng (nối API)
-|   |   |   |   |   `-- UserManagementPage.tsx     # [ĐÃ CÓ CODE] - Quản lý tài khoản user thật với API
+|   |   |   |   |   `-- UserManagementPage.tsx     # [ĐÃ CÓ CODE] - Quản lý tài khoản user thật (chặn tự khóa/hạ quyền)
 |   |   |   |   |-- services/
-|   |   |   |   |   `-- adminApi.ts                # [ĐÃ CÓ CODE] - API Admin (Orders, Dashboard, Reports, Settings, Pages)
+|   |   |   |   |   `-- adminApi.ts                # [ĐÃ CÓ CODE] - API Admin (Orders, Dashboard, Reports, Categories, Settings, Pages, Newsletter)
 |   |   |   |   |-- types/
 |   |   |   |   |   `-- admin.types.ts             # [ĐÃ CÓ CODE] - Config cột & type quản trị
 |   |   |   |   |-- index.ts                       # [ĐÃ CÓ CODE] - Export module Admin
@@ -183,16 +183,18 @@ Monorepo: `fe` (React + TypeScript + Vite + Tailwind), `backend` (FastAPI + Post
 |   |   |   |       `-- cart.types.ts              # [ĐANG TRỐNG]
 |   |   |   |-- home/
 |   |   |   |   |-- components/
-|   |   |   |   |   |-- BrandStorySection.tsx      # [ĐÃ CÓ CODE] - Giới thiệu thương hiệu
+|   |   |   |   |   |-- BrandStorySection.tsx      # [ĐÃ CÓ CODE] - Giới thiệu thương hiệu (đọc appearance_sections)
 |   |   |   |   |   |-- CategoriesGridSection.tsx  # [ĐÃ CÓ CODE] - Lưới danh mục Nữ/Nam/Phụ kiện
-|   |   |   |   |   |-- HeroSection.tsx            # [ĐÃ CÓ CODE] - Banner hero trang chủ
+|   |   |   |   |   |-- HeroSection.tsx            # [ĐÃ CÓ CODE] - Banner hero trang chủ (đọc appearance_banner)
 |   |   |   |   |   |-- LookbookVideoSection.tsx   # [ĐÃ CÓ CODE] - Lookbook & VideoModal placeholder
-|   |   |   |   |   |-- NewsletterSection.tsx      # [ĐÃ CÓ CODE] - Form newsletter UI
+|   |   |   |   |   |-- NewsletterSection.tsx      # [ĐÃ CÓ CODE] - Form đăng ký nhận tin (nối API /newsletter/subscribe)
 |   |   |   |   |   `-- TechPromoSection.tsx       # [ĐÃ CÓ CODE] - Banner AI Stylist & 3D Try-On
+|   |   |   |   |-- hooks/
+|   |   |   |   |   `-- useNewsletterForm.ts       # [ĐÃ CÓ CODE] - Hook dùng chung cho form Newsletter
 |   |   |   |   `-- pages/
 |   |   |   |       |-- HomePage.tsx               # [ĐÃ CÓ CODE] - Trang chủ
 |   |   |   |       |-- NotFoundPage.tsx           # [ĐANG TRỐNG]
-|   |   |   |       `-- PlaceholderPage.tsx        # [ĐÃ CÓ CODE] - Trang tạm cho route chưa làm
+|   |   |   |       `-- PlaceholderPage.tsx        # [ĐÃ CÓ CODE] - Hiển thị trang CMS theo slug (fallback sắp ra mắt)
 |   |   |   |-- orders/
 |   |   |   |   |-- components/
 |   |   |   |   |   `-- .gitkeep                   # [ĐANG TRỐNG]
@@ -271,7 +273,7 @@ Monorepo: `fe` (React + TypeScript + Vite + Tailwind), `backend` (FastAPI + Post
 |   |   `-- main.tsx                               # [ĐÃ CÓ CODE] - React entry
 |   |-- .dockerignore                              # [ĐÃ CÓ CODE]
 |   |-- .env                                       # [LOCAL - BỊ GITIGNORE]
-|   |-- .env.example                               # [ĐÃ CÓ CODE] - Cần đồng bộ với apiClient.ts
+|   |-- .env.example                               # [ĐÃ CÓ CODE] - Mẫu biến môi trường VITE_API_BASE_URL
 |   |-- .gitignore                                 # [ĐÃ CÓ CODE]
 |   |-- .oxlintrc.json                             # [ĐÃ CÓ CODE]
 |   |-- Dockerfile                                 # [ĐÃ CÓ CODE]

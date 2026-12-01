@@ -6,9 +6,17 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_admin, get_db
-from app.models.site import CmsPage, SiteSetting
+from app.models.site import CmsPage, NewsletterSubscriber, SiteSetting
 from app.models.user import User
-from app.schemas.admin import CmsPageBase, CmsPageResponse, CmsPageUpdate, SiteSettingsPayload
+from app.schemas.admin import (
+    CmsPageBase,
+    CmsPageResponse,
+    CmsPageUpdate,
+    NewsletterSubscribeRequest,
+    NewsletterSubscribeResponse,
+    NewsletterSubscriberItem,
+    SiteSettingsPayload,
+)
 
 router = APIRouter(tags=["Settings & CMS Pages"])
 
@@ -183,3 +191,56 @@ async def delete_cms_page(
     await db.delete(page)
     await db.commit()
     return None
+
+
+# --- Newsletter (/newsletter) ---
+
+@router.post("/newsletter/subscribe", response_model=NewsletterSubscribeResponse, summary="Đăng ký nhận bản tin")
+async def subscribe_newsletter(
+    payload: NewsletterSubscribeRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    normalized_email = payload.email.strip().lower()
+    existing = (
+        await db.execute(select(NewsletterSubscriber).where(NewsletterSubscriber.email == normalized_email))
+    ).scalar_one_or_none()
+    if existing:
+        return NewsletterSubscribeResponse(
+            email=existing.email,
+            message="Email này đã đăng ký nhận tin trước đó.",
+            already_subscribed=True,
+            created_at=existing.created_at,
+        )
+
+    sub = NewsletterSubscriber(email=normalized_email)
+    db.add(sub)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        existing = (
+            await db.execute(select(NewsletterSubscriber).where(NewsletterSubscriber.email == normalized_email))
+        ).scalar_one()
+        return NewsletterSubscribeResponse(
+            email=existing.email,
+            message="Email này đã đăng ký nhận tin trước đó.",
+            already_subscribed=True,
+            created_at=existing.created_at,
+        )
+
+    await db.refresh(sub)
+    return NewsletterSubscribeResponse(
+        email=sub.email,
+        message="Đăng ký nhận tin thành công! Cảm ơn bạn đã theo dõi.",
+        already_subscribed=False,
+        created_at=sub.created_at,
+    )
+
+
+@router.get("/newsletter/subscribers", response_model=List[NewsletterSubscriberItem], summary="[Admin] Danh sách email đăng ký nhận tin")
+async def list_newsletter_subscribers(
+    _admin: Annotated[User, Depends(get_current_active_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    stmt = select(NewsletterSubscriber).order_by(NewsletterSubscriber.created_at.desc())
+    return (await db.execute(stmt)).scalars().all()

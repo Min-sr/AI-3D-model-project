@@ -49,6 +49,24 @@ export async function fetchFeaturedProducts(): Promise<Product[]> {
   }
 }
 
+export function collectCategoryDescendantIds(
+  categories: { id: number; parent_id?: number | null }[],
+  rootId: number
+): number[] {
+  const visited = new Set<number>([rootId])
+  const queue = [rootId]
+  while (queue.length > 0) {
+    const current = queue.shift()!
+    for (const cat of categories) {
+      if (cat.parent_id === current && !visited.has(cat.id)) {
+        visited.add(cat.id)
+        queue.push(cat.id)
+      }
+    }
+  }
+  return Array.from(visited)
+}
+
 export async function fetchProductsByCategory(slug: string): Promise<Product[]> {
   try {
     const [{ data: products }, { data: categories }] = await Promise.all([
@@ -64,10 +82,7 @@ export async function fetchProductsByCategory(slug: string): Promise<Product[]> 
     const targetCat = (categories || []).find((c: any) => c.slug === slug)
     if (!targetCat) return mapped
 
-    const childIds = (categories || [])
-      .filter((c: any) => c.parent_id === targetCat.id)
-      .map((c: any) => c.id)
-    const validIds = new Set([targetCat.id, ...childIds])
+    const validIds = new Set(collectCategoryDescendantIds(categories || [], targetCat.id))
 
     return (products || [])
       .filter((p: any) => validIds.has(p.category_id))

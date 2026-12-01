@@ -135,6 +135,15 @@ export interface CategoryPayload {
   status: 'ACTIVE' | 'INACTIVE'
 }
 
+export interface NewsletterSubscribeResult {
+  email: string
+  message: string
+  already_subscribed: boolean
+  created_at: string
+}
+
+let publicSettingsPromise: Promise<SiteSettingsPayload> | null = null
+
 export const adminApi = {
   // Orders
   getOrders: async (params?: { status?: string; keyword?: string }): Promise<Order[]> => {
@@ -159,9 +168,21 @@ export const adminApi = {
   },
 
   // Settings & Appearance
-  getPublicSettings: async (): Promise<SiteSettingsPayload> => {
-    const res = await apiClient.get<SiteSettingsPayload>('/settings/public')
-    return res.data
+  getPublicSettings: async (forceRefresh = false): Promise<SiteSettingsPayload> => {
+    if (forceRefresh || !publicSettingsPromise) {
+      publicSettingsPromise = apiClient
+        .get<SiteSettingsPayload>('/settings/public')
+        .then((res) => res.data)
+        .catch((err) => {
+          publicSettingsPromise = null
+          throw err
+        })
+    }
+    return publicSettingsPromise
+  },
+
+  invalidatePublicSettingsCache: () => {
+    publicSettingsPromise = null
   },
 
   getAdminSettings: async (): Promise<SiteSettingsPayload> => {
@@ -176,6 +197,12 @@ export const adminApi = {
       appearance_sections: payload.appearance_sections || {},
       appearance_footer: payload.appearance_footer || {},
     })
+    publicSettingsPromise = Promise.resolve(res.data)
+    return res.data
+  },
+
+  subscribeNewsletter: async (email: string): Promise<NewsletterSubscribeResult> => {
+    const res = await apiClient.post<NewsletterSubscribeResult>('/newsletter/subscribe', { email })
     return res.data
   },
 

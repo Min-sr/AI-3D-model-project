@@ -12,7 +12,7 @@ docker compose up -d
 
 Docker Compose sẽ tự động mount `database/init/01-init.sql` vào `/docker-entrypoint-initdb.d` để:
 1. Kích hoạt extension `vector` (`pgvector`).
-2. Tạo toàn bộ bảng: `users`, `categories`, `products`, `product_variants`, `product_images`, `addresses`, `wishlists`, `carts`, `cart_items`, `orders`, `order_items`, `reviews`, `site_settings`, `cms_pages`.
+2. Tạo toàn bộ 15 bảng: `users`, `categories`, `products`, `product_variants`, `product_images`, `addresses`, `wishlists`, `carts`, `cart_items`, `orders`, `order_items`, `reviews`, `site_settings`, `cms_pages`, `newsletter_subscribers`.
 3. Nạp sẵn 10 danh mục mẫu và reset sequence `categories_id_seq`.
 
 ## Reset DB sạch khi có thay đổi schema

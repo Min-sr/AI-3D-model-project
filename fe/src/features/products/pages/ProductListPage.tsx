@@ -5,6 +5,7 @@ import apiClient from '@/services/apiClient'
 import { checkProductStatus } from '@/utils/format'
 import { ProductFilterSidebar } from '../components/ProductFilterSidebar'
 import { useWishlistStore } from '@/stores/wishlistStore'
+import { collectCategoryDescendantIds } from '../services/productApi'
 
 const PAGE_SIZE = 12
 
@@ -16,6 +17,7 @@ export function ProductListPage() {
   const searchQuery = (searchParams.get('q') || '').trim()
 
   const [products, setProducts] = useState<any[]>([])
+  const [allCategories, setAllCategories] = useState<any[]>([])
   const [categories, setCategories] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState('')
@@ -24,6 +26,7 @@ export function ProductListPage() {
   const [priceRange, setPriceRange] = useState({ min: 0, max: 10000000 })
   const [selectedSizes, setSelectedSizes] = useState<string[]>([])
   const [currentCategoryId, setCurrentCategoryId] = useState<number | null>(null)
+  const [currentCategoryName, setCurrentCategoryName] = useState<string | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
 
   const { wishlistIds, toggleWishlist } = useWishlistStore()
@@ -44,14 +47,17 @@ export function ProductListPage() {
         if (cancelled) return
 
         const all = catRes.data || []
+        setAllCategories(all)
         const currentRoot = slug && slug !== 'all' ? all.find((c: any) => c.slug === slug) : null
 
         if (currentRoot) {
           setCurrentCategoryId(currentRoot.id)
+          setCurrentCategoryName(currentRoot.name)
           const children = all.filter((c: any) => c.parent_id === currentRoot.id)
           setCategories(children)
         } else {
           setCurrentCategoryId(null)
+          setCurrentCategoryName(null)
           setCategories(all.filter((c: any) => !c.parent_id))
         }
 
@@ -75,17 +81,21 @@ export function ProductListPage() {
   }, [slug, searchQuery])
 
   const filteredProducts = useMemo(() => {
+    const validCurrentCategoryIds = currentCategoryId
+      ? new Set(collectCategoryDescendantIds(allCategories, currentCategoryId))
+      : null
+    const validSelectedCategoryIds = selectedCategory
+      ? new Set(collectCategoryDescendantIds(allCategories, selectedCategory))
+      : null
+
     return products.filter((p) => {
       const { isSaleActive, isNewActive, finalPrice } = checkProductStatus(p)
 
-      if (currentCategoryId) {
-        const validCategoryIds = [currentCategoryId, ...categories.map((c: any) => c.id)]
-        if (!validCategoryIds.includes(p.category_id)) return false
+      if (validCurrentCategoryIds && !validCurrentCategoryIds.has(p.category_id)) {
+        return false
       }
-      if (selectedCategory) {
-        const isRootMatch = p.category_id === selectedCategory
-        // Nếu selectedCategory là root ở trang /products, lấy cả sản phẩm của danh mục con
-        if (!isRootMatch) return false
+      if (validSelectedCategoryIds && !validSelectedCategoryIds.has(p.category_id)) {
+        return false
       }
       if (finalPrice < priceRange.min || finalPrice > priceRange.max) return false
       if (selectedSizes.length > 0) {
@@ -99,7 +109,16 @@ export function ProductListPage() {
 
       return true
     })
-  }, [products, currentCategoryId, categories, selectedCategory, priceRange, selectedSizes, filterType, slug])
+  }, [
+    products,
+    allCategories,
+    currentCategoryId,
+    selectedCategory,
+    priceRange,
+    selectedSizes,
+    filterType,
+    slug,
+  ])
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE))
   const safePage = Math.min(currentPage, totalPages)
@@ -126,9 +145,11 @@ export function ProductListPage() {
       ? 'HÀNG MỚI VỀ'
       : filterType === 'sale' || slug === 'sale'
         ? 'KHUYẾN MÃI'
-        : slug && slug !== 'all'
-          ? slug.toUpperCase()
-          : 'TẤT CẢ SẢN PHẨM'
+        : currentCategoryName
+          ? currentCategoryName.toUpperCase()
+          : slug && slug !== 'all'
+            ? slug.toUpperCase()
+            : 'TẤT CẢ SẢN PHẨM'
 
   return (
     <div className="max-w-[1240px] mx-auto px-5 py-10 flex flex-col md:flex-row gap-10">

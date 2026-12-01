@@ -2,16 +2,20 @@
 import { useState, useEffect } from 'react'
 import { Users, Search, Loader2, Shield, UserX, UserCheck, RefreshCw } from 'lucide-react'
 import apiClient from '@/services/apiClient'
+import { useAuthStore } from '@/stores/authStore'
 
 export function UserManagementPage() {
+  const currentUser = useAuthStore((s) => s.user)
   const [users, setUsers] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
   const [updatingId, setUpdatingId] = useState<number | null>(null)
+  const [actionError, setActionError] = useState('')
 
   const fetchUsers = async () => {
     try {
       setLoading(true)
+      setActionError('')
       const res = await apiClient.get('/users/', { params: { limit: 100 } })
       setUsers(res.data || [])
     } catch (err: any) {
@@ -40,28 +44,38 @@ export function UserManagementPage() {
   }, [])
 
   const handleToggleStatus = async (user: any) => {
+    if (currentUser?.id === user.id) {
+      setActionError('Không thể tự khóa tài khoản Quản trị viên đang đăng nhập.')
+      return
+    }
     try {
+      setActionError('')
       setUpdatingId(user.id)
       const newStatus = !user.is_active
       await apiClient.patch(`/users/${user.id}`, { is_active: newStatus })
       setUsers(prev => prev.map(u => u.id === user.id ? { ...u, is_active: newStatus } : u))
     } catch (err: any) {
-      alert("Lỗi cập nhật trạng thái: " + (err.response?.data?.detail || err.message))
+      setActionError("Lỗi cập nhật trạng thái: " + (err.response?.data?.detail || err.message))
     } finally {
       setUpdatingId(null)
     }
   }
 
   const handleToggleRole = async (user: any) => {
+    if (currentUser?.id === user.id) {
+      setActionError('Không thể tự hạ quyền Quản trị viên của chính bạn.')
+      return
+    }
     const newRole = user.role === 'admin' ? 'customer' : 'admin'
     if (!window.confirm(`Bạn có chắc muốn đổi vai trò của ${user.email} thành ${newRole.toUpperCase()}?`)) return
 
     try {
+      setActionError('')
       setUpdatingId(user.id)
       await apiClient.patch(`/users/${user.id}`, { role: newRole })
       setUsers(prev => prev.map(u => u.id === user.id ? { ...u, role: newRole } : u))
     } catch (err: any) {
-      alert("Lỗi cập nhật vai trò: " + (err.response?.data?.detail || err.message))
+      setActionError("Lỗi cập nhật vai trò: " + (err.response?.data?.detail || err.message))
     } finally {
       setUpdatingId(null)
     }
@@ -95,7 +109,7 @@ export function UserManagementPage() {
       </div>
 
       {/* Toolbar */}
-      <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6">
+      <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6 space-y-3">
         <div className="relative w-full sm:w-80">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
@@ -106,6 +120,11 @@ export function UserManagementPage() {
             className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded text-sm outline-none focus:border-gray-900"
           />
         </div>
+        {actionError && (
+          <div className="px-3 py-2 text-xs bg-red-50 border border-red-200 text-red-700 rounded">
+            {actionError}
+          </div>
+        )}
       </div>
 
       {/* Table */}
@@ -134,13 +153,20 @@ export function UserManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {filtered.map(user => (
+                {filtered.map(user => {
+                  const isSelf = currentUser?.id === user.id
+                  return (
                   <tr key={user.id} className="hover:bg-gray-50/80 transition-colors">
                     <td className="py-3 px-4 font-mono text-xs text-gray-400">
                       #{user.id}
                     </td>
                     <td className="py-3 px-4 font-semibold text-gray-900">
-                      {user.fullname}
+                      <span>{user.fullname}</span>
+                      {isSelf && (
+                        <span className="ml-2 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gray-900 text-white">
+                          Bạn
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-gray-600 font-mono text-xs">
                       {user.email}
@@ -171,31 +197,42 @@ export function UserManagementPage() {
                       <div className="inline-flex items-center gap-2">
                         <button
                           type="button"
-                          disabled={updatingId === user.id}
+                          disabled={updatingId === user.id || isSelf}
                           onClick={() => handleToggleRole(user)}
-                          className="text-xs px-2 py-1 border border-gray-300 rounded hover:bg-gray-100 text-gray-700 transition-colors"
-                          title="Đổi vai trò"
+                          className={`text-xs px-2 py-1 border border-gray-300 rounded text-gray-700 transition-colors ${
+                            isSelf ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-100'
+                          }`}
+                          title={isSelf ? 'Không thể tự đổi quyền tài khoản đang đăng nhập' : 'Đổi vai trò'}
                         >
                           Đổi quyền
                         </button>
 
                         <button
                           type="button"
-                          disabled={updatingId === user.id}
+                          disabled={updatingId === user.id || isSelf}
                           onClick={() => handleToggleStatus(user)}
                           className={`p-1.5 rounded transition-colors ${
-                            user.is_active
-                              ? 'text-red-500 hover:bg-red-50 hover:text-red-700'
-                              : 'text-green-600 hover:bg-green-50 hover:text-green-800'
+                            isSelf
+                              ? 'text-gray-400 opacity-40 cursor-not-allowed'
+                              : user.is_active
+                                ? 'text-red-500 hover:bg-red-50 hover:text-red-700'
+                                : 'text-green-600 hover:bg-green-50 hover:text-green-800'
                           }`}
-                          title={user.is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
+                          title={
+                            isSelf
+                              ? 'Không thể tự khóa tài khoản đang đăng nhập'
+                              : user.is_active
+                                ? 'Khóa tài khoản'
+                                : 'Mở khóa tài khoản'
+                          }
                         >
                           {user.is_active ? <UserX size={16} /> : <UserCheck size={16} />}
                         </button>
                       </div>
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>

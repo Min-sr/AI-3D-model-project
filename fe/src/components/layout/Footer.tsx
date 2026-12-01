@@ -1,14 +1,71 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Camera, Share2, PlayCircle } from 'lucide-react'
 import { FOOTER_LINKS } from '@/constants/nav'
+import { adminApi } from '@/features/admin/services/adminApi'
+import { useNewsletterForm } from '@/features/home/hooks/useNewsletterForm'
 
-const socialLinks = [
-  { icon: Camera, href: 'https://instagram.com', label: 'Instagram' },
-  { icon: Share2, href: 'https://facebook.com', label: 'Facebook' },
-  { icon: PlayCircle, href: 'https://youtube.com', label: 'YouTube' },
-]
+function normalizeExternalUrl(url: string | undefined, fallback: string): string {
+  const raw = (url || '').trim()
+  if (!raw) return fallback
+  if (/^https?:\/\//i.test(raw)) return raw
+  return `https://${raw}`
+}
 
 export function Footer() {
+  const { email, setEmail, submitting, feedback, isError, handleSubmit } = useNewsletterForm()
+  const [storeName, setStoreName] = useState('MUJI Style VN')
+  const [footerConfig, setFooterConfig] = useState({
+    footer_note:
+      'Thời trang tối giản chất lượng cao. Được tạo ra từ những chất liệu tự nhiên, thiết kế theo triết lý "Vô danh" – đẹp vì chất, không vì tên.',
+    contact_email: 'support@muji.vn',
+    contact_phone: '1900 1234',
+    address: 'TP. Hồ Chí Minh, Việt Nam',
+    facebook: 'https://facebook.com',
+    instagram: 'https://instagram.com',
+    tiktok: 'https://tiktok.com',
+  })
+
+  useEffect(() => {
+    let cancelled = false
+    adminApi
+      .getPublicSettings()
+      .then((res) => {
+        if (cancelled || !res) return
+        if (res.store_info?.store_name) {
+          setStoreName(res.store_info.store_name)
+        }
+        if (res.appearance_footer) {
+          const f = res.appearance_footer
+          setFooterConfig((prev) => ({
+            footer_note: f.footer_note || prev.footer_note,
+            contact_email: f.contact_email ?? res.store_info?.contact_email ?? prev.contact_email,
+            contact_phone: f.contact_phone ?? res.store_info?.contact_phone ?? prev.contact_phone,
+            address: f.address ?? res.store_info?.store_address ?? prev.address,
+            facebook: f.facebook ?? prev.facebook,
+            instagram: f.instagram ?? prev.instagram,
+            tiktok: f.tiktok ?? prev.tiktok,
+          }))
+        }
+      })
+      .catch(() => {
+        // Giữ nguyên cấu hình mặc định nếu API chưa sẵn sàng
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const socialLinks = [
+    { icon: Camera, href: normalizeExternalUrl(footerConfig.instagram, 'https://instagram.com'), label: 'Instagram', raw: footerConfig.instagram },
+    { icon: Share2, href: normalizeExternalUrl(footerConfig.facebook, 'https://facebook.com'), label: 'Facebook', raw: footerConfig.facebook },
+    { icon: PlayCircle, href: normalizeExternalUrl(footerConfig.tiktok, 'https://tiktok.com'), label: 'TikTok', raw: footerConfig.tiktok },
+  ].filter((s) => (s.raw ?? '').trim() !== '')
+
+  const nameParts = storeName.trim().split(/\s+/)
+  const brandPrimary = nameParts[0] || 'MUJI'
+  const brandSub = nameParts.slice(1).join(' ') || 'STYLE VN'
+
   return (
     <footer className="bg-gray-50 border-t border-gray-100 mt-20">
       <div className="border-b border-gray-200">
@@ -21,21 +78,37 @@ export function Footer() {
               Nhận thông báo hàng mới & ưu đãi độc quyền
             </p>
           </div>
-          <form
-            className="flex gap-0 w-full md:w-auto"
-            onSubmit={(e) => e.preventDefault()}
-          >
-            <input
-              type="email"
-              placeholder="Địa chỉ email của bạn"
-              className="flex-1 md:w-72 px-4 py-3 text-xs border border-gray-200 border-r-0
-                outline-none focus:ring-1 focus:ring-[#7f0019] rounded-none bg-white
-                placeholder:text-gray-400"
-            />
-            <button type="submit" className="btn-primary flex-shrink-0">
-              <ArrowRight size={14} strokeWidth={1.5} />
-            </button>
-          </form>
+          <div className="w-full md:w-auto">
+            <form className="flex gap-0 w-full md:w-auto" onSubmit={handleSubmit}>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={submitting}
+                placeholder="Địa chỉ email của bạn"
+                className="flex-1 md:w-72 px-4 py-3 text-xs border border-gray-200 border-r-0
+                  outline-none focus:ring-1 focus:ring-[#7f0019] rounded-none bg-white
+                  placeholder:text-gray-400 disabled:opacity-60"
+              />
+              <button
+                type="submit"
+                disabled={submitting}
+                aria-label="Đăng ký nhận tin"
+                className="btn-primary flex-shrink-0 disabled:opacity-60"
+              >
+                <ArrowRight size={14} strokeWidth={1.5} />
+              </button>
+            </form>
+            {feedback && (
+              <p
+                className={`text-[11px] mt-2 ${
+                  isError ? 'text-[#7f0019]' : 'text-emerald-700'
+                }`}
+              >
+                {feedback}
+              </p>
+            )}
+          </div>
         </div>
       </div>
 
@@ -43,32 +116,42 @@ export function Footer() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-10">
           <div className="col-span-2 md:col-span-1">
             <div className="mb-4">
-              <span className="text-xl font-light tracking-[0.3em] text-gray-900">MUJI</span>
-              <span className="text-[8px] tracking-[0.4em] text-gray-400 block mt-0.5">
-                STYLE VN
+              <span className="text-xl font-light tracking-[0.3em] text-gray-900 uppercase">
+                {brandPrimary}
+              </span>
+              <span className="text-[8px] tracking-[0.4em] text-gray-400 block mt-0.5 uppercase">
+                {brandSub}
               </span>
             </div>
             <p className="text-xs text-gray-400 leading-relaxed max-w-xs">
-              Thời trang tối giản chất lượng cao. Được tạo ra từ những chất liệu tự nhiên,
-              thiết kế theo triết lý &quot;Vô danh&quot; – đẹp vì chất, không vì tên.
+              {footerConfig.footer_note}
             </p>
-            <div className="flex gap-4 mt-6">
-              {socialLinks.map((s) => {
-                const Icon = s.icon
-                return (
-                  <a
-                    key={s.label}
-                    href={s.href}
-                    aria-label={s.label}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-gray-400 hover:text-[#7f0019] transition-colors"
-                  >
-                    <Icon size={17} strokeWidth={1.5} />
-                  </a>
-                )
-              })}
-            </div>
+            {(footerConfig.contact_email || footerConfig.contact_phone || footerConfig.address) && (
+              <div className="mt-4 space-y-1 text-[11px] text-gray-500">
+                {footerConfig.contact_phone && <p>Hotline: {footerConfig.contact_phone}</p>}
+                {footerConfig.contact_email && <p>Email: {footerConfig.contact_email}</p>}
+                {footerConfig.address && <p>Địa chỉ: {footerConfig.address}</p>}
+              </div>
+            )}
+            {socialLinks.length > 0 && (
+              <div className="flex gap-4 mt-6">
+                {socialLinks.map((s) => {
+                  const Icon = s.icon
+                  return (
+                    <a
+                      key={s.label}
+                      href={s.href}
+                      aria-label={s.label}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-gray-400 hover:text-[#7f0019] transition-colors"
+                    >
+                      <Icon size={17} strokeWidth={1.5} />
+                    </a>
+                  )
+                })}
+              </div>
+            )}
           </div>
 
           {FOOTER_LINKS.map((col) => (
@@ -98,7 +181,7 @@ export function Footer() {
           className="max-w-[1440px] mx-auto px-6 md:px-10 py-5 flex flex-col md:flex-row
             items-center justify-between gap-3 text-[10px] text-gray-400 tracking-wide"
         >
-          <p>© 2026 MUJI Style VN. Mọi quyền được bảo lưu.</p>
+          <p>© 2026 {storeName}. Mọi quyền được bảo lưu.</p>
           <div className="flex gap-6">
             <Link to="/privacy" className="hover:text-[#7f0019] transition-colors">
               Chính sách bảo mật

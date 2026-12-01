@@ -35,13 +35,13 @@ Mở `http://localhost:5173`
 
 ```text
 src/
-  components/         Header, Footer, Button, Modal
+  components/         Header, Footer (site_settings + newsletter), Button, Modal
   constants/          nav.ts (menu, footer, marquee)
   features/
-    admin/            Dashboard, Orders, Products, Categories, Users, Reports, Appearance, Pages, Settings
+    admin/            Dashboard, Orders, Products, Categories (CRUD), Users, Reports, Appearance, Pages, Settings
     auth/             Login, Register, VerifyEmail, ForgotPassword, ResetPassword
     cart/             CartPage, CartItem, CartSummary
-    home/             HomePage, HeroSection, CategoriesGrid, Lookbook, TechPromo, PlaceholderPage
+    home/             HomePage, HeroSection, BrandStorySection, CategoriesGrid, Lookbook, TechPromo, NewsletterSection, useNewsletterForm, PlaceholderPage
     orders/           CheckoutPage, VnpaySandboxPage, OrderHistoryPage, OrderDetailPage, orderApi
     products/         ProductListPage, ProductDetailPage, ProductGallery, ProductReviewsSection, productApi
     users/            ProfilePage, AddressPage, WishlistPage, ReviewsPage
