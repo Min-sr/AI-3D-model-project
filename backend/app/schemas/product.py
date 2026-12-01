@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List
 from datetime import datetime
 
@@ -78,3 +78,38 @@ class ProductCreate(BaseModel):
     sale_from: Optional[datetime] = None
     sale_to: Optional[datetime] = None
     status: str = "ACTIVE"
+
+
+class CartItemProductResponse(BaseModel):
+    id: int
+    name: str
+    price: float
+    is_new: bool = True
+    is_sale: bool = False
+    discount_percent: int = 0
+    new_from: Optional[datetime] = None
+    new_to: Optional[datetime] = None
+    sale_from: Optional[datetime] = None
+    sale_to: Optional[datetime] = None
+    status: str = "ACTIVE"
+    category_name: Optional[str] = None
+    images: List[ProductImageResponse] = []
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CartItemResponse(BaseModel):
+    id: int
+    product_id: int
+    quantity: int
+    size: Optional[str] = None
+    color: Optional[str] = None
+    product: CartItemProductResponse
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CartResponse(BaseModel):
+    items: List[CartItemResponse] = []
+
+    model_config = ConfigDict(from_attributes=True)

@@ -2,10 +2,11 @@
 import { create } from 'zustand'
 import apiClient from '@/services/apiClient'
 import type { Product } from '@/features/products/types/product.types'
+import { checkProductStatus } from '@/utils/format'
 import { useAuthStore } from './authStore'
 
 export interface CartItem {
-  id?: number // ID của dòng trong DB
+  id: number // ID của dòng trong DB
   product: Product
   quantity: number
   size?: string
@@ -16,9 +17,9 @@ interface CartState {
   items: CartItem[]
   loading: boolean
   fetchCart: () => Promise<void>
-  addItem: (product: Product, options?: { size?: string; color?: string }) => Promise<void>
-  removeItem: (productId: number, size?: string) => Promise<void>
-  updateQuantity: (productId: number, quantity: number, size?: string) => Promise<void>
+  addItem: (product: Product, options?: { size?: string; color?: string; quantity?: number }) => Promise<void>
+  removeItem: (itemId: number) => Promise<void>
+  updateQuantity: (itemId: number, quantity: number) => Promise<void>
   clearCart: () => void
   totalCount: () => number
   totalAmount: () => number
@@ -31,21 +32,17 @@ export const useCartStore = create<CartState>((set, get) => ({
   // 1. Lấy giỏ hàng từ DB (Chỉ chạy khi đã đăng nhập)
   fetchCart: async () => {
     const isAuth = useAuthStore.getState().isAuthenticated;
-    if (!isAuth) return;
+    const token = localStorage.getItem('accessToken');
+    if (!isAuth || !token) return;
 
     set({ loading: true });
     try {
       const res = await apiClient.get('/carts/');
-      
-      // Map dữ liệu từ DB sang định dạng FE
-      const mappedItems = res.data.items.map((i: any) => {
-        // Xử lý logic tính giá khuyến mãi (nếu có)
-        let finalPrice = i.product.price;
-        let originalPrice = undefined;
-        if (i.product.is_sale && i.product.discount_percent > 0) {
-           originalPrice = i.product.price;
-           finalPrice = i.product.price - (i.product.price * i.product.discount_percent / 100);
-        }
+
+      // Map dữ liệu từ DB sang định dạng FE (tính đúng theo khung giờ sale_from/sale_to)
+      const mappedItems: CartItem[] = (res.data.items || []).map((i: any) => {
+        const { isSaleActive, isNewActive, finalPrice } = checkProductStatus(i.product);
+        const originalPrice = isSaleActive ? Number(i.product.price) : undefined;
 
         return {
           id: i.id,
@@ -54,12 +51,13 @@ export const useCartStore = create<CartState>((set, get) => ({
             name: i.product.name,
             category: i.product.category_name || 'Sản phẩm',
             price: finalPrice,
-            originalPrice: originalPrice,
+            originalPrice,
             image: i.product.images?.[0]?.image_url || '',
+            isNew: isNewActive,
           },
           quantity: i.quantity,
-          size: i.size,
-          color: i.color
+          size: i.size ?? undefined,
+          color: i.color ?? undefined,
         };
       });
       set({ items: mappedItems });
@@ -73,47 +71,39 @@ export const useCartStore = create<CartState>((set, get) => ({
   // 2. Thêm vào giỏ
   addItem: async (product, options) => {
     const isAuth = useAuthStore.getState().isAuthenticated;
-    if (!isAuth) {
-      alert('Vui lòng đăng nhập để thêm vào giỏ hàng!');
-      return;
+    const token = localStorage.getItem('accessToken');
+    if (!isAuth || !token) {
+      throw new Error('Vui lòng đăng nhập để thêm vào giỏ hàng!');
     }
 
-    
     await apiClient.post('/carts/items', {
       product_id: product.id,
-      quantity: 1,
+      quantity: options?.quantity ?? 1,
       size: options?.size,
-      color: options?.color
+      color: options?.color,
     });
-    
+
     await get().fetchCart();
-    
   },
 
-  // 3. Xóa khỏi giỏ
-  removeItem: async (productId, size) => {
-    const item = get().items.find(i => i.product.id === productId && i.size === size);
-    if (!item?.id) return;
-
+  // 3. Xóa khỏi giỏ theo item.id (phân biệt chính xác cả size và color)
+  removeItem: async (itemId) => {
     try {
-      await apiClient.delete(`/carts/items/${item.id}`);
-      await get().fetchCart(); // Load lại giỏ hàng
+      await apiClient.delete(`/carts/items/${itemId}`);
+      await get().fetchCart();
     } catch (error) {
       console.error('Lỗi xóa khỏi giỏ:', error);
     }
   },
 
-  // 4. Cập nhật số lượng
-  updateQuantity: async (productId, quantity, size) => {
+  // 4. Cập nhật số lượng theo item.id
+  updateQuantity: async (itemId, quantity) => {
     if (quantity <= 0) {
-      get().removeItem(productId, size);
+      await get().removeItem(itemId);
       return;
     }
-    const item = get().items.find(i => i.product.id === productId && i.size === size);
-    if (!item?.id) return;
 
-    // Ném lỗi nếu cập nhật quá số lượng
-    await apiClient.put(`/carts/items/${item.id}?quantity=${quantity}`);
+    await apiClient.put(`/carts/items/${itemId}?quantity=${quantity}`);
     await get().fetchCart();
   },
 

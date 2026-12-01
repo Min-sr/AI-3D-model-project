@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_db, get_current_user
 from app.models.user import User, Wishlist
 from app.models.product import Product, Category
+from app.schemas.product import ProductResponse
 
 router = APIRouter(prefix="/wishlists", tags=["Wishlists"])
 
@@ -19,18 +20,19 @@ async def get_wishlist_ids(
     result = await db.execute(stmt)
     return result.scalars().all()
 
-@router.get("/", summary="Lấy danh sách chi tiết sản phẩm yêu thích")
+@router.get("/", response_model=List[ProductResponse], summary="Lấy danh sách chi tiết sản phẩm yêu thích")
 async def get_wishlist_products(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
-    # SỬA LẠI: Thêm selectinload để lấy kèm images và category
+    # Load kèm images, variants và category để serialize ProductResponse đầy đủ
     stmt = (
         select(Product)
         .join(Wishlist)
         .where(Wishlist.user_id == current_user.id)
         .options(
             selectinload(Product.images),
+            selectinload(Product.variants),
             selectinload(Product.category).selectinload(Category.parent)
         )
     )

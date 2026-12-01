@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { Search, ShoppingBag, User, Menu, X, Cpu } from 'lucide-react'
 import { NAV_LINKS } from '@/constants/nav'
 import { useCartStore } from '@/stores/cartStore'
@@ -8,7 +8,19 @@ export function Header() {
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const navigate = useNavigate()
   const cartCount = useCartStore((s) => s.items.reduce((n, i) => n + i.quantity, 0))
+
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    const q = searchQuery.trim()
+    if (q) {
+      navigate(`/products?q=${encodeURIComponent(q)}`)
+    } else {
+      navigate('/products')
+    }
+    setMobileOpen(false)
+  }
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40)
@@ -81,28 +93,26 @@ export function Header() {
           </nav>
 
           {/* THANH TÌM KIẾM MÀU XÁM NHẠT (LUÔN HIỆN) */}
-          <div className="hidden md:flex flex-1 max-w-[350px] ml-auto items-center relative">
-            <Search size={16} strokeWidth={2} className="absolute left-3 text-gray-400" />
+          <form onSubmit={handleSearchSubmit} className="hidden md:flex flex-1 max-w-[350px] ml-auto items-center relative">
+            <Search size={16} strokeWidth={2} className="absolute left-3 text-gray-400 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm kiếm sản phẩm..."
-              // bg-gray-100: Nền xám nhạt
-              // border-transparent: Viền trong suốt
-              // focus:bg-white focus:border-gray-300: Khi ấn vào thì sáng lên
-              className="w-full bg-gray-100 text-gray-900 px-4 py-2 pl-9 rounded-md outline-none text-sm placeholder:text-gray-500 border border-transparent focus:border-gray-300 transition-colors"
+              className="w-full bg-gray-100 text-gray-900 px-4 py-2 pl-9 pr-9 rounded-md outline-none text-sm placeholder:text-gray-500 border border-transparent focus:bg-white focus:border-gray-300 transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 className="absolute right-3 text-gray-400 hover:text-gray-700"
+                aria-label="Xóa từ khóa"
               >
                 <X size={16} strokeWidth={2} />
               </button>
             )}
-          </div>
+          </form>
 
           {/* Các Icon bên phải (Giữ nguyên) */}
           <div className="flex items-center gap-4 ml-auto lg:ml-4">

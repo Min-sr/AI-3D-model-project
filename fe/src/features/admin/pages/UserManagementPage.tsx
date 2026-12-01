@@ -22,7 +22,21 @@ export function UserManagementPage() {
   }
 
   useEffect(() => {
-    fetchUsers()
+    let cancelled = false
+    apiClient
+      .get('/users/', { params: { limit: 100 } })
+      .then((res) => {
+        if (!cancelled) setUsers(res.data || [])
+      })
+      .catch((err: any) => {
+        console.error("Lỗi lấy danh sách users:", err)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const handleToggleStatus = async (user: any) => {

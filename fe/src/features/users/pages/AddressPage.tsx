@@ -33,7 +33,21 @@ export const AddressPage: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchAddresses();
+    let cancelled = false
+    addressApi
+      .getAll()
+      .then((data) => {
+        if (!cancelled) setAddresses(data)
+      })
+      .catch((err) => {
+        console.error(err)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, []);
 
   const handleOpenAdd = () => {
@@ -79,6 +93,7 @@ export const AddressPage: React.FC = () => {
       await addressApi.delete(id);
       await fetchAddresses();
     } catch (err) {
+      console.error(err);
       alert('Lỗi khi xóa địa chỉ');
     }
   };

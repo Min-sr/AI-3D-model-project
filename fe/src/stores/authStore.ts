@@ -11,12 +11,15 @@ export interface User {
   fullname: string
   phone?: string | null
   role?: string
+  dob?: string | null
+  gender?: string | null
   avatar_url?: string | null
 }
 
 interface AuthState {
   user: User | null
   isAuthenticated: boolean
+  isCheckingAuth: boolean
   login: (email: string, password: string) => Promise<void>
   register: (data: { email: string; password: string; fullname: string; phone?: string; dob?: string; gender?: string }) => Promise<any>
   logout: () => void
@@ -28,6 +31,7 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       user: null,
       isAuthenticated: false,
+      isCheckingAuth: false,
 
       register: async (data) => {
         try {
@@ -80,22 +84,45 @@ export const useAuthStore = create<AuthState>()(
       },
 
       fetchCurrentUser: async () => {
+        const token = localStorage.getItem('accessToken')
+        if (!token) {
+          set({ user: null, isAuthenticated: false, isCheckingAuth: false })
+          useWishlistStore.getState().resetWishlist()
+          useCartStore.getState().clearCart()
+          return
+        }
+
+        set({ isCheckingAuth: true })
         try {
           const response = await apiClient.get('/auth/me')
           set({ user: response.data, isAuthenticated: true })
-          useWishlistStore.getState().fetchWishlist();
+          await Promise.all([
+            useWishlistStore.getState().fetchWishlist(),
+            useCartStore.getState().fetchCart(),
+          ])
         } catch {
           localStorage.removeItem('accessToken')
           set({ user: null, isAuthenticated: false })
+          useWishlistStore.getState().resetWishlist()
+          useCartStore.getState().clearCart()
+        } finally {
+          set({ isCheckingAuth: false })
         }
       },
 
       logout: () => {
-        set({ user: null, isAuthenticated: false })
-        useWishlistStore.getState().resetWishlist();
-        useCartStore.getState().clearCart();
+        localStorage.removeItem('accessToken')
+        set({ user: null, isAuthenticated: false, isCheckingAuth: false })
+        useWishlistStore.getState().resetWishlist()
+        useCartStore.getState().clearCart()
       },
     }),
-    { name: 'fashion-auth' }
+    {
+      name: 'fashion-auth',
+      partialize: (state) => ({
+        user: state.user,
+        isAuthenticated: state.isAuthenticated,
+      }),
+    }
   )
 )

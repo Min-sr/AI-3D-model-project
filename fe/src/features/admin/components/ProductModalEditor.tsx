@@ -17,7 +17,38 @@ export type ProductModalEditorProps = {
   editData?: any
 }
 
-export function ProductModalEditor({
+const formatDateForInput = (dateString: string | null | undefined) => {
+  if (!dateString) return ''
+  try {
+    const d = new Date(dateString)
+    if (Number.isNaN(d.getTime())) return ''
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  } catch {
+    return ''
+  }
+}
+
+const toSlug = (text: string) => {
+  const clean = text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+  return `${clean || 'san-pham'}-${Date.now()}`
+}
+
+export function ProductModalEditor(props: ProductModalEditorProps) {
+  if (!props.open) return null
+  return <ProductModalEditorContent key={props.editData?.id ?? 'new'} {...props} />
+}
+
+function ProductModalEditorContent({
   open,
   onOpenChange,
   onSuccess,
@@ -25,44 +56,39 @@ export function ProductModalEditor({
 }: ProductModalEditorProps) {
   const [tab, setTab] = useState('Thông tin chung')
 
-  const [images, setImages] = useState<ProductImageItem[]>([])
+  const [images, setImages] = useState<ProductImageItem[]>(() =>
+    editData?.images?.map((img: any) => ({ name: 'Ảnh', url: img.image_url })) || []
+  )
   const [glb, setGlb] = useState('')
   const [loading, setLoading] = useState(false)
 
   const [errorMsg, setErrorMsg] = useState('')
   const [isErrorModalOpen, setIsErrorModalOpen] = useState(false)
 
-  const [name, setName] = useState('')
-  const [price, setPrice] = useState('')
-  const [categoryId, setCategoryId] = useState('')
-  const [material, setMaterial] = useState('')
-  const [content, setContent] = useState('')
-  const [status, setStatus] = useState('ACTIVE')
+  const [name, setName] = useState(() => editData?.name || '')
+  const [price, setPrice] = useState(() => editData?.price?.toString() || '')
+  const [categoryId, setCategoryId] = useState(() => editData?.category_id?.toString() || '')
+  const [material, setMaterial] = useState(() => editData?.material || '')
+  const [content, setContent] = useState(() => editData?.description || '')
+  const [status, setStatus] = useState(() => editData?.status || 'ACTIVE')
 
-  const [variants, setVariants] = useState<VariantItem[]>([
-    { color: '', size: '', sku: '', stock: 0 },
-  ])
+  const [variants, setVariants] = useState<VariantItem[]>(() =>
+    editData?.variants?.length > 0
+      ? editData.variants
+      : [{ color: '', size: '', sku: '', stock: 0 }]
+  )
   const [categories, setCategories] = useState<any[]>([])
 
   // State cho New / Sale / Thời gian
-  const [isNew, setIsNew] = useState(true)
-  const [isSale, setIsSale] = useState(false)
-  const [discountPercent, setDiscountPercent] = useState(0)
-  const [newFrom, setNewFrom] = useState('')
-  const [newTo, setNewTo] = useState('')
-  const [saleFrom, setSaleFrom] = useState('')
-  const [saleTo, setSaleTo] = useState('')
+  const [isNew, setIsNew] = useState(() => (editData?.is_new !== undefined ? editData.is_new : true))
+  const [isSale, setIsSale] = useState(() => (editData?.is_sale !== undefined ? editData.is_sale : false))
+  const [discountPercent, setDiscountPercent] = useState(() => editData?.discount_percent || 0)
+  const [newFrom, setNewFrom] = useState(() => formatDateForInput(editData?.new_from))
+  const [newTo, setNewTo] = useState(() => formatDateForInput(editData?.new_to))
+  const [saleFrom, setSaleFrom] = useState(() => formatDateForInput(editData?.sale_from))
+  const [saleTo, setSaleTo] = useState(() => formatDateForInput(editData?.sale_to))
 
   const tabs = ['Thông tin chung', 'Hình ảnh & 3D', 'Biến thể']
-
-  const formatDateForInput = (dateString: string | null) => {
-    if (!dateString) return ''
-    try {
-      return new Date(dateString).toISOString().slice(0, 16)
-    } catch {
-      return ''
-    }
-  }
 
   useEffect(() => {
     if (open) {
@@ -83,53 +109,6 @@ export function ProductModalEditor({
     }
   }, [open])
 
-  useEffect(() => {
-    if (editData && open) {
-      setName(editData.name || '')
-      setPrice(editData.price?.toString() || '')
-      setCategoryId(editData.category_id?.toString() || '')
-      setMaterial(editData.material || '')
-      setContent(editData.description || '')
-      setStatus(editData.status || 'ACTIVE')
-      setImages(
-        editData.images?.map((img: any) => ({
-          name: 'Ảnh',
-          url: img.image_url,
-        })) || []
-      )
-      setVariants(
-        editData.variants?.length > 0
-          ? editData.variants
-          : [{ color: '', size: '', sku: '', stock: 0 }]
-      )
-
-      setIsNew(editData.is_new !== undefined ? editData.is_new : true)
-      setIsSale(editData.is_sale !== undefined ? editData.is_sale : false)
-      setDiscountPercent(editData.discount_percent || 0)
-
-      setNewFrom(formatDateForInput(editData.new_from))
-      setNewTo(formatDateForInput(editData.new_to))
-      setSaleFrom(formatDateForInput(editData.sale_from))
-      setSaleTo(formatDateForInput(editData.sale_to))
-    } else {
-      setName('')
-      setPrice('')
-      setMaterial('')
-      setContent('')
-      setImages([])
-      setStatus('ACTIVE')
-      setCategoryId('')
-      setVariants([{ color: '', size: '', sku: '', stock: 0 }])
-      setIsNew(true)
-      setIsSale(false)
-      setDiscountPercent(0)
-      setNewFrom('')
-      setNewTo('')
-      setSaleFrom('')
-      setSaleTo('')
-    }
-  }, [editData, open])
-
   async function upload(files: FileList | null) {
     if (!files) return
     for (const f of Array.from(files)) {
@@ -147,6 +126,7 @@ export function ProductModalEditor({
         })
         setImages((old) => [...old, { name: f.name, url: res.data.image_url }])
       } catch (err) {
+        console.error(err)
         setErrorMsg('Lỗi upload ảnh lên Cloudinary!')
         setIsErrorModalOpen(true)
       } finally {
@@ -197,10 +177,12 @@ export function ProductModalEditor({
 
     try {
       setLoading(true)
+      const toIsoOrNull = (val: string) => (val ? new Date(val).toISOString() : null)
+
       const payload = {
         category_id: Number(categoryId),
         name: name,
-        slug: name.toLowerCase().replace(/ /g, '-') + '-' + Date.now(),
+        slug: editData?.slug || toSlug(name),
         price: Number(price),
         material: material,
         description: content || 'Đang cập nhật',
@@ -208,10 +190,10 @@ export function ProductModalEditor({
         is_new: isNew,
         is_sale: isSale,
         discount_percent: isSale ? discountPercent : 0,
-        new_from: newFrom || null,
-        new_to: newTo || null,
-        sale_from: saleFrom || null,
-        sale_to: saleTo || null,
+        new_from: toIsoOrNull(newFrom),
+        new_to: toIsoOrNull(newTo),
+        sale_from: toIsoOrNull(saleFrom),
+        sale_to: toIsoOrNull(saleTo),
         image_urls: images.map((img) => img.url),
         variants: variants.map((v: any) => ({
           color: v.color,

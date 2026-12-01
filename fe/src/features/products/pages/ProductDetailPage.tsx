@@ -3,8 +3,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { ShoppingBag } from 'lucide-react'
 import { fetchProductById } from '@/features/products'
+import { ProductGallery } from '../components/ProductGallery'
 import type { Product } from '../types/product.types'
-import { formatVnd } from '@/utils/format'
+import { discountPercent, formatVnd } from '@/utils/format'
 import { useCartStore } from '@/stores/cartStore'
 import { useWishlistStore } from '@/stores/wishlistStore'
 import { useUIStore } from '@/stores/uiStore'
@@ -60,22 +61,21 @@ export function ProductDetailPage() {
     });
   };
 
-  useEffect(() => {
-    const productId = Number(id)
-    if (!Number.isFinite(productId)) {
-      setProduct(null)
-      setLoading(false)
-      return
-    }
+  const numericId = Number(id)
+  const isValidId = Number.isFinite(numericId)
 
-    setLoading(true)
-    void fetchProductById(productId)
+  useEffect(() => {
+    if (!isValidId) return
+
+    let cancelled = false
+    void fetchProductById(numericId)
       .then((data) => {
+        if (cancelled) return
         setProduct(data ?? null)
         setAdded(false)
 
         const vList: ProductVariant[] = Array.isArray(data?.variants) ? data.variants : []
-        
+
         // Tự động chọn biến thể đầu tiên còn hàng, nếu không có thì không chọn gì cả
         if (vList.length > 0) {
           const inStockVariant = vList.find((v) => (v.stock ?? 0) > 0) || vList[0];
@@ -86,8 +86,14 @@ export function ProductDetailPage() {
           setSelectedSize(undefined);
         }
       })
-      .finally(() => setLoading(false))
-  }, [id])
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [numericId, isValidId])
 
   // Logic chọn Màu
   const handleSelectColor = (color: string) => {
@@ -177,11 +183,14 @@ export function ProductDetailPage() {
         onClose: () => setAdded(false)
       });
     } catch (error: any) {
-      const msg = error?.response?.data?.detail || 'Không thể thêm vào giỏ hàng.';
+      const msg = error?.response?.data?.detail || error?.message || 'Không thể thêm vào giỏ hàng.';
       showModal({ type: 'error', title: 'Thêm thất bại', message: msg });
     }
   }
 
+  if (!isValidId) {
+    return <div className="py-20 text-center text-gray-500">Không tìm thấy sản phẩm</div>
+  }
   if (loading) {
     return <div className="py-20 text-center text-gray-500">Đang tải sản phẩm...</div>
   }
@@ -189,18 +198,39 @@ export function ProductDetailPage() {
     return <div className="py-20 text-center text-gray-500">Không tìm thấy sản phẩm</div>
   }
 
+  const galleryImages = product.images?.length
+    ? product.images
+    : product.image
+      ? [product.image]
+      : []
+  const discount = discountPercent(product.price, product.originalPrice)
+
   return (
     <div className="max-w-[1440px] mx-auto px-6 md:px-10 py-12">
       <div className="grid md:grid-cols-2 gap-12">
-        <div className="aspect-[3/4] bg-gray-50 overflow-hidden">
-          <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
-        </div>
+        <ProductGallery
+          key={product.id}
+          images={galleryImages}
+          name={product.name}
+          isNew={product.isNew}
+          discount={discount}
+        />
 
         <div className="flex flex-col justify-center max-w-md">
           <p className="text-[10px] tracking-widest text-gray-400 uppercase">{product.category}</p>
           <h1 className="text-xl font-light text-gray-900 mt-2 leading-snug">{product.name}</h1>
-          <p className="text-xl font-medium text-gray-900 mt-4">{formatVnd(product.price)}</p>
-          <p className="text-xs text-gray-500 mt-6 leading-relaxed">{product.description}</p>
+          <div className="flex items-baseline gap-3 mt-4">
+            <p className="text-xl font-medium text-[#7f0019]">{formatVnd(product.price)}</p>
+            {product.originalPrice && (
+              <p className="text-sm text-gray-400 line-through">{formatVnd(product.originalPrice)}</p>
+            )}
+          </div>
+          {product.material && (
+            <p className="text-xs text-gray-500 mt-3">
+              Chất liệu: <span className="text-gray-800">{product.material}</span>
+            </p>
+          )}
+          <p className="text-xs text-gray-500 mt-4 leading-relaxed">{product.description}</p>
 
           {/* CHỌN MÀU */}
           {displayColors.length > 0 && (

@@ -20,7 +20,21 @@ export function CategoryManagementPage() {
   }
 
   useEffect(() => {
-    fetchCategories()
+    let cancelled = false
+    apiClient
+      .get('/categories/')
+      .then((res) => {
+        if (!cancelled) setCategories(res.data || [])
+      })
+      .catch((err) => {
+        console.error("Lỗi lấy danh mục:", err)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const roots = categories.filter((c: any) => !c.parent_id)

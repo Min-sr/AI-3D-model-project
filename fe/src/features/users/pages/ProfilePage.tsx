@@ -1,9 +1,26 @@
 // src/features/users/pages/ProfilePage.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { userApi } from '../services/userApi';
-import { Modal } from '@/components/ui/Modal'; // Import Modal của bạn
+import { Modal } from '@/components/ui/Modal';
+
+const GENDER_LABELS: Record<string, string> = {
+  male: 'Nam',
+  female: 'Nữ',
+  other: 'Khác',
+  Nam: 'Nam',
+  Nữ: 'Nữ',
+  Khác: 'Khác',
+};
+
+const normalizeGenderValue = (gender?: string | null): string => {
+  if (!gender) return '';
+  if (gender === 'Nam') return 'male';
+  if (gender === 'Nữ') return 'female';
+  if (gender === 'Khác') return 'other';
+  return gender;
+};
 
 const parseApiError = (error: any): string => {
   const detail = error.response?.data?.detail;
@@ -48,16 +65,18 @@ export const ProfilePage: React.FC = () => {
     isOpen: false, type: 'error', title: '', message: '',
   });
 
-  useEffect(() => {
-    if (user && isEditing) {
+  const handleStartEdit = () => {
+    if (user) {
       setFormData({
         fullname: user.fullname || '',
         phone: user.phone || '',
-        dob: (user as any).dob ? (user as any).dob.split('T')[0] : '',
-        gender: (user as any).gender || '',
+        dob: user.dob ? user.dob.split('T')[0] : '',
+        gender: normalizeGenderValue(user.gender),
       });
     }
-  }, [user, isEditing]);
+    setIsEditing(true);
+    setShowPasswordForm(false);
+  };
 
   const handleUpdateInfo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,7 +87,7 @@ export const ProfilePage: React.FC = () => {
         fullname: formData.fullname,
         phone: formData.phone,
         dob: formData.dob || null,
-        gender: formData.gender,
+        gender: formData.gender || null,
       });
       
       await fetchCurrentUser();
@@ -133,21 +152,21 @@ export const ProfilePage: React.FC = () => {
             </div>
             <div className="flex">
               <span className="w-32 text-gray-500 text-sm shrink-0">Ngày sinh</span>
-              <span className="text-gray-400 text-sm">{(user as any).dob ? (user as any).dob.split('T')[0] : 'Chưa cập nhật'}</span>
+              <span className="text-gray-700 text-sm">{user.dob ? user.dob.split('T')[0] : 'Chưa cập nhật'}</span>
             </div>
             <div className="flex">
               <span className="w-32 text-gray-500 text-sm shrink-0">Số Điện Thoại</span>
-              <span className="text-gray-400 text-sm">{user.phone || 'Chưa cập nhật'}</span>
+              <span className="text-gray-700 text-sm">{user.phone || 'Chưa cập nhật'}</span>
             </div>
             <div className="flex">
               <span className="w-32 text-gray-500 text-sm shrink-0">Giới Tính</span>
-              <span className="text-gray-400 text-sm">{(user as any).gender || 'Chưa cập nhật'}</span>
+              <span className="text-gray-700 text-sm">{user.gender ? (GENDER_LABELS[user.gender] || user.gender) : 'Chưa cập nhật'}</span>
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-4 w-full md:w-auto">
             <button
-              onClick={() => { setIsEditing(true); setShowPasswordForm(false); }}
+              onClick={handleStartEdit}
               className="w-full sm:w-64 bg-[#7f0019] text-white font-semibold py-3 rounded-sm hover:bg-[#5c0013] transition-colors"
             >
               Chỉnh Sửa Thông Tin
@@ -215,9 +234,9 @@ export const ProfilePage: React.FC = () => {
                     className="w-full px-4 py-2.5 border border-gray-300 rounded text-sm focus:border-gray-900 outline-none"
                   >
                     <option value="">Chọn giới tính</option>
-                    <option value="Nam">Nam</option>
-                    <option value="Nữ">Nữ</option>
-                    <option value="Khác">Khác</option>
+                    <option value="male">Nam</option>
+                    <option value="female">Nữ</option>
+                    <option value="other">Khác</option>
                   </select>
                 </div>
               </div>

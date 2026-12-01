@@ -54,7 +54,7 @@ export function CartPage() {
   }, [syncStock]);
 
   // Hàm xử lý Xóa (Hiện Modal xác nhận)
-  const handleRemoveWithConfirm = (productId: number, size?: string) => {
+  const handleRemoveWithConfirm = (itemId: number) => {
     showModal({
       type: 'confirm',
       title: 'Xóa sản phẩm',
@@ -62,7 +62,7 @@ export function CartPage() {
       actionText: 'Xóa',
       onConfirm: async () => {
         closeModal();
-        await removeItem(productId, size);
+        await removeItem(itemId);
         showModal({ type: 'success', title: 'Thành công', message: 'Đã xóa sản phẩm khỏi giỏ hàng!' });
       }
     });
@@ -85,7 +85,7 @@ export function CartPage() {
       <ul className="divide-y divide-gray-100 border-y border-gray-100">
         {items.map((item) => (
           <CartItem
-            key={`${item.product.id}-${item.size ?? ''}`}
+            key={item.id}
             item={item}
             onUpdateQuantity={updateQuantity}
             onRemove={handleRemoveWithConfirm} 

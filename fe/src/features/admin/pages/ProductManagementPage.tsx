@@ -28,7 +28,21 @@ export function ProductManagementPage() {
   }
 
   useEffect(() => {
-    fetchProducts()
+    let cancelled = false
+    apiClient
+      .get('/products/admin/all')
+      .then((res) => {
+        if (!cancelled) setProducts(res.data || [])
+      })
+      .catch((err: any) => {
+        console.error("Lỗi lấy danh sách sản phẩm:", err)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const handleDelete = async () => {
@@ -122,17 +136,23 @@ export function ProductManagementPage() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filtered.map(product => {
-                  const primaryImg = product.images?.[0]?.image_url || '/placeholder.png'
+                  const primaryImg = product.images?.[0]?.image_url || ''
                   const totalStock = product.variants?.reduce((sum: number, v: any) => sum + (v.stock || 0), 0) ?? 0
 
                   return (
                     <tr key={product.id} className="hover:bg-gray-50/80 transition-colors">
                       <td className="py-3 px-4">
-                        <img
-                          src={primaryImg}
-                          alt={product.name}
-                          className="w-12 h-14 object-cover rounded border border-gray-200 bg-gray-50"
-                        />
+                        {primaryImg ? (
+                          <img
+                            src={primaryImg}
+                            alt={product.name}
+                            className="w-12 h-14 object-cover rounded border border-gray-200 bg-gray-50"
+                          />
+                        ) : (
+                          <div className="w-12 h-14 rounded border border-gray-200 bg-gray-50 flex items-center justify-center text-gray-400">
+                            <Package size={18} />
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <p className="font-semibold text-gray-900 line-clamp-1">{product.name}</p>

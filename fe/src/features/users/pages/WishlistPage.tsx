@@ -4,40 +4,36 @@ import { Heart } from 'lucide-react';
 import apiClient from '@/services/apiClient';
 import { ProductCard } from '@/features/products/components/ProductCard';
 import { useWishlistStore } from '@/stores/wishlistStore';
+import { checkProductStatus } from '@/utils/format';
 
 export const WishlistPage: React.FC = () => {
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const { wishlistIds } = useWishlistStore();
+  const { wishlistIds, fetchWishlist } = useWishlistStore();
 
   useEffect(() => {
-    apiClient.get('/wishlists/')
-      .then(res => {
+    Promise.all([
+      apiClient.get('/wishlists/'),
+      fetchWishlist(),
+    ])
+      .then(([res]) => {
         const mappedData = res.data.map((p: any) => {
-          let finalPrice = p.price;
-          let originalPrice = undefined;
-          
-          if (p.is_sale && p.discount_percent > 0) {
-             originalPrice = p.price;
-             finalPrice = p.price - (p.price * p.discount_percent / 100);
-          }
-
+          const { isSaleActive, isNewActive, finalPrice } = checkProductStatus(p);
           return {
             id: p.id,
             name: p.name,
             category: p.category_name || p.category?.name || 'Sản phẩm',
             price: finalPrice,
-            originalPrice: originalPrice,
-            // Kiểm tra kỹ mảng images
+            originalPrice: isSaleActive && p.discount_percent > 0 ? Number(p.price) : undefined,
             image: (p.images && p.images.length > 0) ? p.images[0].image_url : '',
-            isNew: p.is_new,
+            isNew: isNewActive,
           };
         });
         setProducts(mappedData);
       })
       .catch(err => console.error("Lỗi lấy wishlist", err))
       .finally(() => setLoading(false));
-  }, []);
+  }, [fetchWishlist]);
 
   const displayedProducts = products.filter(p => wishlistIds.includes(p.id));
 

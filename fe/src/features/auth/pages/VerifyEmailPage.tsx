@@ -6,21 +6,26 @@ import { Modal } from '@/components/ui/Modal';
 export const VerifyEmailPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  
-  const [modalConfig, setModalConfig] = useState({
-    isOpen: true,
-    type: 'info' as 'success' | 'error' | 'info',
-    title: 'Đang xác thực...',
-    message: 'Vui lòng đợi trong giây lát.'
-  });
+  const token = searchParams.get('token');
 
-    useEffect(() => {
-    const token = searchParams.get('token');
-    
-    if (!token) {
-      setModalConfig({ isOpen: true, type: 'error', title: 'Lỗi', message: 'Không tìm thấy token xác thực!' });
-      return;
-    }
+  const [modalConfig, setModalConfig] = useState(() =>
+    token
+      ? {
+          isOpen: true,
+          type: 'info' as 'success' | 'error' | 'info',
+          title: 'Đang xác thực...',
+          message: 'Vui lòng đợi trong giây lát.'
+        }
+      : {
+          isOpen: true,
+          type: 'error' as 'success' | 'error' | 'info',
+          title: 'Lỗi',
+          message: 'Không tìm thấy token xác thực!'
+        }
+  );
+
+  useEffect(() => {
+    if (!token) return;
 
     // Chống gọi API 2 lần trong React StrictMode
     let isMounted = true;
@@ -63,7 +68,7 @@ export const VerifyEmailPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [searchParams]);
+  }, [token]);
 
   const handleCloseModal = () => {
     setModalConfig(prev => ({ ...prev, isOpen: false }));

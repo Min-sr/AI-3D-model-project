@@ -24,7 +24,7 @@ export const LoginPage: React.FC = () => {
       const currentUser = useAuthStore.getState().user;
 
       // Phân luồng chuyển hướng
-      if (currentUser?.role === 'admin') {
+      if (currentUser?.role?.toLowerCase() === 'admin') {
         navigate('/admin'); // Admin -> Vào Dashboard
       } else {
         navigate('/');      // Khách hàng -> Về Trang chủ

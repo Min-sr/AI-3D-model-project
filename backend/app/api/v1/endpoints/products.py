@@ -1,6 +1,6 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, UploadFile, File, HTTPException, status
-from sqlalchemy import select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,8 +33,9 @@ async def get_products(
     db: AsyncSession = Depends(get_db),
     category_id: Optional[int] = Query(None, description="Lọc theo ID danh mục"),
     is_sale: Optional[bool] = Query(None, description="Chỉ lấy sản phẩm đang giảm giá"),
-    skip: int = Query(0, description="Số lượng bỏ qua (để phân trang)"),
-    limit: int = Query(20, description="Số lượng lấy ra (để phân trang)"),
+    keyword: Optional[str] = Query(None, description="Tìm kiếm theo tên, mô tả hoặc chất liệu"),
+    skip: int = Query(0, ge=0, description="Số lượng bỏ qua (để phân trang)"),
+    limit: int = Query(100, ge=1, le=200, description="Số lượng lấy ra (để phân trang)"),
 ):
     stmt = (
         select(Product)
@@ -51,6 +52,15 @@ async def get_products(
         stmt = stmt.where(Product.category_id == category_id)
     if is_sale is not None:
         stmt = stmt.where(Product.is_sale == is_sale)
+    if keyword and keyword.strip():
+        kw = f"%{keyword.strip().lower()}%"
+        stmt = stmt.where(
+            or_(
+                func.lower(Product.name).like(kw),
+                func.lower(func.coalesce(Product.description, "")).like(kw),
+                func.lower(func.coalesce(Product.material, "")).like(kw),
+            )
+        )
 
     stmt = stmt.order_by(Product.created_at.desc()).offset(skip).limit(limit)
     result = await db.execute(stmt)
@@ -89,6 +99,30 @@ async def get_all_products_admin(
         p.category_name = _build_category_name(p.category)
 
     return products
+
+
+@router.get("/admin/{product_id}", response_model=ProductResponse,
+            summary="[Admin] Lấy chi tiết sản phẩm (kể cả đã ẩn)")
+async def get_product_detail_admin(
+    product_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_active_admin),
+):
+    stmt = (
+        select(Product)
+        .where(Product.id == product_id)
+        .options(
+            selectinload(Product.images),
+            selectinload(Product.variants),
+            selectinload(Product.category).selectinload(Category.parent),
+        )
+    )
+    product = (await db.execute(stmt)).scalar_one_or_none()
+    if not product:
+        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
+
+    product.category_name = _build_category_name(product.category)
+    return product
 
 
 # ============================================================
@@ -159,7 +193,15 @@ async def create_product(
                 detail="Vui lòng điền đầy đủ thông tin cho tất cả các biến thể (Màu, Size, Mã SKU)."
             )
 
-    # 3. Tạo sản phẩm
+    # Kiểm tra danh mục tồn tại nếu có category_id
+    if product_in.category_id is not None:
+        cat_exists = (
+            await db.execute(select(Category.id).where(Category.id == product_in.category_id))
+        ).scalar_one_or_none()
+        if not cat_exists:
+            raise HTTPException(status_code=400, detail="Danh mục được chọn không tồn tại.")
+
+    # 3. Tạo sản phẩm (bọc cả flush và commit trong try/except để bắt trùng slug/SKU ngay lúc flush)
     new_product = Product(
         category_id=product_in.category_id,
         name=product_in.name,
@@ -176,33 +218,37 @@ async def create_product(
         sale_from=product_in.sale_from,
         sale_to=product_in.sale_to,
     )
-    db.add(new_product)
-    await db.flush()  # lấy ID
-
-    for index, url in enumerate(product_in.image_urls):
-        db.add(ProductImage(
-            product_id=new_product.id,
-            image_url=url,
-            is_primary=(index == 0),
-            sort_order=index,
-        ))
-
-    for variant in product_in.variants:
-        db.add(ProductVariant(
-            product_id=new_product.id,
-            color=variant.color,
-            size=variant.size,
-            sku=variant.sku,
-            price=variant.price,
-            stock=variant.stock,
-        ))
 
     try:
+        db.add(new_product)
+        await db.flush()  # lấy ID
+
+        for index, url in enumerate(product_in.image_urls):
+            db.add(ProductImage(
+                product_id=new_product.id,
+                image_url=url,
+                is_primary=(index == 0),
+                sort_order=index,
+            ))
+
+        for variant in product_in.variants:
+            db.add(ProductVariant(
+                product_id=new_product.id,
+                color=variant.color,
+                size=variant.size,
+                sku=variant.sku,
+                price=variant.price,
+                stock=variant.stock,
+            ))
+
         await db.commit()
     except IntegrityError as e:
         await db.rollback()
-        if "product_variants_sku_key" in str(e.orig):
+        err_msg = str(e.orig)
+        if "product_variants_sku_key" in err_msg:
             raise HTTPException(status_code=400, detail="Mã SKU đã tồn tại. Vui lòng nhập SKU khác!")
+        if "products_slug_key" in err_msg or "ix_products_slug" in err_msg:
+            raise HTTPException(status_code=400, detail="Đường dẫn (Slug) đã tồn tại.")
         raise HTTPException(status_code=400, detail="Lỗi dữ liệu: Có thể trùng lặp thông tin.")
 
     stmt = (
@@ -248,6 +294,13 @@ async def update_product(
                 status_code=400,
                 detail="Vui lòng điền đầy đủ thông tin cho tất cả các biến thể (Màu, Size, Mã SKU)."
             )
+
+    if product_in.category_id is not None:
+        cat_exists = (
+            await db.execute(select(Category.id).where(Category.id == product_in.category_id))
+        ).scalar_one_or_none()
+        if not cat_exists:
+            raise HTTPException(status_code=400, detail="Danh mục được chọn không tồn tại.")
 
     # 3. Cập nhật thông tin sản phẩm
     product.name = product_in.name

@@ -102,8 +102,12 @@ export const router = createBrowserRouter([
       }
     ]
   },
-  {
-    path: '/test-ui',
-    element: <TestUI />
-  }
+  ...(import.meta.env.DEV
+    ? [
+        {
+          path: '/test-ui',
+          element: <TestUI />,
+        },
+      ]
+    : []),
 ])

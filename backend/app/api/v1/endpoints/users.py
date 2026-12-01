@@ -30,6 +30,10 @@ async def update_profile(
         current_user.fullname = user_update.fullname.strip()
     if user_update.phone is not None:
         current_user.phone = user_update.phone.strip()
+    if "dob" in user_update.model_fields_set:
+        current_user.dob = user_update.dob
+    if "gender" in user_update.model_fields_set:
+        current_user.gender = user_update.gender.strip() or None if user_update.gender else None
 
     await db.commit()
     await db.refresh(current_user)
@@ -135,6 +139,10 @@ async def admin_update_user(
         user.role = update_data.role
     if update_data.is_active is not None:
         user.is_active = update_data.is_active
+    if "dob" in update_data.model_fields_set:
+        user.dob = update_data.dob
+    if "gender" in update_data.model_fields_set:
+        user.gender = update_data.gender.strip() or None if update_data.gender else None
 
     await db.commit()
     await db.refresh(user)

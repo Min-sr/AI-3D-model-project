@@ -26,10 +26,6 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
 
   const canCreate = ['products', 'categories', 'pages'].includes(kind)
 
-  useEffect(() => {
-    if (kind === 'products') fetchData();
-  }, [kind]);
-
   const fetchData = async () => {
     try {
       setLoading(true);
@@ -41,6 +37,25 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (kind !== 'products') return;
+    let cancelled = false;
+    api
+      .get('/products/admin/all')
+      .then((res) => {
+        if (!cancelled) setData(res.data);
+      })
+      .catch((error) => {
+        console.error(error);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [kind]);
 
   const filteredData = data.filter((item: any) => 
     item.name?.toLowerCase().includes(query.toLowerCase())
@@ -58,6 +73,7 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
       setIsDeleteModalOpen(false);
       fetchData(); // Load lại danh sách
     } catch (err) {
+      console.error(err);
       alert("Lỗi khi xóa sản phẩm!");
     }
   }

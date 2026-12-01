@@ -6,10 +6,12 @@ import { useUIStore } from '@/stores/uiStore'
 
 export type CartItemProps = {
   item: {
+    id: number
     product: {
       id: number
       name: string
       price: number
+      originalPrice?: number
       image: string
       category: string
     }
@@ -17,8 +19,8 @@ export type CartItemProps = {
     size?: string
     color?: string
   }
-  onUpdateQuantity: (productId: number, quantity: number, size?: string) => Promise<void>
-  onRemove: (productId: number, size?: string) => void
+  onUpdateQuantity: (itemId: number, quantity: number) => Promise<void>
+  onRemove: (itemId: number) => void
 }
 
 export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
@@ -27,7 +29,7 @@ export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
   // Hàm xử lý khi bấm nút Tăng (+)
   const handleIncrease = async () => {
     try {
-      await onUpdateQuantity(item.product.id, item.quantity + 1, item.size)
+      await onUpdateQuantity(item.id, item.quantity + 1)
     } catch (error: any) {
       // Backend sẽ trả về lỗi 400 với câu "Chỉ còn X sản phẩm trong kho."
       const msg = error.response?.data?.detail || 'Không thể tăng số lượng. Có thể sản phẩm đã hết hàng!'
@@ -41,8 +43,12 @@ export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
 
   // Hàm xử lý khi bấm nút Giảm (-)
   const handleDecrease = async () => {
+    if (item.quantity <= 1) {
+      onRemove(item.id)
+      return
+    }
     try {
-      await onUpdateQuantity(item.product.id, item.quantity - 1, item.size)
+      await onUpdateQuantity(item.id, item.quantity - 1)
     } catch (error: any) {
       const msg = error.response?.data?.detail || 'Có lỗi xảy ra khi cập nhật số lượng.'
       showModal({
@@ -75,7 +81,12 @@ export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
           {item.size ? ` · Size ${item.size}` : ''}
           {item.color ? ` · ${item.color}` : ''}
         </p>
-        <p className="text-sm font-medium mt-2">{formatVnd(item.product.price)}</p>
+        <div className="flex items-baseline gap-2 mt-2">
+          <p className="text-sm font-medium text-[#7f0019]">{formatVnd(item.product.price)}</p>
+          {item.product.originalPrice && (
+            <p className="text-xs text-gray-400 line-through">{formatVnd(item.product.originalPrice)}</p>
+          )}
+        </div>
 
         <div className="flex items-center gap-4 mt-4">
           <div className="inline-flex items-center border border-gray-200 rounded">
@@ -101,7 +112,7 @@ export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
           <button
             type="button"
             className="text-gray-400 hover:text-[#7f0019] transition-colors p-1"
-            onClick={() => onRemove(item.product.id, item.size)}
+            onClick={() => onRemove(item.id)}
             aria-label="Xóa"
           >
             <Trash2 size={16} strokeWidth={1.5} />
