@@ -1,6 +1,6 @@
 // src/features/products/pages/ProductDetailPage.tsx
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { ShoppingBag } from 'lucide-react'
 import { fetchProductById } from '@/features/products'
 import type { Product } from '../types/product.types'

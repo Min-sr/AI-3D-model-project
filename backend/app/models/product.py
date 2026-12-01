@@ -78,4 +78,4 @@ class CartItem(Base):
     cart = relationship("Cart", back_populates="items")
     product = relationship("Product")
     
-    __table_args__ = (UniqueConstraint('cart_id', 'product_id', 'size', name='uq_cart_item'),)
+    __table_args__ = (UniqueConstraint('cart_id', 'product_id', 'size', 'color', name='uq_cart_item'),)

@@ -122,7 +122,7 @@ async def upload_image(
     file: UploadFile = File(...),
     _: User = Depends(get_current_active_admin),   # ✅ BẢO VỆ
 ):
-    if not file.content_type.startswith("image/"):
+    if not (file.content_type or "").startswith("image/"):
         raise HTTPException(status_code=400, detail="File phải là hình ảnh")
 
     contents = await file.read()

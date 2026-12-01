@@ -5,7 +5,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 -- 1. BẢNG USERS
 -- ==========================================
 CREATE TABLE IF NOT EXISTS users (
-    id BIGSERIAL PRIMARY KEY,
+    id SERIAL PRIMARY KEY,
     email VARCHAR(255) UNIQUE NOT NULL,
     hashed_password VARCHAR(255) NOT NULL,
     fullname VARCHAR(100) NOT NULL,
@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS wishlists (
 -- ==========================================
 CREATE TABLE IF NOT EXISTS carts (
     id SERIAL PRIMARY KEY,
-    user_id BIGINT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE
+    user_id INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE
 );
 
 -- ==========================================
@@ -135,5 +135,7 @@ CREATE TABLE IF NOT EXISTS cart_items (
     quantity INTEGER DEFAULT 1,
     size VARCHAR(20),
     color VARCHAR(50),
-    UNIQUE(cart_id, product_id, size)
+    UNIQUE(cart_id, product_id, size, color)
 );
+
+SELECT setval('categories_id_seq', (SELECT MAX(id) FROM categories));

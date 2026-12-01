@@ -3,7 +3,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.user import User
 from app.models.product import Category # Thêm import Category
 from app.core.security import get_password_hash
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 async def seed_data():
     async with AsyncSessionLocal() as db:
@@ -57,6 +57,7 @@ async def seed_data():
                 )
                 db.add(new_cat)
         
+        await db.execute(text("SELECT setval('categories_id_seq', (SELECT MAX(id) FROM categories));"))
         await db.commit()
         print("Nạp danh mục hoàn tất!")
 

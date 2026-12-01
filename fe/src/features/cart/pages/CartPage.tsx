@@ -1,5 +1,5 @@
 // src/features/cart/pages/CartPage.tsx
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { ShoppingBag } from 'lucide-react'
 import { useCartStore } from '@/stores/cartStore'
