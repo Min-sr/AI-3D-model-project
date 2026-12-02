@@ -17,7 +17,8 @@ export const aiApi = {
   sendChatMessage: async (
     message: string,
     productId?: number,
-    limit = 4
+    limit = 4,
+    history?: { role: 'user' | 'assistant'; content: string }[]
   ): Promise<ChatResponse> => {
     const res = await apiClient.post<ChatResponse>(
       '/ai/chat',
@@ -25,8 +26,9 @@ export const aiApi = {
         message,
         product_id: productId ?? null,
         limit,
+        history: history ?? [],
       },
-      { timeout: 60000 }
+      { timeout: 60000, skipGlobalError: true }
     )
     return res.data
   },

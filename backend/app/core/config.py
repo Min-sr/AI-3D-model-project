@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     MAIL_PORT: int = 587
     MAIL_SERVER: str = "smtp.gmail.com"
 
+    # Rate limit backend (tùy chọn, để trống sẽ dùng memory:// mặc định của slowapi)
+    REDIS_URL: str = ""
+
     FRONTEND_URL: str = "http://localhost:5173"
 
     CLOUDINARY_CLOUD_NAME: str = ""

@@ -10,6 +10,21 @@ export function discountPercent(price: number, originalPrice?: number): number |
   return Math.round((1 - price / originalPrice) * 100)
 }
 
+export function getPrimaryImageUrl(
+  images?: Array<{ image_url?: string | null; is_primary?: boolean | null; sort_order?: number | null }> | null
+): string {
+  if (!Array.isArray(images) || images.length === 0) return ''
+  const valid = images.filter((img) => Boolean(img?.image_url))
+  if (valid.length === 0) return ''
+  valid.sort((a, b) => {
+    const pa = a.is_primary ? 1 : 0
+    const pb = b.is_primary ? 1 : 0
+    if (pa !== pb) return pb - pa
+    return (a.sort_order ?? 0) - (b.sort_order ?? 0)
+  })
+  return valid[0].image_url || ''
+}
+
 export function slugToTitle(slug: string): string {
   return slug.replace(/-/g, ' ')
 }

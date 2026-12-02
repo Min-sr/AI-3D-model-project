@@ -15,7 +15,7 @@ export const ForgotPasswordPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await apiClient.post('/auth/forgot-password', { email });
+      const res = await apiClient.post('/auth/forgot-password', { email }, { skipGlobalError: true });
       setModalConfig({ 
         isOpen: true, 
         type: 'success', 

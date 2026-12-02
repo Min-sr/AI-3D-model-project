@@ -1,69 +1,94 @@
 import asyncio
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 import html as html_lib
-import threading
-from typing import Iterable
+import logging
+from typing import Iterable, Literal
 from fastapi_mail import ConnectionConfig, FastMail, MessageSchema
 from pydantic import EmailStr
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
-from app.models.site import NewsletterCampaign, NewsletterSubscriber
+from app.models.site import EmailQuotaCounter, NewsletterCampaign, NewsletterSubscriber
 from app.services.notifications import add_admin_notification
+
+logger = logging.getLogger(__name__)
 
 EMAIL_COOLDOWN_SECONDS = 60
 MAX_EMAILS_PER_RECIPIENT_PER_DAY = 5
-MAX_EMAILS_SYSTEM_PER_DAY = 100
+MAX_AUTH_EMAILS_PER_DAY = 200
+MAX_NEWSLETTER_EMAILS_PER_DAY = 100
+SYSTEM_QUOTA_KEY = "__SYSTEM__"
 
-_rate_lock = threading.Lock()
-_current_day: date = datetime.now(timezone.utc).date()
-_daily_total_count: int = 0
-_daily_recipient_counts: dict[str, int] = {}
-_last_sent_at: dict[str, datetime] = {}
+EmailChannel = Literal["auth", "newsletter"]
 
 
 class EmailRateLimitError(Exception):
     """Ném ra khi vượt quá giới hạn gửi email chống spam / khóa tài khoản SMTP."""
 
 
-def check_and_record_email_quota(recipient_email: str) -> None:
-    """Kiểm tra cooldown 60s/email, tối đa 5 mail/ngày/email và 100 mail/ngày toàn hệ thống."""
-    global _current_day, _daily_total_count
+def _channel_daily_limit(channel: EmailChannel) -> int:
+    return MAX_AUTH_EMAILS_PER_DAY if channel == "auth" else MAX_NEWSLETTER_EMAILS_PER_DAY
 
+
+async def _acquire_quota_rows(
+    db: AsyncSession,
+    *,
+    channel: EmailChannel,
+    recipient_email: str,
+) -> tuple[EmailQuotaCounter, EmailQuotaCounter, datetime]:
+    """Khóa và kiểm tra quota trong PostgreSQL theo thứ tự cố định (tránh race/deadlock nhiều worker)."""
     normalized = recipient_email.strip().lower()
     now = datetime.now(timezone.utc)
     today = now.date()
 
-    with _rate_lock:
-        if today != _current_day:
-            _current_day = today
-            _daily_total_count = 0
-            _daily_recipient_counts.clear()
-            _last_sent_at.clear()
+    keys = sorted({SYSTEM_QUOTA_KEY, normalized})
+    for k in keys:
+        stmt = (
+            pg_insert(EmailQuotaCounter)
+            .values(channel=channel, quota_date=today, recipient_key=k, count=0, last_sent_at=None)
+            .on_conflict_do_nothing(constraint="uq_email_quota_counter")
+        )
+        await db.execute(stmt)
 
-        if _daily_total_count >= MAX_EMAILS_SYSTEM_PER_DAY:
+    rows = (
+        await db.execute(
+            select(EmailQuotaCounter)
+            .where(
+                EmailQuotaCounter.channel == channel,
+                EmailQuotaCounter.quota_date == today,
+                EmailQuotaCounter.recipient_key.in_(keys),
+            )
+            .order_by(EmailQuotaCounter.recipient_key.asc())
+            .with_for_update()
+        )
+    ).scalars().all()
+    by_key = {r.recipient_key: r for r in rows}
+    sys_row = by_key[SYSTEM_QUOTA_KEY]
+    rec_row = by_key[normalized]
+
+    daily_limit = _channel_daily_limit(channel)
+    if sys_row.count >= daily_limit:
+        label = "xác thực tài khoản" if channel == "auth" else "bản tin"
+        raise EmailRateLimitError(
+            f"Kênh email {label} đã đạt giới hạn {daily_limit} email/ngày. Vui lòng thử lại vào ngày mai."
+        )
+
+    if rec_row.last_sent_at is not None:
+        elapsed = (now - rec_row.last_sent_at).total_seconds()
+        if elapsed < EMAIL_COOLDOWN_SECONDS:
+            wait_sec = max(1, int(EMAIL_COOLDOWN_SECONDS - elapsed))
             raise EmailRateLimitError(
-                "Hệ thống đã đạt giới hạn gửi email trong ngày (100 email/ngày). Vui lòng thử lại vào ngày mai."
+                f"Bạn vừa yêu cầu gửi email. Vui lòng chờ {wait_sec} giây trước khi gửi lại."
             )
 
-        last_time = _last_sent_at.get(normalized)
-        if last_time is not None:
-            elapsed = (now - last_time).total_seconds()
-            if elapsed < EMAIL_COOLDOWN_SECONDS:
-                wait_sec = max(1, int(EMAIL_COOLDOWN_SECONDS - elapsed))
-                raise EmailRateLimitError(
-                    f"Bạn vừa yêu cầu gửi email. Vui lòng chờ {wait_sec} giây trước khi gửi lại."
-                )
+    if rec_row.count >= MAX_EMAILS_PER_RECIPIENT_PER_DAY:
+        raise EmailRateLimitError(
+            "Email này đã vượt quá giới hạn nhận tối đa 5 email/ngày. Vui lòng thử lại sau."
+        )
 
-        recipient_count = _daily_recipient_counts.get(normalized, 0)
-        if recipient_count >= MAX_EMAILS_PER_RECIPIENT_PER_DAY:
-            raise EmailRateLimitError(
-                "Email này đã vượt quá giới hạn nhận tối đa 5 email/ngày. Vui lòng thử lại sau."
-            )
-
-        _last_sent_at[normalized] = now
-        _daily_recipient_counts[normalized] = recipient_count + 1
-        _daily_total_count += 1
+    return sys_row, rec_row, now
 
 
 conf = ConnectionConfig(
@@ -79,8 +104,47 @@ conf = ConnectionConfig(
 )
 
 
-async def send_verification_email(email: EmailStr, token: str, fullname: str):
-    check_and_record_email_quota(str(email))
+async def _send_with_quota(
+    message: MessageSchema,
+    *,
+    channel: EmailChannel,
+    recipient_email: str,
+    db: AsyncSession | None = None,
+) -> None:
+    fm = FastMail(conf)
+    if db is not None:
+        sys_row, rec_row, now = await _acquire_quota_rows(
+            db, channel=channel, recipient_email=recipient_email
+        )
+        await fm.send_message(message)
+        sys_row.count += 1
+        sys_row.last_sent_at = now
+        rec_row.count += 1
+        rec_row.last_sent_at = now
+        return
+
+    async with AsyncSessionLocal() as qdb:
+        try:
+            sys_row, rec_row, now = await _acquire_quota_rows(
+                qdb, channel=channel, recipient_email=recipient_email
+            )
+            await fm.send_message(message)
+            sys_row.count += 1
+            sys_row.last_sent_at = now
+            rec_row.count += 1
+            rec_row.last_sent_at = now
+            await qdb.commit()
+        except Exception:
+            await qdb.rollback()
+            raise
+
+
+async def send_verification_email(
+    email: EmailStr,
+    token: str,
+    fullname: str,
+    db: AsyncSession | None = None,
+):
     verify_link = f"{settings.FRONTEND_URL}/verify-email?token={token}"
     safe_name = html_lib.escape(fullname)
 
@@ -101,13 +165,15 @@ async def send_verification_email(email: EmailStr, token: str, fullname: str):
         body=html,
         subtype="html",
     )
-
-    fm = FastMail(conf)
-    await fm.send_message(message)
+    await _send_with_quota(message, channel="auth", recipient_email=str(email), db=db)
 
 
-async def send_reset_password_email(email: EmailStr, token: str, fullname: str):
-    check_and_record_email_quota(str(email))
+async def send_reset_password_email(
+    email: EmailStr,
+    token: str,
+    fullname: str,
+    db: AsyncSession | None = None,
+):
     reset_link = f"{settings.FRONTEND_URL}/reset-password?token={token}"
     safe_name = html_lib.escape(fullname)
 
@@ -129,9 +195,7 @@ async def send_reset_password_email(email: EmailStr, token: str, fullname: str):
         body=html,
         subtype="html",
     )
-
-    fm = FastMail(conf)
-    await fm.send_message(message)
+    await _send_with_quota(message, channel="auth", recipient_email=str(email), db=db)
 
 
 def render_newsletter_html(subject: str, content: str) -> str:
@@ -175,15 +239,13 @@ def resolve_newsletter_recipients(
 
 
 async def send_newsletter_email(email: str, subject: str, html_body: str) -> None:
-    check_and_record_email_quota(email)
     message = MessageSchema(
         subject=subject,
         recipients=[email],
         body=html_body,
         subtype="html",
     )
-    fm = FastMail(conf)
-    await fm.send_message(message)
+    await _send_with_quota(message, channel="newsletter", recipient_email=email)
 
 
 async def dispatch_newsletter_campaign(

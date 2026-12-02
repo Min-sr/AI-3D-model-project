@@ -31,7 +31,7 @@ export const ResetPasswordPage: React.FC = () => {
     }
 
     try {
-      const res = await apiClient.post('/auth/reset-password', { token, new_password: password });
+      const res = await apiClient.post('/auth/reset-password', { token, new_password: password }, { skipGlobalError: true });
       setModalConfig({ 
         isOpen: true, 
         type: 'success', 

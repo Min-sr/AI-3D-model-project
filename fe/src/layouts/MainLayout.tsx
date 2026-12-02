@@ -1,4 +1,5 @@
-import { Link, Outlet } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { ArrowRight, Shield } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
@@ -6,21 +7,27 @@ import { ChatWidget } from '@/features/ai-assistant/components/ChatWidget'
 import { useAuthStore } from '@/stores/authStore'
 
 export function MainLayout() {
+  const location = useLocation()
   const user = useAuthStore((s) => s.user)
   const isAdmin = user?.role?.toLowerCase() === 'admin'
+  const isAiStylistPage = location.pathname === '/ai-stylist'
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+  }, [location.pathname, location.search])
 
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="min-h-screen flex flex-col bg-white overflow-x-clip">
       <Header />
-      <main className="flex-1">
+      <main className="flex-1 min-w-0">
         <Outlet />
       </main>
       <Footer />
-      <ChatWidget />
+      {!isAiStylistPage && <ChatWidget />}
 
       {isAdmin && (
         <div
-          className="fixed bottom-5 left-5 z-50 flex items-center gap-3 rounded-full bg-gray-950/95 px-4 py-2 text-xs sm:text-sm text-gray-100 shadow-2xl border border-white/15 backdrop-blur-md"
+          className="fixed bottom-4 left-4 right-4 sm:right-auto sm:bottom-5 sm:left-5 z-40 flex flex-wrap items-center gap-2 sm:gap-3 rounded-2xl sm:rounded-full bg-gray-950/95 px-4 py-2 text-xs sm:text-sm text-gray-100 shadow-2xl border border-white/15 backdrop-blur-md max-w-[calc(100vw-2rem)]"
           role="region"
           aria-label="Thanh điều hướng Admin"
         >

@@ -30,7 +30,7 @@ export const VerifyEmailPage: React.FC = () => {
     // Chống gọi API 2 lần trong React StrictMode
     let isMounted = true;
 
-    apiClient.post(`/auth/verify-email?token=${token}`)
+    apiClient.post(`/auth/verify-email?token=${token}`, undefined, { skipGlobalError: true })
       .then((res) => {
         if (!isMounted) return;
         setModalConfig({

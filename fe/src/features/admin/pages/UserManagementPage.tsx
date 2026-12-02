@@ -1,12 +1,30 @@
 //fe/src/features/admin/pages/UserManagementPage.tsx
 import { useState, useEffect } from 'react'
-import { Download, Users, Search, Loader2, Shield, UserX, UserCheck, RefreshCw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, Users, Search, Loader2, Shield, UserX, UserCheck, RefreshCw } from 'lucide-react'
 import apiClient from '@/services/apiClient'
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
 import { exportToCsv } from '@/utils/csv'
 import { CustomSelect } from '@/components/ui/CustomSelect'
 import { AdminButton } from '../components/AdminButton'
+
+const USERS_PAGE_SIZE = 20
+
+function todayCsvDate(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+async function loadAllUsersBatched(): Promise<any[]> {
+  const batchSize = 100
+  const all: any[] = []
+  for (let skip = 0; ; skip += batchSize) {
+    const res = await apiClient.get('/users/', { params: { skip, limit: batchSize } })
+    const batch = Array.isArray(res.data) ? res.data : []
+    all.push(...batch)
+    if (batch.length < batchSize) break
+  }
+  return all
+}
 
 export function UserManagementPage() {
   const currentUser = useAuthStore((s) => s.user)
@@ -15,16 +33,17 @@ export function UserManagementPage() {
   const showConfirm = useUIStore((s) => s.showConfirm)
 
   const [users, setUsers] = useState<any[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'LOCKED'>('ALL')
+  const [page, setPage] = useState(1)
   const [updatingId, setUpdatingId] = useState<number | null>(null)
 
   const fetchUsers = async () => {
     try {
       setLoading(true)
-      const res = await apiClient.get('/users/', { params: { limit: 100 } })
-      setUsers(res.data || [])
+      const all = await loadAllUsersBatched()
+      setUsers(all)
     } catch (err: any) {
       console.error("Lỗi lấy danh sách users:", err)
     } finally {
@@ -34,10 +53,9 @@ export function UserManagementPage() {
 
   useEffect(() => {
     let cancelled = false
-    apiClient
-      .get('/users/', { params: { limit: 100 } })
-      .then((res) => {
-        if (!cancelled) setUsers(res.data || [])
+    loadAllUsersBatched()
+      .then((all) => {
+        if (!cancelled) setUsers(all)
       })
       .catch((err: any) => {
         console.error("Lỗi lấy danh sách users:", err)
@@ -110,9 +128,16 @@ export function UserManagementPage() {
     )
   })
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / USERS_PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const paginatedUsers = filtered.slice(
+    (currentPage - 1) * USERS_PAGE_SIZE,
+    currentPage * USERS_PAGE_SIZE
+  )
+
   const handleExportCsv = () => {
     exportToCsv(
-      `muji_khach_hang_${new Date().toISOString().slice(0, 10)}.csv`,
+      `muji_khach_hang_${todayCsvDate()}.csv`,
       ['ID', 'Ho va ten', 'Email', 'So dien thoai', 'Vai tro', 'Trang thai'],
       filtered.map((u) => [
         u.id,
@@ -173,14 +198,20 @@ export function UserManagementPage() {
             type="text"
             placeholder="Tìm theo họ tên, email hoặc số điện thoại..."
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setPage(1)
+            }}
             className="w-full pl-9 pr-4 py-2 bg-white border border-gray-300 rounded text-sm outline-none focus:border-gray-900"
           />
         </div>
         <CustomSelect
           aria-label="Lọc trạng thái người dùng"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'LOCKED')}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'LOCKED')
+            setPage(1)
+          }}
           className="px-3 py-2 text-sm bg-white border border-gray-300 rounded focus:outline-none focus:border-gray-900"
         >
           <option value="ALL">Tất cả trạng thái</option>
@@ -201,8 +232,8 @@ export function UserManagementPage() {
             <p>Không tìm thấy người dùng nào</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[800px] text-left text-sm">
               <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500">
                 <tr>
                   <th className="py-3 px-4">ID</th>
@@ -215,7 +246,7 @@ export function UserManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {filtered.map(user => {
+                {paginatedUsers.map(user => {
                   const isSelf = currentUser?.id === user.id
                   return (
                   <tr key={user.id} className="hover:bg-gray-50/80 transition-colors">
@@ -295,6 +326,36 @@ export function UserManagementPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {filtered.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-gray-200 bg-gray-50 text-xs text-gray-600">
+            <span>
+              Hiển thị {(currentPage - 1) * USERS_PAGE_SIZE + 1}–
+              {Math.min(currentPage * USERS_PAGE_SIZE, filtered.length)} / {filtered.length} tài khoản
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={currentPage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-gray-300 rounded bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <ChevronLeft size={14} /> Trước
+              </button>
+              <span className="px-2 font-medium text-gray-900">
+                Trang {currentPage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-gray-300 rounded bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Sau <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
         )}
       </div>

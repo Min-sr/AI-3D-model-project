@@ -10,7 +10,7 @@ const DEFAULT_AI_CARD = {
     'Nhập vóc dáng & sở thích, AI tạo outfit hoàn chỉnh và tư vấn size từ bộ sưu tập của chúng tôi.',
   image_url: 'https://images.unsplash.com/photo-1506152983158-b4a74a01c721?w=900&q=80',
   cta_text: 'Khám phá ngay',
-  cta_link: '/products',
+  cta_link: '/ai-stylist',
 }
 
 const DEFAULT_TRYON_CARD = {
@@ -19,8 +19,8 @@ const DEFAULT_TRYON_CARD = {
   title: '3D Try-On',
   description: 'Upload ảnh của bạn, trải nghiệm mô hình 3D trực quan ngay trên trình duyệt.',
   image_url: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=900&q=80',
-  cta_text: 'Xem bộ sưu tập',
-  cta_link: '/products?filter=new',
+  cta_text: 'Trải nghiệm 3D',
+  cta_link: '/3d-tryon',
 }
 
 export function TechPromoSection({

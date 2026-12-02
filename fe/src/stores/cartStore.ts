@@ -2,7 +2,7 @@
 import { create } from 'zustand'
 import apiClient from '@/services/apiClient'
 import type { Product } from '@/features/products/types/product.types'
-import { checkProductStatus } from '@/utils/format'
+import { checkProductStatus, getPrimaryImageUrl } from '@/utils/format'
 import { useAuthStore } from './authStore'
 
 export interface CartItem {
@@ -52,7 +52,7 @@ export const useCartStore = create<CartState>((set, get) => ({
             category: i.product.category_name || 'Sản phẩm',
             price: finalPrice,
             originalPrice,
-            image: i.product.images?.[0]?.image_url || '',
+            image: getPrimaryImageUrl(i.product.images),
             isNew: isNewActive,
           },
           quantity: i.quantity,

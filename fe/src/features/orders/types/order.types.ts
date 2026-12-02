@@ -1,6 +1,6 @@
 export type PaymentMethod = 'COD' | 'VNPAY'
 export type PaymentStatus = 'UNPAID' | 'PAID' | 'FAILED'
-export type OrderStatus = 'PENDING' | 'SHIPPING' | 'COMPLETED' | 'CANCELLED'
+export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'COMPLETED' | 'CANCELLED'
 
 export type ReturnStatus =
   | 'REQUESTED'

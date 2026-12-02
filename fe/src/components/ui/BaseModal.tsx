@@ -60,15 +60,15 @@ export function BaseModal({
   const content = (
     <>
       {tabs && (
-        <div className="shrink-0 border-b border-gray-100 bg-white px-6 pt-3 pb-2">
+        <div className="shrink-0 border-b border-gray-100 bg-white px-4 sm:px-6 pt-3 pb-2">
           {tabs}
         </div>
       )}
-      <div className={`flex-1 overflow-y-auto p-6 ${bodyClassName}`.trim()}>
+      <div className={`flex-1 overflow-y-auto p-4 sm:p-6 ${bodyClassName}`.trim()}>
         {children}
       </div>
       {footer && (
-        <div className="shrink-0 flex flex-wrap items-center justify-end gap-2.5 border-t border-gray-100 bg-gray-50 px-6 py-4">
+        <div className="shrink-0 flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2.5 border-t border-gray-100 bg-gray-50 px-4 sm:px-6 py-4 [&>*]:w-full sm:[&>*]:w-auto">
           {footer}
         </div>
       )}
@@ -89,7 +89,7 @@ export function BaseModal({
         aria-modal="true"
         aria-labelledby={titleId}
       >
-        <div className="shrink-0 flex items-start justify-between gap-4 border-b border-gray-100 px-6 py-4">
+        <div className="shrink-0 flex items-start justify-between gap-4 border-b border-gray-100 px-4 sm:px-6 py-4">
           <div className="min-w-0">
             <h2 id={titleId} className="m-0 text-lg font-semibold text-gray-900 leading-snug">
               {title}

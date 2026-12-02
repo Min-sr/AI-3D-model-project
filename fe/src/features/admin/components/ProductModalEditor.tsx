@@ -172,7 +172,10 @@ function ProductModalEditorContent({
     const nextMode = resolveSizeChartMode(nextMeta)
     let nextVariants = variants
     if (isOutsideMenOrWomenCategory(nextMeta)) {
-      nextVariants = variants.map((v) => ({ ...v, size: 'None' }))
+      nextVariants = variants.map((v) => ({
+        ...v,
+        size: isFreesizeValue(v.size) ? v.size.trim() : 'None',
+      }))
       setVariants(nextVariants)
     } else if (isWithinMenOrWomenCategory(nextMeta)) {
       nextVariants = variants.map((v) =>
@@ -214,7 +217,7 @@ function ProductModalEditorContent({
       editData?.variants?.length > 0 ? editData.variants : []
 
     Promise.all([
-      apiClient.get('/categories/'),
+      apiClient.get('/categories/', { params: { include_inactive: true } }),
       editData?.id ? adminApi.getProductAiInfo(editData.id) : Promise.resolve(null),
     ])
       .then(([catRes, info]) => {
@@ -402,7 +405,11 @@ function ProductModalEditorContent({
     const normalizedVariants = variants.map((v) => ({
       ...v,
       color: v.color.trim(),
-      size: shouldForceNoneSize ? 'None' : v.size.trim(),
+      size: shouldForceNoneSize
+        ? isFreesizeValue(v.size)
+          ? v.size.trim()
+          : 'None'
+        : v.size.trim(),
       sku: v.sku.trim(),
     }))
 
@@ -545,7 +552,7 @@ function ProductModalEditorContent({
           size_chart: effectiveSizeRows.map((r) => ({
             ...r,
             size: r.size.trim(),
-            note: null,
+            note: r.note ?? null,
           })),
           variant_tags: variantTagsPayload,
         })
@@ -709,14 +716,7 @@ function ProductModalEditorContent({
                   </CustomSelect>
                 </FormField>
                 {isNew && (
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '1fr 1fr',
-                      gap: '10px',
-                      gridColumn: '1 / -1',
-                    }}
-                  >
+                  <div className="col-span-full grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     <FormField label="Từ ngày">
                       <CustomDateInput
                         showTime
@@ -758,14 +758,7 @@ function ProductModalEditorContent({
                   </CustomSelect>
                 </FormField>
                 {isSale && (
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '1fr 1fr 1fr',
-                      gap: '10px',
-                      gridColumn: '1 / -1',
-                    }}
-                  >
+                  <div className="col-span-full grid grid-cols-1 md:grid-cols-3 gap-2.5">
                     <FormField
                       label={`Giảm giá (%) * ${Number(price) > 0 && Number(discountPercent) >= 1 ? `· Giá Sale: ${formatVnd(Math.round(Number(price) * (1 - Number(discountPercent) / 100)))}` : ''}`}
                     >

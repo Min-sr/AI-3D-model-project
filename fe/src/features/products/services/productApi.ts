@@ -8,7 +8,12 @@ export function mapApiProduct(p: any): Product {
   const imageUrls: string[] = Array.isArray(p.images)
     ? p.images
         .slice()
-        .sort((a: any, b: any) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+        .sort((a: any, b: any) => {
+          const pa = a.is_primary ? 1 : 0
+          const pb = b.is_primary ? 1 : 0
+          if (pa !== pb) return pb - pa
+          return (a.sort_order ?? 0) - (b.sort_order ?? 0)
+        })
         .map((img: any) => img.image_url)
         .filter(Boolean)
     : []

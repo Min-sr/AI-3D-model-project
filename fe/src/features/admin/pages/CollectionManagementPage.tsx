@@ -369,7 +369,8 @@ export function CollectionManagementPage() {
             </p>
           </div>
         ) : (
-          <table className="w-full text-left text-sm">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[800px] text-left text-sm">
             <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500">
               <tr>
                 <th className="py-3 px-4">Nhãn / Tên bộ sưu tập</th>
@@ -425,7 +426,8 @@ export function CollectionManagementPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
         )}
       </div>
 

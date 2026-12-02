@@ -602,16 +602,7 @@ export function ProductVariantTagsTab({
             return (
               <div
                 key={pairKey}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr auto 1fr',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '8px 10px',
-                  border: '1px solid #e5e7eb',
-                  borderRadius: '8px',
-                  background: '#fff',
-                }}
+                className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2.5 p-2.5 border border-gray-200 rounded-lg bg-white"
               >
                 {items.slice(0, 2).map((tag, itemIdx) => {
                   const isSelected = selectedTagIds.includes(tag.id)

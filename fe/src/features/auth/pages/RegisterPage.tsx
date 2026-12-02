@@ -3,10 +3,12 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { useUIStore } from '@/stores/uiStore';
+import { adminApi } from '@/features/admin/services/adminApi';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export const RegisterPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
+  const [newsletterOptIn, setNewsletterOptIn] = useState(false);
   const navigate = useNavigate();
   const register = useAuthStore((state) => state.register);
   const showError = useUIStore((state) => state.showError);
@@ -49,6 +51,10 @@ export const RegisterPage: React.FC = () => {
     try {
       // Truyền đủ 6 trường lên Backend
       await register({ email, password, phone, fullname, dob, gender });
+
+      if (newsletterOptIn) {
+        await adminApi.subscribeNewsletter(email.trim()).catch(() => {});
+      }
 
       // Nếu thành công (vì backend trả về is_active = false, nên không chuyển hướng ngay)
       showSuccess('Đăng ký thành công! Vui lòng kiểm tra email để xác thực tài khoản.');
@@ -173,6 +179,9 @@ export const RegisterPage: React.FC = () => {
             <label className="flex items-start gap-3 cursor-pointer">
               <input 
                 type="checkbox" 
+                name="newsletterOptIn"
+                checked={newsletterOptIn}
+                onChange={(e) => setNewsletterOptIn(e.target.checked)}
                 className="mt-1 w-4 h-4 accent-gray-700 rounded border-gray-300"
               />
               <span className="text-sm text-gray-600">Đăng ký nhận thông tin (Tùy chọn)</span>
@@ -185,7 +194,14 @@ export const RegisterPage: React.FC = () => {
                 className="mt-1 w-4 h-4 accent-gray-700 rounded border-gray-300"
               />
               <span className="text-sm text-gray-600 leading-relaxed">
-                Tôi trên 16 tuổi và đồng ý với <a href="#" className="text-blue-600 hover:underline">Điều khoản</a> và <a href="#" className="text-blue-600 hover:underline">Điều kiện</a>
+                Tôi trên 16 tuổi và đồng ý với{' '}
+                <Link to="/terms" className="text-blue-600 hover:underline">
+                  Điều khoản
+                </Link>{' '}
+                và{' '}
+                <Link to="/privacy" className="text-blue-600 hover:underline">
+                  Chính sách bảo mật
+                </Link>
               </span>
             </label>
           </div>

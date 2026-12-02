@@ -95,8 +95,9 @@ export function VariantEditorSection({
       </div>
 
       {variants.map((v, index) => {
-        const curSize = forceNoneSize ? 'None' : v.size || ''
-        const hasLegacySize = !forceNoneSize && Boolean(curSize) && !knownValues.has(curSize)
+        const isKeepFreesize = forceNoneSize && isFreesizeValue(v.size)
+        const curSize = forceNoneSize ? (isKeepFreesize ? v.size.trim() : 'None') : v.size || ''
+        const hasLegacySize = Boolean(curSize) && !knownValues.has(curSize)
         const otherHasF = variants.some((other, i) => i !== index && isFreesizeValue(other.size))
         const otherHasStd = variants.some(
           (other, i) => i !== index && isStandardClothingSize(other.size)
@@ -104,13 +105,7 @@ export function VariantEditorSection({
         return (
           <div
             key={index}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr 1fr 1fr auto',
-              gap: '10px',
-              marginBottom: '10px',
-              alignItems: 'end',
-            }}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2.5 mb-3 pb-3 border-b border-gray-100 sm:border-b-0 sm:pb-0 items-end"
           >
             <FormField label="Màu sắc *">
               <input

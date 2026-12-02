@@ -141,15 +141,32 @@ def _extract_measurements(lower_text: str) -> tuple[Optional[float], Optional[fl
 
 
 def _extract_max_price(lower_text: str) -> Optional[float]:
-    m_tr = re.search(r"(?:dưới|tối đa|không quá|tầm|khoảng)\s*(\d+(?:[.,]\d+)?)\s*(?:triệu|tr)\b", lower_text)
+    # 1. Khoảng giá kiểu "tầm 200-300k", "200k-300k", "từ 200 đến 400k" -> lấy cận trên
+    m_range_k = re.search(
+        r"(?:từ\s*)?\d{1,4}\s*(?:k|nghìn|ngàn)?\s*(?:-|–|đến|tới)\s*(\d{2,4})\s*(?:k|nghìn|ngàn)\b",
+        lower_text,
+    )
+    if m_range_k:
+        return float(m_range_k.group(1)) * 1_000
+
+    m_range_tr = re.search(
+        r"(?:từ\s*)?\d+(?:[.,]\d+)?\s*(?:triệu|tr)?\s*(?:-|–|đến|tới)\s*(\d+(?:[.,]\d+)?)\s*(?:triệu|tr)\b",
+        lower_text,
+    )
+    if m_range_tr:
+        return float(m_range_tr.group(1).replace(",", ".")) * 1_000_000
+
+    # 2. Giá kèm từ khóa hoặc đơn vị rõ ràng: "< 500k", "dưới 500k", "giá 300k", "300k", "500.000đ"
+    prefix = r"(?:dưới|tối đa|không quá|tầm|khoảng|giá|ngân sách|<=|<|nhỏ hơn|ít hơn)?"
+    m_tr = re.search(rf"{prefix}\s*(\d+(?:[.,]\d+)?)\s*(?:triệu|tr)\b", lower_text)
     if m_tr:
         return float(m_tr.group(1).replace(",", ".")) * 1_000_000
 
-    m_k = re.search(r"(?:dưới|tối đa|không quá|tầm|khoảng)\s*(\d{2,4})\s*(?:k|nghìn|ngàn)\b", lower_text)
+    m_k = re.search(rf"{prefix}\s*(\d{{2,4}})\s*(?:k|nghìn|ngàn)\b", lower_text)
     if m_k:
         return float(m_k.group(1)) * 1_000
 
-    m_vnd = re.search(r"(?:dưới|tối đa|không quá|tầm|khoảng)\s*(\d{1,3}(?:[.,]\d{3})+)\s*(?:đ|vnd|đồng)?", lower_text)
+    m_vnd = re.search(rf"{prefix}\s*(\d{{1,3}}(?:[.,]\d{{3}})+)\s*(?:đ|vnd|đồng)?\b", lower_text)
     if m_vnd:
         return float(m_vnd.group(1).replace(".", "").replace(",", ""))
 
@@ -314,6 +331,7 @@ def _coerce_intent(
 async def parse_user_query(
     message: str,
     available_tag_names: list[str] | None = None,
+    history: list[dict[str, str]] | None = None,
 ) -> ParsedIntent:
     """Trích xuất tham số cấu trúc từ câu hỏi tiếng Việt qua Ollama Qwen2.5-0.5B (có fallback)."""
     allowed_list = available_tag_names or CANONICAL_STYLE_TAGS
@@ -322,15 +340,30 @@ async def parse_user_query(
 
     system_prompt = (
         "Bạn là bộ phân tích yêu cầu thời trang cho cửa hàng MUJI. "
-        "Hãy trích xuất câu nói của khách hàng thành JSON thuần theo schema: "
+        "Hãy trích xuất câu nói hiện tại của khách hàng thành JSON thuần theo schema: "
         '{"intent": "search_product|size_advice|outfit_advice|general_chat", '
         '"tags": [], "exclude_tags": [], "exclude_material": null, '
         '"material": null, "color": null, "height_cm": null, "weight_kg": null, '
         '"max_price": null, "need_outfit": false, "search_query": ""}. '
+        "Nếu khách đổi ý định (ví dụ chuyển từ đi biển sang đi làm), CHỈ trích xuất theo ý định mới ở câu hiện tại và KHÔNG giữ tag cũ. "
         "Chỉ sử dụng tag hợp lệ trong danh mục chuẩn và chỉ trả về JSON."
     )
     if extra_tags:
         system_prompt += f" Các tag bổ sung của cửa hàng: {', '.join(extra_tags)}."
+
+    user_prompt = message
+    if history:
+        recent_lines = [
+            f"{'Khách' if (m.get('role') == 'user') else 'Trợ lý'}: {str(m.get('content') or '').strip()[:180]}"
+            for m in history[-4:]
+            if str(m.get("content") or "").strip()
+        ]
+        if recent_lines:
+            user_prompt = (
+                "Ngữ cảnh hội thoại gần đây (nếu khách đổi ý định ở câu mới thì bỏ hoàn toàn tiêu chí cũ):\n"
+                + "\n".join(recent_lines)
+                + f"\n\nCâu hiện tại của khách: {message}"
+            )
 
     base_url = settings.OLLAMA_BASE_URL.rstrip("/")
     raw_content = ""
@@ -342,7 +375,7 @@ async def parse_user_query(
                     "model": settings.OLLAMA_MODEL,
                     "messages": [
                         {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": message},
+                        {"role": "user", "content": user_prompt},
                     ],
                     "format": "json",
                     "stream": False,
@@ -503,6 +536,7 @@ async def generate_stylist_reply(
     parsed: ParsedIntent,
     products: list[dict[str, Any]],
     size_advice: dict[str, Any] | None = None,
+    history: list[dict[str, str]] | None = None,
 ) -> tuple[str, Literal["ollama", "template_fallback"]]:
     """Sinh câu trả lời tư vấn bám sát dữ liệu thật từ DB (không tự bịa sản phẩm)."""
     grounded_reply = _build_grounded_reply(message, parsed, products, size_advice)
@@ -540,12 +574,20 @@ async def generate_stylist_reply(
         "Bạn là nhân viên tư vấn thời trang thân thiện của MUJI Việt Nam. "
         "Hãy viết câu trả lời tự nhiên bằng tiếng Việt (2-4 câu, KHÔNG xuất JSON), "
         "CHỈ nhắc đến các sản phẩm, màu sắc, size, giá, chất liệu và mô tả (tài liệu tư vấn cho user) "
-        "có trong JSON dữ liệu thật bên dưới. Tuyệt đối không bịa thêm thông tin ngoài danh sách."
+        "có trong JSON dữ liệu thật bên dưới. Nếu khách đổi ý ở lượt mới, chỉ tư vấn theo nhu cầu mới. Tuyệt đối không bịa thêm thông tin ngoài danh sách."
     )
     user_msg = (
         f"Câu hỏi khách hàng: {message}\n"
         f"Dữ liệu thật từ kho: {json.dumps(grounded_context, ensure_ascii=False)}"
     )
+    chat_messages: list[dict[str, str]] = [{"role": "system", "content": sys_msg}]
+    if history:
+        for h in history[-4:]:
+            role = "assistant" if h.get("role") == "assistant" else "user"
+            content = str(h.get("content") or "").strip()[:300]
+            if content:
+                chat_messages.append({"role": role, "content": content})
+    chat_messages.append({"role": "user", "content": user_msg})
 
     try:
         async with httpx.AsyncClient(timeout=settings.OLLAMA_TIMEOUT_SECONDS) as client:
@@ -553,10 +595,7 @@ async def generate_stylist_reply(
                 f"{base_url}/api/chat",
                 json={
                     "model": chat_model,
-                    "messages": [
-                        {"role": "system", "content": sys_msg},
-                        {"role": "user", "content": user_msg},
-                    ],
+                    "messages": chat_messages,
                     "stream": False,
                     "options": {"temperature": 0.3},
                 },

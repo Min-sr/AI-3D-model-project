@@ -246,11 +246,19 @@ async def schedule_pickup(
             detail="Đã quá 168 giờ kể từ lúc Admin duyệt. Yêu cầu trả hàng đã hết hạn.",
         )
 
+    now_local = now.astimezone(VN_TZ)
     approved_local = approved_at.astimezone(VN_TZ)
     deadline_local = deadline.astimezone(VN_TZ)
     slot_start, slot_end = _parse_slot_times(payload.pickup_time_slot)
     scheduled_local = datetime.combine(payload.pickup_date, slot_start, tzinfo=VN_TZ)
     scheduled_slot_end = datetime.combine(payload.pickup_date, slot_end, tzinfo=VN_TZ)
+
+    # Không cho phép chọn ngày hoặc khung giờ đã trôi qua so với hiện tại
+    if payload.pickup_date < now_local.date() or scheduled_slot_end <= now_local:
+        raise HTTPException(
+            status_code=400,
+            detail="Không thể hẹn shipper vào ngày hoặc khung giờ đã qua.",
+        )
 
     # Kiểm tra ngày/giờ lấy hàng nằm trong đúng cửa sổ 168 giờ kể từ khi duyệt
     if payload.pickup_date < approved_local.date() or scheduled_slot_end < approved_local:

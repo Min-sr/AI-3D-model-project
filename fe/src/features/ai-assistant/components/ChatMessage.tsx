@@ -1,7 +1,39 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ExternalLink, Ruler, Sparkles } from 'lucide-react'
 import { formatVnd } from '@/utils/format'
 import type { ChatMessageItem } from '../types/ai.types'
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g)
+  return tokens.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-gray-900">
+          {part.slice(2, -2)}
+        </strong>
+      )
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="italic">
+          {part.slice(1, -1)}
+        </em>
+      )
+    }
+    return part
+  })
+}
+
+function renderFormattedReply(text: string): ReactNode {
+  const lines = text.split('\n')
+  return lines.map((line, i) => (
+    <span key={i}>
+      {renderInlineMarkdown(line)}
+      {i < lines.length - 1 && <br />}
+    </span>
+  ))
+}
 
 interface ChatMessageProps {
   message: ChatMessageItem
@@ -47,7 +79,7 @@ export function ChatMessage({ message, onNavigateProduct }: ChatMessageProps) {
           )}
         </div>
 
-        <p className="whitespace-pre-line text-gray-800">{message.text}</p>
+        <p className="text-gray-800">{renderFormattedReply(message.text)}</p>
 
         {/* Hiển thị các tag/ràng buộc AI vừa trích xuất */}
         {hasFilters && (

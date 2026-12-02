@@ -4,6 +4,7 @@ import { Check, Edit3, Plus, Search, Trash2 } from 'lucide-react'
 import apiClient from '@/services/apiClient'
 import type { ManagementKind } from '../types/admin.types'
 import { MANAGEMENT_CONFIGS } from '../types/admin.types'
+import { getPrimaryImageUrl } from '@/utils/format'
 import { PageHeading } from '../components/PageHeading'
 import { AdminButton } from '../components/AdminButton'
 import { AdminModal } from '../components/AdminModal'
@@ -231,8 +232,8 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
           </div>
         </div>
 
-        <div className="table-scroll">
-          <table>
+        <div className="w-full overflow-x-auto">
+          <table className="min-w-[800px]">
             <thead>
               <tr>
                 {config.columns.map((c) => (
@@ -300,7 +301,7 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
                     <tr key={item.id}>
                       <td style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <img
-                          src={item.images?.[0]?.image_url}
+                          src={getPrimaryImageUrl(item.images)}
                           alt={item.name}
                           style={{ width: '40px', height: '40px', objectFit: 'cover' }}
                         />

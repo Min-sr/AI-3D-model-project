@@ -481,6 +481,9 @@ export const adminApi = {
 
   getHomeFeed: async (): Promise<HomeFeedResponse> => {
     const res = await apiClient.get<HomeFeedResponse>('/home-feed')
+    if (res.data?.settings) {
+      publicSettingsPromise = Promise.resolve(res.data.settings)
+    }
     return res.data
   },
 

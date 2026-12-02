@@ -4,7 +4,7 @@ import { Heart } from 'lucide-react';
 import apiClient from '@/services/apiClient';
 import { ProductCard } from '@/features/products/components/ProductCard';
 import { useWishlistStore } from '@/stores/wishlistStore';
-import { checkProductStatus } from '@/utils/format';
+import { checkProductStatus, getPrimaryImageUrl } from '@/utils/format';
 
 export const WishlistPage: React.FC = () => {
   const [products, setProducts] = useState<any[]>([]);
@@ -25,7 +25,7 @@ export const WishlistPage: React.FC = () => {
             category: p.category_name || p.category?.name || 'Sản phẩm',
             price: finalPrice,
             originalPrice: isSaleActive && p.discount_percent > 0 ? Number(p.price) : undefined,
-            image: (p.images && p.images.length > 0) ? p.images[0].image_url : '',
+            image: getPrimaryImageUrl(p.images),
             isNew: isNewActive,
           };
         });

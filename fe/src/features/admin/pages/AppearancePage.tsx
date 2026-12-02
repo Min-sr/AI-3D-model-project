@@ -44,7 +44,17 @@ const DEFAULT_TECH_CARD: TechPromoCardConfig = {
   description: 'Gợi ý phối đồ & tư vấn size từ kho hàng thật.',
   image_url: 'https://images.unsplash.com/photo-1506152983158-b4a74a01c721?w=900&q=80',
   cta_text: 'Khám phá ngay',
-  cta_link: '/products',
+  cta_link: '/ai-stylist',
+}
+
+const DEFAULT_TRYON_CARD: TechPromoCardConfig = {
+  enabled: true,
+  badge: '3D Experience',
+  title: '3D Try-On',
+  description: 'Upload ảnh của bạn, trải nghiệm mô hình 3D trực quan ngay trên trình duyệt.',
+  image_url: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=900&q=80',
+  cta_text: 'Trải nghiệm 3D',
+  cta_link: '/3d-tryon',
 }
 
 export function AppearancePage() {
@@ -182,7 +192,7 @@ export function AppearancePage() {
           eyebrow: tp?.eyebrow || 'Công nghệ thời trang',
           heading: tp?.heading || 'Trải nghiệm thế hệ tiếp theo',
           ai_card: tp?.ai_card || DEFAULT_TECH_CARD,
-          tryon_card: tp?.tryon_card || DEFAULT_TECH_CARD,
+          tryon_card: tp?.tryon_card || DEFAULT_TRYON_CARD,
         })
 
         setFooterNote(res.appearance_footer?.footer_note || '')

@@ -21,7 +21,8 @@ export function isStandardClothingSize(size?: string | null): boolean {
 }
 
 export function isFreesizeValue(size?: string | null): boolean {
-  return (size || '').trim().toUpperCase() === 'F'
+  const norm = (size || '').trim().toUpperCase()
+  return norm === 'F' || norm === 'FREESIZE' || norm === 'FREE SIZE'
 }
 
 export const VARIANT_SIZE_OPTIONS: { value: string; label: string }[] = [

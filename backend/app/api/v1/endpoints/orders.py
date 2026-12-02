@@ -22,7 +22,9 @@ from app.schemas.order import (
     OrderStatusUpdate,
     VnpayCallbackRequest,
 )
+from app.services.media_helpers import get_primary_image_url
 from app.services.notifications import add_admin_notification
+from app.services.pricing import calculate_effective_unit_price
 from app.services.returns import (
     find_variant_for_update,
     lazy_expire_returns,
@@ -35,18 +37,7 @@ router = APIRouter(prefix="/orders", tags=["Orders"])
 
 
 def _calculate_unit_price(product: Product) -> float:
-    now = datetime.now(timezone.utc)
-    discount = int(product.discount_percent or 0)
-    is_sale_active = bool(product.is_sale) and discount > 0
-    if product.sale_from and product.sale_from > now:
-        is_sale_active = False
-    if product.sale_to and product.sale_to < now:
-        is_sale_active = False
-
-    if is_sale_active:
-        clamped = min(100, max(0, discount))
-        return float(round(float(product.price) * (1 - clamped / 100)))
-    return float(product.price)
+    return calculate_effective_unit_price(product)
 
 
 def _build_vnpay_payment_url(order: Order, client_ip: str = "127.0.0.1") -> str:
@@ -188,7 +179,7 @@ async def create_order(
         subtotal = unit_price * cart_item.quantity
         total_amount += subtotal
 
-        primary_img = product.images[0].image_url if product.images else None
+        primary_img = get_primary_image_url(product.images)
         order_items_to_create.append(
             OrderItem(
                 product_id=product.id,
@@ -324,6 +315,8 @@ async def vnpay_callback(
             raise HTTPException(status_code=400, detail="Đơn hàng đã bị hủy trước đó.")
         order.payment_status = "PAID"
         order.paid_at = datetime.now(timezone.utc)
+        if order.status == "PENDING":
+            order.status = "CONFIRMED"
     else:
         order.payment_status = "FAILED"
         if order.status != "CANCELLED":
@@ -416,14 +409,14 @@ async def admin_update_order_status(
     if order.status == "CANCELLED" and payload.status != "CANCELLED":
         raise HTTPException(status_code=400, detail="Không thể khôi phục đơn hàng đã hủy.")
 
-    if order.status == "COMPLETED" and payload.status == "CANCELLED":
+    if order.status == "COMPLETED" and payload.status != "COMPLETED":
         raise HTTPException(
             status_code=400,
-            detail="Đơn đã Hoàn thành không thể hủy trực tiếp; vui lòng xử lý qua quy trình Hoàn hàng / Trả tiền.",
+            detail="Đơn đã Hoàn thành là trạng thái cuối, không thể chuyển ngược hoặc hủy trực tiếp; vui lòng xử lý qua quy trình Hoàn hàng / Trả tiền.",
         )
 
-    # Hoàn kho nếu Admin hủy đơn chưa hoàn thành (PENDING hoặc SHIPPING)
-    if payload.status == "CANCELLED" and order.status in ("PENDING", "SHIPPING"):
+    # Hoàn kho nếu Admin hủy đơn chưa hoàn thành (PENDING, CONFIRMED hoặc SHIPPING)
+    if payload.status == "CANCELLED" and order.status in ("PENDING", "CONFIRMED", "SHIPPING"):
         await restore_order_stock_once(db, order)
 
     order.status = payload.status

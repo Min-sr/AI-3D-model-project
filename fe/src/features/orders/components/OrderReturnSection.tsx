@@ -181,7 +181,9 @@ function OrderReturnSectionInner({ order, onReloadOrder }: OrderReturnSectionPro
     (ret.return_status === 'APPROVED' || ret.return_status === 'PICKUP_SCHEDULED') &&
     (!ret.pickup_deadline_at || nowMs <= new Date(ret.pickup_deadline_at).getTime())
 
-  const minDate = toLocalDateStr(ret?.approved_at)
+  const todayDate = toLocalDateStr(new Date(nowMs).toISOString())
+  const approvedDate = toLocalDateStr(ret?.approved_at)
+  const minDate = approvedDate && approvedDate > todayDate ? approvedDate : todayDate
   const maxDate = toLocalDateStr(ret?.pickup_deadline_at)
   const meta = ret ? RETURN_STATUS_META[ret.return_status] : null
 

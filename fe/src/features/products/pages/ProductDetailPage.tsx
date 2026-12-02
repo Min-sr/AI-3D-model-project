@@ -1,7 +1,7 @@
 // src/features/products/pages/ProductDetailPage.tsx
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Ruler, ShoppingBag } from 'lucide-react'
+import { Minus, Plus, Ruler, ShoppingBag } from 'lucide-react'
 import { fetchProductById } from '@/features/products'
 import { ProductGallery } from '../components/ProductGallery'
 import { ProductReviewsSection } from '../components/ProductReviewsSection'
@@ -27,6 +27,7 @@ export function ProductDetailPage() {
   // Trạng thái có thể là undefined (chưa chọn)
   const [selectedSize, setSelectedSize] = useState<string | undefined>()
   const [selectedColor, setSelectedColor] = useState<string | undefined>()
+  const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false)
 
@@ -76,6 +77,7 @@ export function ProductDetailPage() {
         if (cancelled) return
         setProduct(data ?? null)
         setAdded(false)
+        setQuantity(1)
 
         const vList: ProductVariant[] = Array.isArray(data?.variants) ? data.variants : []
 
@@ -159,9 +161,12 @@ export function ProductDetailPage() {
     (displaySizes.length === 0 || !!selectedSize);
 
   // Trạng thái nút Thêm vào giỏ
+  const maxStock =
+    isSelectionComplete && variants.length > 0 ? Math.max(0, Number(currentVariant?.stock ?? 0)) : 99
   const isOutOfStock = isSelectionComplete && variants.length > 0
     ? (!currentVariant || (currentVariant.stock ?? 0) <= 0)
-    : false;
+    : false
+  const effectiveQty = Math.min(Math.max(1, quantity), Math.max(1, maxStock))
 
   // Bấm thêm vào giỏ
   const handleAdd = async () => {
@@ -179,10 +184,11 @@ export function ProductDetailPage() {
     }
 
     try {
-      await addItem(product, { size: selectedSize, color: selectedColor });
+      await addItem(product, { size: selectedSize, color: selectedColor, quantity: effectiveQty });
       setAdded(true);
+      setQuantity(1);
       showModal({
-        type: 'success', title: 'Thành công', message: 'Đã thêm sản phẩm vào giỏ hàng!',
+        type: 'success', title: 'Thành công', message: `Đã thêm ${effectiveQty} sản phẩm vào giỏ hàng!`,
         onClose: () => setAdded(false)
       });
     } catch (error: any) {
@@ -304,8 +310,54 @@ export function ProductDetailPage() {
             </div>
           )}
 
-          {/* NÚT THÊM VÀO GIỎ */}
-          <div className="mt-8 flex gap-3">
+          {/* SỐ LƯỢNG & NÚT THÊM VÀO GIỎ */}
+          <div className="mt-8 space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-[10px] tracking-widest uppercase text-gray-500">Số lượng</span>
+              <div className="flex items-center gap-3">
+                {isSelectionComplete && currentVariant && (
+                  <span className="text-xs text-gray-500">
+                    Còn {Math.max(0, Number(currentVariant.stock ?? 0))} sản phẩm
+                  </span>
+                )}
+                <div className="inline-flex items-center border border-gray-200 rounded-sm bg-white">
+                  <button
+                    type="button"
+                    aria-label="Giảm số lượng"
+                    disabled={isOutOfStock || effectiveQty <= 1}
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    className="w-9 h-9 flex items-center justify-center text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <Minus size={14} />
+                  </button>
+                  <input
+                    type="number"
+                    aria-label="Số lượng"
+                    min={1}
+                    max={Math.max(1, maxStock)}
+                    disabled={isOutOfStock}
+                    value={effectiveQty}
+                    onChange={(e) => {
+                      const val = Number(e.target.value)
+                      if (Number.isNaN(val)) return
+                      setQuantity(Math.min(Math.max(1, Math.floor(val)), Math.max(1, maxStock)))
+                    }}
+                    className="w-12 h-9 text-center text-xs font-medium text-gray-900 border-x border-gray-200 outline-none"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Tăng số lượng"
+                    disabled={isOutOfStock || effectiveQty >= maxStock}
+                    onClick={() => setQuantity((q) => Math.min(Math.max(1, maxStock), q + 1))}
+                    className="w-9 h-9 flex items-center justify-center text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <Plus size={14} />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-3">
             <button 
               type="button" 
               className={`flex-1 font-semibold py-3 rounded-sm transition-colors flex items-center justify-center gap-2 border ${
@@ -339,6 +391,7 @@ export function ProductDetailPage() {
                 <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
               </svg>
             </button>
+            </div>
           </div>
         </div>
       </div>

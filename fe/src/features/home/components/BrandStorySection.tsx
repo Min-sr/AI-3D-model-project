@@ -1,27 +1,33 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
-import { adminApi } from '@/features/admin/services/adminApi'
+import { adminApi, type SiteSettingsPayload } from '@/features/admin/services/adminApi'
 
 const DEFAULT_TITLE = 'Thiết kế từ sự tối giản'
 const DEFAULT_CONTENT =
   'MUJI ra đời từ triết lý "Vô danh phẩm chất" — sản phẩm không cần nhãn hiệu phô trương để chứng minh giá trị. Chúng tôi tin rằng vẻ đẹp thật sự nằm ở chất liệu tự nhiên, đường may tỉ mỉ và sự thoải mái trong từng khoảnh khắc.'
 
-export function BrandStorySection() {
-  const [section, setSection] = useState({
+interface BrandStorySectionProps {
+  config?: SiteSettingsPayload['appearance_sections']
+  skipFetch?: boolean
+}
+
+export function BrandStorySection({ config, skipFetch = false }: BrandStorySectionProps) {
+  const [fetchedSection, setFetchedSection] = useState({
     section_title: DEFAULT_TITLE,
     section_content: DEFAULT_CONTENT,
     enabled: true,
   })
 
   useEffect(() => {
+    if (skipFetch || config !== undefined) return
     let cancelled = false
     adminApi
       .getPublicSettings()
       .then((res) => {
         if (cancelled || !res?.appearance_sections) return
         const s = res.appearance_sections
-        setSection((prev) => ({
+        setFetchedSection((prev) => ({
           section_title: s.section_title || prev.section_title,
           section_content: s.section_content || prev.section_content,
           enabled: s.enabled ?? prev.enabled,
@@ -33,7 +39,15 @@ export function BrandStorySection() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [skipFetch, config])
+
+  const section = config
+    ? {
+        section_title: config.section_title || DEFAULT_TITLE,
+        section_content: config.section_content || DEFAULT_CONTENT,
+        enabled: config.enabled ?? true,
+      }
+    : fetchedSection
 
   if (!section.enabled) return null
 

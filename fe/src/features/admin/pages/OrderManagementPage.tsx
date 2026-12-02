@@ -248,6 +248,8 @@ export function OrderManagementPage() {
     switch (status) {
       case 'PENDING':
         return <span className="bg-yellow-100 text-yellow-800 text-xs px-2.5 py-0.5 rounded font-medium">Chờ duyệt</span>
+      case 'CONFIRMED':
+        return <span className="bg-indigo-100 text-indigo-800 text-xs px-2.5 py-0.5 rounded font-medium">Đã xác nhận</span>
       case 'SHIPPING':
         return <span className="bg-blue-100 text-blue-800 text-xs px-2.5 py-0.5 rounded font-medium">Đang giao</span>
       case 'COMPLETED':
@@ -325,7 +327,7 @@ export function OrderManagementPage() {
       {/* Toolbar */}
       <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6 flex flex-col lg:flex-row gap-4 justify-between items-center">
         <div className="flex flex-wrap gap-2 w-full lg:w-auto">
-          {['ALL', 'PENDING', 'SHIPPING', 'COMPLETED', 'RETURN', 'CANCELLED'].map((st) => (
+          {['ALL', 'PENDING', 'CONFIRMED', 'SHIPPING', 'COMPLETED', 'RETURN', 'CANCELLED'].map((st) => (
             <button
               key={st}
               type="button"
@@ -341,6 +343,7 @@ export function OrderManagementPage() {
             >
               {st === 'ALL' && 'Tất cả'}
               {st === 'PENDING' && 'Chờ duyệt'}
+              {st === 'CONFIRMED' && 'Đã xác nhận'}
               {st === 'SHIPPING' && 'Đang giao'}
               {st === 'COMPLETED' && 'Hoàn thành'}
               {st === 'RETURN' && 'Hoàn hàng / Trả tiền'}
@@ -373,8 +376,8 @@ export function OrderManagementPage() {
             <p>Không có đơn hàng nào phù hợp</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[800px] text-left text-sm">
               <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500">
                 <tr>
                   <th className="py-3 px-4">Mã đơn hàng</th>
@@ -463,6 +466,7 @@ export function OrderManagementPage() {
                             className="text-xs border border-gray-300 rounded px-2 py-1 outline-none focus:border-gray-900 bg-white disabled:opacity-50"
                           >
                             <option value="PENDING">Chờ duyệt</option>
+                            <option value="CONFIRMED">Đã xác nhận</option>
                             <option value="SHIPPING">Đang giao</option>
                             <option value="COMPLETED">Hoàn thành</option>
                             <option value="CANCELLED">Hủy đơn</option>

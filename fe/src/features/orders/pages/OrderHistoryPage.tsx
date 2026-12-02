@@ -9,6 +9,7 @@ import { RETURN_STATUS_META, type Order } from '../types/order.types'
 const STATUS_TABS = [
   { key: 'ALL', label: 'Tất cả' },
   { key: 'PENDING', label: 'Chờ duyệt' },
+  { key: 'CONFIRMED', label: 'Đã xác nhận' },
   { key: 'SHIPPING', label: 'Đang giao' },
   { key: 'COMPLETED', label: 'Hoàn thành' },
   { key: 'RETURN', label: 'Hoàn hàng / Trả tiền' },
@@ -17,6 +18,7 @@ const STATUS_TABS = [
 
 const ORDER_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   PENDING: { label: 'Chờ duyệt', cls: 'bg-yellow-100 text-yellow-800' },
+  CONFIRMED: { label: 'Đã xác nhận', cls: 'bg-indigo-100 text-indigo-800' },
   SHIPPING: { label: 'Đang giao', cls: 'bg-blue-100 text-blue-800' },
   COMPLETED: { label: 'Hoàn thành', cls: 'bg-green-100 text-green-800' },
   CANCELLED: { label: 'Đã hủy', cls: 'bg-red-100 text-red-800' },

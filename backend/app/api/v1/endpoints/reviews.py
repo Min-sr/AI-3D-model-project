@@ -15,6 +15,7 @@ from app.schemas.order import (
     ReviewCreate,
     ReviewResponse,
 )
+from app.services.media_helpers import get_primary_image_url
 
 router = APIRouter(prefix="/reviews", tags=["Reviews"])
 
@@ -26,7 +27,7 @@ def _to_review_response(review: Review) -> ReviewResponse:
         user_fullname=review.user.fullname if review.user else "Khách hàng",
         product_id=review.product_id,
         product_name=review.product.name if review.product else None,
-        product_image=review.product.images[0].image_url if review.product and review.product.images else None,
+        product_image=get_primary_image_url(review.product.images) if review.product else None,
         order_id=review.order_id,
         rating=review.rating,
         comment=review.comment,

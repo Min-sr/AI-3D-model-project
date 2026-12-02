@@ -2,7 +2,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom'
 import apiClient from '@/services/apiClient'
-import { checkProductStatus } from '@/utils/format'
+import { checkProductStatus, getPrimaryImageUrl } from '@/utils/format'
 import { ProductFilterSidebar } from '../components/ProductFilterSidebar'
 import { useWishlistStore } from '@/stores/wishlistStore'
 import { collectCategoryDescendantIds } from '../services/productApi'
@@ -197,7 +197,7 @@ export function ProductListPage() {
               {paginatedProducts.map((p) => {
                 const { isSaleActive, isNewActive, finalPrice } = checkProductStatus(p)
                 const isLiked = wishlistIds.includes(p.id)
-                const imageUrl = p.images?.[0]?.image_url || ''
+                const imageUrl = getPrimaryImageUrl(p.images)
 
                 return (
                   <div key={p.id} className="relative flex flex-col">

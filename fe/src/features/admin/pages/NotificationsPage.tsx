@@ -538,8 +538,8 @@ export function NotificationsPage() {
             {campaigns.length === 0 ? (
               <p className="text-sm text-neutral-500 m-0">Chưa có đợt gửi bản tin nào.</p>
             ) : (
-              <div className="overflow-x-auto border border-neutral-200 bg-white">
-                <table className="w-full text-left text-sm border-collapse">
+              <div className="w-full overflow-x-auto border border-neutral-200 bg-white">
+                <table className="w-full min-w-[800px] text-left text-sm border-collapse">
                   <thead>
                     <tr className="bg-neutral-50 border-b border-neutral-200 text-xs uppercase text-neutral-500">
                       <th className="py-2.5 px-3">Tiêu đề</th>

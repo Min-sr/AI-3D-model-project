@@ -1,3 +1,4 @@
+import re
 from typing import Annotated, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -27,6 +28,8 @@ from app.services.llm_service import (
     generate_stylist_reply,
     parse_user_query,
 )
+from app.services.media_helpers import get_primary_image_url
+from app.services.pricing import calculate_effective_unit_price, effective_price_sql_expr
 from app.services.size_advisor import recommend_size_from_rows
 
 router = APIRouter(prefix="/ai", tags=["AI Client"])
@@ -96,10 +99,16 @@ class SizeAdviceResult(BaseModel):
     source: Literal["product", "default"]
 
 
+class ChatHistoryItem(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=1000)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=1000)
     product_id: Optional[int] = None
     limit: int = Field(4, ge=1, le=10)
+    history: List[ChatHistoryItem] = Field(default_factory=list, max_length=20)
 
 
 class ChatResponse(BaseModel):
@@ -171,7 +180,7 @@ async def _query_variant_candidates(
         conditions.append("pv.stock > 0 AND pv.status = 'ACTIVE'")
 
     if max_price is not None:
-        conditions.append("p.price <= :max_price")
+        conditions.append(f"{effective_price_sql_expr('p')} <= :max_price")
         params["max_price"] = max_price
 
     if exclude_material and exclude_material.strip():
@@ -207,17 +216,56 @@ async def _query_variant_candidates(
         params["exclude_tag_ids"] = exclude_tag_ids
 
     where_clause = " AND ".join(conditions)
-    raw_sql = text(
-        f"""
-        SELECT e.variant_id, (e.embedding <=> CAST(:vec AS vector)) AS distance
-        FROM product_variant_embeddings e
-        JOIN product_variants pv ON pv.id = e.variant_id
-        JOIN products p ON p.id = pv.product_id
-        WHERE {where_clause}
-        ORDER BY distance ASC
-        LIMIT :limit
-        """
-    )
+    if tag_ids:
+        matched_tags_expr = (
+            "COALESCE(("
+            "SELECT COUNT(DISTINCT pvt.tag_id) "
+            "FROM product_variant_tags pvt "
+            "WHERE pvt.variant_id = pv.id AND pvt.tag_id = ANY(:tag_ids)"
+            "), 0)"
+        )
+        inner_tag_order = f"{matched_tags_expr} DESC, "
+        outer_tag_order = "matched_tags DESC, "
+    else:
+        matched_tags_expr = "0"
+        inner_tag_order = ""
+        outer_tag_order = ""
+
+    if deduplicate_products:
+        size_order = ""
+        if preferred_size and preferred_size.strip():
+            params["pref_size"] = preferred_size.strip().upper()
+            size_order = "CASE WHEN UPPER(TRIM(pv.size)) = :pref_size THEN 0 ELSE 1 END, "
+        raw_sql = text(
+            f"""
+            SELECT variant_id, distance
+            FROM (
+                SELECT DISTINCT ON (p.id)
+                    e.variant_id,
+                    (e.embedding <=> CAST(:vec AS vector)) AS distance,
+                    {matched_tags_expr} AS matched_tags
+                FROM product_variant_embeddings e
+                JOIN product_variants pv ON pv.id = e.variant_id
+                JOIN products p ON p.id = pv.product_id
+                WHERE {where_clause}
+                ORDER BY p.id, {size_order}{inner_tag_order}(e.embedding <=> CAST(:vec AS vector)) ASC
+            ) AS deduped
+            ORDER BY {outer_tag_order}distance ASC
+            LIMIT :limit
+            """
+        )
+    else:
+        raw_sql = text(
+            f"""
+            SELECT e.variant_id, (e.embedding <=> CAST(:vec AS vector)) AS distance
+            FROM product_variant_embeddings e
+            JOIN product_variants pv ON pv.id = e.variant_id
+            JOIN products p ON p.id = pv.product_id
+            WHERE {where_clause}
+            ORDER BY {inner_tag_order}distance ASC
+            LIMIT :limit
+            """
+        )
 
     rows = (await db.execute(raw_sql, params)).fetchall()
     if not rows:
@@ -260,10 +308,7 @@ async def _query_variant_candidates(
                 continue
             seen_products.add(v.product.id)
 
-        sorted_imgs = sorted(
-            v.product.images, key=lambda img: (not img.is_primary, img.sort_order)
-        )
-        img_url = sorted_imgs[0].image_url if sorted_imgs else None
+        img_url = get_primary_image_url(v.product.images)
         tag_names = [vt.tag.name for vt in v.variant_tags if vt.tag]
         raw_meta = v.product.ai_metadata
         meta = raw_meta[0] if isinstance(raw_meta, list) and raw_meta else raw_meta
@@ -279,7 +324,7 @@ async def _query_variant_candidates(
                 slug=v.product.slug,
                 color=v.color,
                 size=v.size,
-                price=float(v.product.price),
+                price=calculate_effective_unit_price(v.product),
                 stock=int(v.stock),
                 material=v.product.material,
                 description=desc_snippet,
@@ -321,8 +366,7 @@ async def _load_context_product_result(
         active_vars.sort(key=lambda v: 0 if v.size.strip().upper() == pref_upper else 1)
     v = active_vars[0]
 
-    sorted_imgs = sorted(prod.images, key=lambda img: (not img.is_primary, img.sort_order))
-    img_url = sorted_imgs[0].image_url if sorted_imgs else None
+    img_url = get_primary_image_url(prod.images)
     tag_names = [vt.tag.name for vt in v.variant_tags if vt.tag]
     raw_meta = prod.ai_metadata
     meta = raw_meta[0] if isinstance(raw_meta, list) and raw_meta else raw_meta
@@ -336,7 +380,7 @@ async def _load_context_product_result(
         slug=prod.slug,
         color=v.color,
         size=v.size,
-        price=float(prod.price),
+        price=calculate_effective_unit_price(prod),
         stock=int(v.stock),
         material=prod.material,
         description=raw_desc[:500].rstrip() if raw_desc else None,
@@ -450,6 +494,46 @@ async def size_advice_endpoint(
     )
 
 
+async def _extract_cheaper_reference_price(
+    db: AsyncSession,
+    message: str,
+    history: list[dict[str, str]],
+    product_id: Optional[int],
+) -> Optional[float]:
+    """Khi khách chỉ nói 'rẻ hơn' không kèm số, lấy giá sản phẩm vừa xem/vừa gợi ý làm ngưỡng trần."""
+    lower = message.lower()
+    if not any(
+        cue in lower
+        for cue in ("rẻ hơn", "thấp hơn", "giá mềm hơn", "ít tiền hơn", "rẻ chút", "rẻ nữa")
+    ):
+        return None
+
+    for h in reversed(history):
+        if h.get("role") != "assistant":
+            continue
+        matches = re.findall(r"(\d{1,3}(?:[.,]\d{3})+)\s*đ", str(h.get("content") or ""), flags=re.IGNORECASE)
+        prices = []
+        for raw in matches:
+            try:
+                val = float(raw.replace(".", "").replace(",", ""))
+                if val > 0:
+                    prices.append(val)
+            except ValueError:
+                continue
+        if prices:
+            return max(1_000.0, min(prices) - 1_000.0)
+
+    if product_id is not None:
+        prod = (
+            await db.execute(select(Product).where(Product.id == product_id, Product.status == "ACTIVE"))
+        ).scalar_one_or_none()
+        if prod is not None:
+            eff = calculate_effective_unit_price(prod)
+            if eff > 0:
+                return max(1_000.0, eff - 1_000.0)
+    return None
+
+
 @router.post(
     "/chat",
     response_model=ChatResponse,
@@ -470,7 +554,18 @@ async def ai_stylist_chat(
     tag_name_to_id = {t.name: t.id for t in all_tags}
     available_names = [t.name for t in all_tags]
 
-    parsed = await parse_user_query(clean_message, available_tag_names=available_names)
+    history_payload = [h.model_dump() for h in payload.history[-6:]]
+    parsed = await parse_user_query(
+        clean_message,
+        available_tag_names=available_names,
+        history=history_payload,
+    )
+    if parsed.max_price is None:
+        ref_max = await _extract_cheaper_reference_price(
+            db, clean_message, history_payload, payload.product_id
+        )
+        if ref_max is not None:
+            parsed.max_price = ref_max
     tag_ids = [tag_name_to_id[name] for name in parsed.tags if name in tag_name_to_id]
     exclude_tag_ids = [
         tag_name_to_id[name] for name in parsed.exclude_tags if name in tag_name_to_id
@@ -497,6 +592,22 @@ async def ai_stylist_chat(
 
     if should_search:
         search_text = parsed.search_query or clean_message
+        prev_user_msgs = [h["content"].strip() for h in history_payload if h["role"] == "user" and h["content"].strip()]
+        is_topic_switch = any(
+            cue in clean_message.lower()
+            for cue in ("thôi", "đổi", "sang", "chuyển", "mẫu khác", "kiểu khác")
+        )
+        if (
+            prev_user_msgs
+            and not is_topic_switch
+            and not tag_ids
+            and not parsed.material
+            and not parsed.exclude_material
+            and (parsed.color or parsed.max_price or parsed.height_cm or parsed.weight_kg)
+            and len(clean_message.split()) <= 8
+        ):
+            search_text = f"{prev_user_msgs[-1]} {search_text}"
+
         try:
             query_vec = await get_embedding_async(search_text)
         except RuntimeError:
@@ -504,7 +615,7 @@ async def ai_stylist_chat(
 
         if query_vec:
             pref_size = size_advice.recommended_size if size_advice else None
-            fetch_cap = max(payload.limit * 4, 16)
+            fetch_cap = max(payload.limit, 4) if payload.product_id is None else max(payload.limit + 1, 5)
 
             # Lượt 1: Khớp chặt theo tags + chất liệu + màu sắc + điều kiện phủ định
             suggested = await _query_variant_candidates(
@@ -570,6 +681,7 @@ async def ai_stylist_chat(
         parsed,
         [item.model_dump() for item in suggested],
         size_advice.model_dump() if size_advice else None,
+        history=history_payload,
     )
 
     return ChatResponse(

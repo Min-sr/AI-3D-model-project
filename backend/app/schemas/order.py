@@ -125,7 +125,7 @@ class OrderCheckoutResponse(BaseModel):
 
 
 class OrderStatusUpdate(BaseModel):
-    status: Literal["PENDING", "SHIPPING", "COMPLETED", "CANCELLED"]
+    status: Literal["PENDING", "CONFIRMED", "SHIPPING", "COMPLETED", "CANCELLED"]
 
 
 class VnpayCallbackRequest(BaseModel):

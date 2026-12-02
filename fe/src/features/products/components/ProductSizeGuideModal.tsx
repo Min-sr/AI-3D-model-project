@@ -39,10 +39,12 @@ export function ProductSizeGuideModal({
 
   const [heightCm, setHeightCm] = useState('')
   const [weightKg, setWeightKg] = useState('')
-  const [advice, setAdvice] = useState<SizeAdviceResult | null>(null)
+  const [adviceState, setAdviceState] = useState<{ productId: number; result: SizeAdviceResult | null } | null>(null)
   const [advising, setAdvising] = useState(false)
-  const [adviceError, setAdviceError] = useState('')
+  const [adviceErrorState, setAdviceErrorState] = useState<{ productId: number; message: string } | null>(null)
 
+  const advice = adviceState?.productId === productId ? adviceState.result : null
+  const adviceError = adviceErrorState?.productId === productId ? adviceErrorState.message : ''
   const loadingChart = open && loadedProductId !== productId
 
   useEffect(() => {
@@ -85,32 +87,32 @@ export function ProductSizeGuideModal({
     const w = weightKg.trim() ? Number(weightKg) : undefined
 
     if (!h && !w) {
-      setAdviceError('Vui lòng nhập ít nhất chiều cao (cm) hoặc cân nặng (kg).')
+      setAdviceErrorState({ productId, message: 'Vui lòng nhập ít nhất chiều cao (cm) hoặc cân nặng (kg).' })
       return
     }
     if (h !== undefined && (Number.isNaN(h) || h < 100 || h > 230)) {
-      setAdviceError('Chiều cao hợp lệ trong khoảng 100 - 230 cm.')
+      setAdviceErrorState({ productId, message: 'Chiều cao hợp lệ trong khoảng 100 - 230 cm.' })
       return
     }
     if (w !== undefined && (Number.isNaN(w) || w < 25 || w > 200)) {
-      setAdviceError('Cân nặng hợp lệ trong khoảng 25 - 200 kg.')
+      setAdviceErrorState({ productId, message: 'Cân nặng hợp lệ trong khoảng 25 - 200 kg.' })
       return
     }
 
     try {
       setAdvising(true)
-      setAdviceError('')
+      setAdviceErrorState(null)
       const res = await aiApi.getSizeAdvice({
         product_id: productId,
         height_cm: h,
         weight_kg: w,
       })
-      setAdvice(res)
+      setAdviceState({ productId, result: res })
       if (!res) {
-        setAdviceError('Chưa tìm được size phù hợp từ bảng thông số hiện tại.')
+        setAdviceErrorState({ productId, message: 'Chưa tìm được size phù hợp từ bảng thông số hiện tại.' })
       }
     } catch {
-      setAdviceError('Không thể tính gợi ý size lúc này. Vui lòng thử lại.')
+      setAdviceErrorState({ productId, message: 'Không thể tính gợi ý size lúc này. Vui lòng thử lại.' })
     } finally {
       setAdvising(false)
     }

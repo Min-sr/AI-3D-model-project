@@ -34,7 +34,7 @@ export function HomePage() {
   const lookbook = settings?.appearance_lookbook
 
   return (
-    <div className="overflow-x-hidden">
+    <div className="overflow-x-clip">
       {/* Hero Slider */}
       <HeroSection
         onOpenVideo={() => setVideoOpen(true)}
@@ -74,7 +74,7 @@ export function HomePage() {
       ))}
 
       {/* Câu chuyện thương hiệu */}
-      <BrandStorySection />
+      <BrandStorySection config={settings?.appearance_sections} skipFetch />
 
       {/* Video Lookbook */}
       <LookbookVideoSection

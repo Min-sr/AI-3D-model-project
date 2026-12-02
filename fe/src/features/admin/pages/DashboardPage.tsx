@@ -36,6 +36,7 @@ const PERIOD_DAYS: Record<string, number> = {
 
 const STATUS_LABELS: Record<string, string> = {
   PENDING: 'Chờ duyệt',
+  CONFIRMED: 'Đã xác nhận',
   SHIPPING: 'Đang giao',
   COMPLETED: 'Hoàn thành',
   CANCELLED: 'Đã hủy',
@@ -190,8 +191,8 @@ export function DashboardPage() {
         ))}
       </div>
 
-      <div className="overview-middle">
-        <section className="chart-panel">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 mb-4">
+        <section className="chart-panel xl:col-span-2 min-w-0">
           <div className="panel-heading">
             <div>
               <h2>Hiệu quả kinh doanh</h2>
@@ -229,17 +230,25 @@ export function DashboardPage() {
             </div>
           ) : (
             <div className="mt-6">
-              <div className="h-52 flex items-end gap-3 border-b border-gray-200 pb-3 px-2">
+              <div
+                className={`h-52 flex items-end border-b border-gray-200 pb-3 px-2 ${
+                  series.length > 60 ? 'gap-px' : series.length > 14 ? 'gap-1' : 'gap-3'
+                }`}
+              >
                 {series.map((pt) => {
                   const val = metric === 'Doanh thu' ? pt.revenue : pt.orders_count
-                  const pct = Math.max(8, Math.round((val / maxSeriesValue) * 100))
+                  const pct = val > 0 ? Math.max(8, Math.round((val / maxSeriesValue) * 100)) : 2
                   return (
-                    <div key={pt.label} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
-                      <span className="text-[10px] text-gray-500 font-medium">
-                        {metric === 'Doanh thu' ? formatVnd(val) : `${val}`}
-                      </span>
+                    <div key={pt.label} className="flex-1 min-w-0 flex flex-col items-center gap-1.5 h-full justify-end">
+                      {series.length <= 14 && val > 0 && (
+                        <span className="text-[10px] text-gray-500 font-medium truncate max-w-full">
+                          {metric === 'Doanh thu' ? formatVnd(val) : `${val}`}
+                        </span>
+                      )}
                       <div
-                        className="w-full max-w-[42px] bg-[#7f0019] rounded-t transition-all"
+                        className={`w-full max-w-[42px] rounded-t transition-all ${
+                          val > 0 ? 'bg-[#7f0019]' : 'bg-gray-200'
+                        }`}
                         style={{ height: `${pct}%` }}
                         title={`${pt.label}: ${metric === 'Doanh thu' ? formatVnd(val) : `${val} đơn`}`}
                       />
@@ -247,18 +256,27 @@ export function DashboardPage() {
                   )
                 })}
               </div>
-              <div className="flex gap-3 px-2 pt-2">
-                {series.map((pt) => (
-                  <div key={pt.label} className="flex-1 text-center text-xs text-gray-500">
-                    {pt.label}
-                  </div>
-                ))}
-              </div>
+              {series.length <= 14 ? (
+                <div className="flex gap-3 px-2 pt-2">
+                  {series.map((pt) => (
+                    <div key={pt.label} className="flex-1 min-w-0 text-center text-xs text-gray-500 truncate">
+                      {pt.label}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex justify-between px-2 pt-2 text-[11px] text-gray-500">
+                  {[0, 1, 2, 3, 4, 5].map((tick) => {
+                    const idx = Math.round((tick * (series.length - 1)) / 5)
+                    return <span key={tick}>{series[idx]?.label}</span>
+                  })}
+                </div>
+              )}
             </div>
           )}
         </section>
 
-        <section className="getting-started">
+        <section className="getting-started min-w-0">
           <div className="panel-heading">
             <div>
               <span className="eyebrow">TIẾN ĐỘ THIẾT LẬP</span>
@@ -290,8 +308,8 @@ export function DashboardPage() {
         </section>
       </div>
 
-      <div className="overview-bottom">
-        <section className="orders-panel">
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-4 mb-4">
+        <section className="orders-panel xl:col-span-3 min-w-0">
           <div className="panel-heading">
             <div>
               <h2>Đơn hàng mới nhất</h2>
@@ -340,7 +358,7 @@ export function DashboardPage() {
           </div>
         </section>
 
-        <section className="bestseller-panel">
+        <section className="bestseller-panel xl:col-span-2 min-w-0">
           <div className="panel-heading">
             <div>
               <h2>Sản phẩm bán chạy</h2>

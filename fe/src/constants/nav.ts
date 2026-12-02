@@ -28,8 +28,8 @@ export const FOOTER_LINKS = [
   {
     title: 'Khám phá',
     links: [
-      { label: 'AI Stylist', href: '/category/ai-stylist' },
-      { label: '3D Try-On', href: '/category/3d-tryon' },
+      { label: 'AI Stylist', href: '/ai-stylist' },
+      { label: '3D Try-On', href: '/3d-tryon' },
       { label: 'Blog thời trang', href: '/blog' },
       { label: 'Lookbook', href: '/lookbook' },
     ],

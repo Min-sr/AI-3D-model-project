@@ -37,8 +37,8 @@ export function Header() {
 
   return (
     <>
-      <div className="bg-gray-900 text-white/70 text-center py-2 text-[10px] tracking-[0.2em] uppercase">
-        Miễn phí vận chuyển từ 500.000đ &nbsp;·&nbsp; Đổi trả trong 30 ngày
+      <div className="bg-gray-900 text-white/70 text-center py-2 px-3 text-[10px] tracking-[0.2em] uppercase">
+        Miễn phí vận chuyển từ 500.000đ &nbsp;·&nbsp; Đổi trả trong 7 ngày
       </div>
 
       {/* HEADER CỦA BẠN GIỮ NGUYÊN MÀU SẮC VÀ STYLE */}
@@ -49,10 +49,10 @@ export function Header() {
       >
         <div className="max-w-[1440px] mx-auto px-5 md:px-10 h-[60px] flex items-center gap-4 lg:gap-6">
           
-          {/* Nút Menu Mobile */}
+          {/* Nút Menu Mobile & Tablet */}
           <button
             type="button"
-            className="md:hidden text-gray-800 hover:text-[#7f0019] transition-colors"
+            className="lg:hidden text-gray-800 hover:text-[#7f0019] transition-colors"
             onClick={() => setMobileOpen((v) => !v)}
             aria-label="Menu"
           >
@@ -83,7 +83,7 @@ export function Header() {
               </Link>
             ))}
             <Link
-              to="/category/ai-stylist"
+              to="/ai-stylist"
               className="ml-2 flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-semibold
                 tracking-wider uppercase bg-[#7f0019] text-white hover:bg-[#5c0013] transition-colors duration-200"
             >
@@ -143,17 +143,16 @@ export function Header() {
         </div>
       </header>
 
-      {/* Phần Mobile Menu giữ nguyên */}
+      {/* Menu Mobile & Tablet (< lg) */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 md:hidden flex">
-          {/* ... Code mobile menu giữ nguyên ... */}
+        <div className="fixed inset-0 z-40 lg:hidden flex">
           <button
             type="button"
             className="absolute inset-0 bg-black/40"
             aria-label="Đóng menu"
             onClick={() => setMobileOpen(false)}
           />
-          <nav className="relative w-64 bg-white h-full flex flex-col shadow-2xl">
+          <nav className="relative w-72 bg-white h-full flex flex-col shadow-2xl">
             <div className="flex items-center justify-between px-5 py-5 border-b border-gray-100">
               <span className="text-[11px] font-semibold tracking-widest uppercase text-gray-500">
                 Danh mục
@@ -162,6 +161,18 @@ export function Header() {
                 <X size={18} strokeWidth={1.5} />
               </button>
             </div>
+            <form onSubmit={handleSearchSubmit} className="md:hidden px-5 py-3 border-b border-gray-100">
+              <div className="relative flex items-center">
+                <Search size={15} strokeWidth={2} className="absolute left-3 text-gray-400 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm kiếm sản phẩm..."
+                  className="w-full bg-gray-100 text-gray-900 px-3 py-2 pl-9 rounded-md outline-none text-sm placeholder:text-gray-500"
+                />
+              </div>
+            </form>
             <ul className="flex-1 overflow-y-auto py-3">
               {NAV_LINKS.map((link) => (
                 <li key={link.to}>
@@ -174,6 +185,26 @@ export function Header() {
                   </Link>
                 </li>
               ))}
+              <li>
+                <Link
+                  to="/ai-stylist"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center gap-2 px-5 py-3.5 text-[12px] font-semibold tracking-wider uppercase text-[#7f0019] hover:bg-gray-50"
+                >
+                  <Cpu size={14} strokeWidth={2} />
+                  AI Stylist
+                </Link>
+              </li>
+              <li className="border-t border-gray-100 mt-2 pt-2">
+                <Link
+                  to="/account"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center gap-2 px-5 py-3.5 text-[12px] font-medium tracking-wider uppercase text-gray-700 hover:text-[#7f0019] hover:bg-gray-50"
+                >
+                  <User size={15} strokeWidth={1.6} />
+                  Tài khoản của tôi
+                </Link>
+              </li>
             </ul>
           </nav>
         </div>

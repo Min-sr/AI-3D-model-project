@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
@@ -72,3 +72,19 @@ class NewsletterCampaign(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EmailQuotaCounter(Base):
+    """Đếm quota gửi email theo ngày/kênh/người nhận trong PostgreSQL để an toàn với nhiều worker."""
+
+    __tablename__ = "email_quota_counters"
+    __table_args__ = (
+        UniqueConstraint("channel", "quota_date", "recipient_key", name="uq_email_quota_counter"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    channel: Mapped[str] = mapped_column(String(30), nullable=False)  # auth | newsletter
+    quota_date: Mapped[date] = mapped_column(Date, nullable=False)
+    recipient_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

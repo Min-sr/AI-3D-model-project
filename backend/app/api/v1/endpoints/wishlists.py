@@ -16,7 +16,11 @@ async def get_wishlist_ids(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
-    stmt = select(Wishlist.product_id).where(Wishlist.user_id == current_user.id)
+    stmt = (
+        select(Wishlist.product_id)
+        .join(Product, Product.id == Wishlist.product_id)
+        .where(Wishlist.user_id == current_user.id, Product.status == "ACTIVE")
+    )
     result = await db.execute(stmt)
     return result.scalars().all()
 
@@ -25,11 +29,11 @@ async def get_wishlist_products(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
-    # Load kèm images, variants và category để serialize ProductResponse đầy đủ
+    # Load kèm images, variants và category để serialize ProductResponse đầy đủ (chỉ SP ACTIVE)
     stmt = (
         select(Product)
         .join(Wishlist)
-        .where(Wishlist.user_id == current_user.id)
+        .where(Wishlist.user_id == current_user.id, Product.status == "ACTIVE")
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
@@ -52,9 +56,9 @@ async def add_to_wishlist(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
-    prod = await db.execute(select(Product).where(Product.id == product_id))
+    prod = await db.execute(select(Product).where(Product.id == product_id, Product.status == "ACTIVE"))
     if not prod.scalar_one_or_none():
-        raise HTTPException(status_code=404, detail="Sản phẩm không tồn tại")
+        raise HTTPException(status_code=404, detail="Sản phẩm không tồn tại hoặc đã ngừng kinh doanh")
 
     existing = await db.execute(
         select(Wishlist).where(Wishlist.user_id == current_user.id, Wishlist.product_id == product_id)

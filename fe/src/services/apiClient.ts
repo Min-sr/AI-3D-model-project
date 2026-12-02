@@ -82,12 +82,20 @@ apiClient.interceptors.response.use(
     if (isLockedAccountError && !requestUrl.includes('/auth/login') && !requestUrl.includes('/auth/register')) {
       localStorage.removeItem('accessToken')
       localStorage.removeItem('fashion-auth')
+      const redirectToLogin = () => {
+        if (!isAuthCheck && window.location.pathname !== '/login') {
+          window.location.href = '/login'
+        }
+      }
       const ui = useUIStore.getState()
       if (!(ui.isOpen && ui.type === 'error')) {
-        ui.showError(detailText, 'Tài khoản bị khóa')
-      }
-      if (!isAuthCheck && window.location.pathname !== '/login') {
-        window.location.href = '/login'
+        ui.showModal({
+          type: 'error',
+          title: 'Tài khoản bị khóa',
+          message: detailText,
+          actionText: 'Đăng nhập lại',
+          onClose: redirectToLogin,
+        })
       }
       return Promise.reject(error)
     }

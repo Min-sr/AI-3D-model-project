@@ -1,6 +1,7 @@
 # backend/app/api/v1/endpoints/products.py
 from datetime import datetime, timezone
-from typing import List, Literal, Optional
+import uuid
+from typing import Callable, List, Literal, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile, File, HTTPException, status
 from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.orm import selectinload
@@ -48,6 +49,25 @@ async def _read_upload_with_limit(file: UploadFile, max_bytes: int, label: str) 
     return b"".join(chunks)
 
 
+def _is_valid_image_magic(contents: bytes) -> bool:
+    """Kiểm tra magic bytes của file ảnh phổ biến (chặn SVG/HTML/script giả mạo MIME)."""
+    if len(contents) < 12:
+        return False
+    if contents.startswith(b"\xff\xd8\xff"):  # JPEG
+        return True
+    if contents.startswith(b"\x89PNG\r\n\x1a\n"):  # PNG
+        return True
+    if contents.startswith((b"GIF87a", b"GIF89a")):  # GIF
+        return True
+    if contents[:4] == b"RIFF" and contents[8:12] == b"WEBP":  # WebP
+        return True
+    if contents.startswith(b"BM"):  # BMP
+        return True
+    if contents[4:8] == b"ftyp" and contents[8:12] in (b"avif", b"avis", b"heic", b"heix", b"mif1"):
+        return True
+    return False
+
+
 async def _upload_media_endpoint(
     file: UploadFile,
     *,
@@ -56,10 +76,17 @@ async def _upload_media_endpoint(
     folder: str,
     resource_type: Literal["image", "video", "raw"],
     response_key: str,
+    validator: Optional[Callable[[bytes], bool]] = None,
+    invalid_detail: Optional[str] = None,
 ) -> dict[str, str]:
     contents = await _read_upload_with_limit(file, max_bytes, label)
     if not contents:
         raise HTTPException(status_code=400, detail=f"Tệp {label.lower()} rỗng.")
+    if validator and not validator(contents):
+        raise HTTPException(
+            status_code=400,
+            detail=invalid_detail or f"Định dạng {label.lower()} không hợp lệ.",
+        )
     url = await upload_media_to_cloudinary(
         contents,
         folder_name=folder,
@@ -245,6 +272,8 @@ async def upload_image(
         folder="fashion_store/products",
         resource_type="image",
         response_key="image_url",
+        validator=_is_valid_image_magic,
+        invalid_detail="File ảnh không hợp lệ (chỉ chấp nhận JPEG, PNG, GIF, WebP, BMP, AVIF/HEIC).",
     )
 
 
@@ -299,6 +328,7 @@ def _validate_product_input(product_in: ProductCreate) -> None:
             detail="Sản phẩm bắt buộc phải có ít nhất 1 biến thể (Màu, Size, Tồn kho).",
         )
     seen_pairs: set[tuple[str, str]] = set()
+    seen_skus: set[str] = set()
     for variant in product_in.variants:
         if not variant.color or not variant.size or not variant.sku:
             raise HTTPException(
@@ -312,6 +342,14 @@ def _validate_product_input(product_in: ProductCreate) -> None:
                 detail=f"Biến thể bị trùng lặp (Màu '{variant.color}', Size '{variant.size}').",
             )
         seen_pairs.add(pair_key)
+
+        sku_key = variant.sku.strip().lower()
+        if sku_key in seen_skus:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Mã SKU '{variant.sku}' bị trùng lặp trong danh sách biến thể.",
+            )
+        seen_skus.add(sku_key)
 
 
 async def _validate_product_category(db: AsyncSession, product_in: ProductCreate) -> None:
@@ -394,7 +432,7 @@ async def create_product(
                 color=variant.color,
                 size=variant.size,
                 sku=variant.sku,
-                price=variant.price,
+                price=None,
                 stock=variant.stock,
             ))
 
@@ -478,32 +516,65 @@ async def update_product(
         db.add(ProductImage(product_id=product.id, image_url=url,
                             is_primary=(index == 0), sort_order=index))
 
-    # Cập nhật biến thể tại chỗ theo SKU để giữ nguyên variant_id (tránh mất tags/embeddings)
-    existing_by_sku = {v.sku: v for v in existing_variants}
-    incoming_skus: set[str] = set()
+    # Cập nhật biến thể tại chỗ (ưu tiên khớp (color, size) trước để hoán đổi SKU giữ nguyên variant_id & AI tag, sau đó mới khớp theo SKU khi sửa tên màu/size)
+    existing_by_pair = {
+        (v.color.strip().lower(), v.size.strip().lower()): v for v in existing_variants
+    }
+    matched_existing_ids: set[int] = set()
+    pair_list: list[tuple[ProductVariant | None, object]] = []
+    unmatched_incoming: list[object] = []
 
     for variant in product_in.variants:
-        if variant.sku in incoming_skus:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Mã SKU '{variant.sku}' bị trùng trong danh sách biến thể.",
-            )
-        incoming_skus.add(variant.sku)
-        existing_var = existing_by_sku.get(variant.sku)
-        if existing_var:
-            existing_var.color = variant.color
-            existing_var.size = variant.size
-            existing_var.stock = variant.stock
-            existing_var.price = variant.price
+        pair_key = (variant.color.strip().lower(), variant.size.strip().lower())
+        existing_var = existing_by_pair.get(pair_key)
+        if existing_var and existing_var.id not in matched_existing_ids:
+            matched_existing_ids.add(existing_var.id)
+            pair_list.append((existing_var, variant))
         else:
-            db.add(ProductVariant(
-                product_id=product.id, color=variant.color, size=variant.size,
-                sku=variant.sku, stock=variant.stock, price=variant.price,
-            ))
+            unmatched_incoming.append(variant)
+
+    remaining_by_sku = {
+        ev.sku: ev for ev in existing_variants if ev.id not in matched_existing_ids
+    }
+    for variant in unmatched_incoming:
+        ev = remaining_by_sku.pop(variant.sku, None)
+        if ev is not None:
+            matched_existing_ids.add(ev.id)
+            pair_list.append((ev, variant))
+        else:
+            pair_list.append((None, variant))
 
     for existing_var in existing_variants:
-        if existing_var.sku not in incoming_skus:
+        if existing_var.id not in matched_existing_ids:
             await db.delete(existing_var)
+
+    # Flush trước các bản ghi bị xóa và đổi tạm các SKU sắp thay đổi để tránh đụng UNIQUE constraint khi hoán đổi SKU
+    await db.flush()
+    sku_changing = [
+        (ev, variant) for ev, variant in pair_list if ev is not None and ev.sku != variant.sku
+    ]
+    if sku_changing:
+        temp_prefix = f"__TMP_{uuid.uuid4().hex[:8]}"
+        for idx, (ev, _) in enumerate(sku_changing):
+            ev.sku = f"{temp_prefix}_{idx}"
+        await db.flush()
+
+    for ev, variant in pair_list:
+        if ev is not None:
+            ev.color = variant.color
+            ev.size = variant.size
+            ev.sku = variant.sku
+            ev.stock = variant.stock
+            ev.price = None
+        else:
+            db.add(ProductVariant(
+                product_id=product.id,
+                color=variant.color,
+                size=variant.size,
+                sku=variant.sku,
+                stock=variant.stock,
+                price=None,
+            ))
 
     try:
         await db.commit()

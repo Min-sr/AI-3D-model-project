@@ -22,8 +22,9 @@ const createWelcomeMessage = (): ChatMessageItem => ({
     'Bạn có thể mô tả hoàn cảnh mặc, chất liệu muốn tránh hoặc chiều cao/cân nặng để mình gợi ý sản phẩm đang còn hàng nhé.',
 })
 
-export function ChatWidget() {
-  const [open, setOpen] = useState(false)
+export function ChatWidget({ mode = 'floating' }: { mode?: 'floating' | 'page' }) {
+  const isPageMode = mode === 'page'
+  const [open, setOpen] = useState(isPageMode)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [statusInfo, setStatusInfo] = useState<AiStatusResponse | null>(null)
@@ -42,21 +43,23 @@ export function ChatWidget() {
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
+  const isVisible = isPageMode || open
+
   useEffect(() => {
-    if (!open || statusInfo) return
+    if (!isVisible || statusInfo) return
     aiApi
       .getStatus()
       .then(setStatusInfo)
       .catch(() => {})
-  }, [open, statusInfo])
+  }, [isVisible, statusInfo])
 
   useEffect(() => {
-    if (!open) return
+    if (!isVisible) return
     const el = scrollRef.current
     if (el) {
       el.scrollTop = el.scrollHeight
     }
-  }, [messages, open, loading])
+  }, [messages, isVisible, loading])
 
   const handleSend = async (rawText?: string) => {
     const text = (rawText ?? input).trim()
@@ -68,12 +71,17 @@ export function ChatWidget() {
       text,
     }
 
+    const history = messages
+      .filter((m) => m.id !== 'welcome' && !m.isError)
+      .slice(-6)
+      .map((m) => ({ role: m.role, content: m.text }))
+
     setMessages((prev) => [...prev, userMsg])
     if (!rawText) setInput('')
     setLoading(true)
 
     try {
-      const res = await aiApi.sendChatMessage(text, activeProductId, 4)
+      const res = await aiApi.sendChatMessage(text, activeProductId, 4, history)
       const assistantMsg: ChatMessageItem = {
         id: nextMsgId('ai'),
         role: 'assistant',
@@ -103,11 +111,21 @@ export function ChatWidget() {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
-      {open && (
+    <div
+      className={
+        isPageMode
+          ? 'w-full max-w-4xl mx-auto px-4 sm:px-6 py-6 md:py-10'
+          : 'fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-50 flex flex-col items-end'
+      }
+    >
+      {isVisible && (
         <div
-          className="mb-3 flex h-[540px] max-h-[calc(100vh-100px)] w-[370px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl sm:w-[400px]"
-          role="dialog"
+          className={
+            isPageMode
+              ? 'flex h-[calc(100vh-210px)] min-h-[520px] w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm'
+              : 'max-sm:fixed max-sm:inset-3 max-sm:z-50 max-sm:mb-0 max-sm:h-auto max-sm:max-h-none max-sm:w-auto sm:mb-3 flex h-[540px] max-h-[calc(100vh-100px)] w-[370px] sm:w-[400px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl'
+          }
+          role={isPageMode ? 'region' : 'dialog'}
           aria-label="Trợ lý Thời trang AI MUJI"
         >
           {/* Header */}
@@ -137,14 +155,16 @@ export function ChatWidget() {
               >
                 <RotateCcw size={15} />
               </button>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Đóng chat"
-                className="rounded-lg p-1.5 text-white/80 transition-colors hover:bg-white/15 hover:text-white"
-              >
-                <X size={17} />
-              </button>
+              {!isPageMode && (
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="Đóng chat"
+                  className="rounded-lg p-1.5 text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+                >
+                  <X size={17} />
+                </button>
+              )}
             </div>
           </div>
 
@@ -224,14 +244,16 @@ export function ChatWidget() {
       )}
 
       {/* Nút mở Widget nổi */}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 rounded-full bg-[#7f0019] px-4 py-3 text-xs font-medium text-white shadow-lg transition-transform hover:scale-[1.03] hover:bg-[#5c0013]"
-      >
-        {open ? <X size={16} /> : <MessageSquare size={16} />}
-        <span>{open ? 'Thu gọn AI' : 'AI Stylist'}</span>
-      </button>
+      {!isPageMode && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex items-center gap-2 rounded-full bg-[#7f0019] px-4 py-3 text-xs font-medium text-white shadow-lg transition-transform hover:scale-[1.03] hover:bg-[#5c0013]"
+        >
+          {open ? <X size={16} /> : <MessageSquare size={16} />}
+          <span>{open ? 'Thu gọn AI' : 'AI Stylist'}</span>
+        </button>
+      )}
     </div>
   )
 }

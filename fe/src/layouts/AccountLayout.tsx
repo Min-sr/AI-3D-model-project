@@ -17,7 +17,7 @@ export const AccountLayout: React.FC = () => {
         <div className="flex flex-col md:flex-row gap-8">
           
           {/* Sidebar */}
-          <aside className="w-full md:w-64 shrink-0">
+          <aside className="w-full md:w-64 shrink-0 md:sticky md:top-20 md:self-start">
             <div className="border border-gray-200 rounded-sm overflow-hidden">
               {menuItems.map((item) => (
                 <NavLink
@@ -40,7 +40,7 @@ export const AccountLayout: React.FC = () => {
           </aside>
 
           {/* Nội dung thay đổi theo Route */}
-          <main className="flex-1">
+          <main className="flex-1 min-w-0">
             <Outlet />
           </main>
         </div>

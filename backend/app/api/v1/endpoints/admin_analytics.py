@@ -25,6 +25,41 @@ from app.schemas.admin import (
 router = APIRouter(prefix="/admin", tags=["Admin Analytics"])
 
 
+def _net_order_revenue(order: Order) -> float:
+    """Tính doanh thu thực nhận của đơn: loại CANCELLED, UNPAID/FAILED và trừ tiền đã hoàn."""
+    if order.status == "CANCELLED" or order.payment_status in ("UNPAID", "FAILED"):
+        return 0.0
+    total = float(order.total_amount)
+    ret = order.return_request
+    if ret and ret.return_status == "REFUNDED" and ret.refund_amount is not None:
+        total -= float(ret.refund_amount)
+    return max(0.0, total)
+
+
+def _accumulate_product_sales(orders: list[Order], prod_map: dict[tuple[int | None, str], dict]) -> None:
+    """Cộng dồn số lượng & doanh thu theo sản phẩm từ các đơn đã thanh toán thực tế."""
+    for o in orders:
+        net_rev = _net_order_revenue(o)
+        if net_rev <= 0:
+            continue
+        gross = float(o.total_amount)
+        ratio = min(1.0, net_rev / gross) if gross > 0 else 1.0
+        for item in o.items:
+            key = (item.product_id, item.product_name)
+            entry = prod_map.setdefault(
+                key,
+                {
+                    "product_id": item.product_id,
+                    "product_name": item.product_name,
+                    "product_image": item.product_image,
+                    "units_sold": 0,
+                    "revenue": 0.0,
+                },
+            )
+            entry["units_sold"] += int(item.quantity)
+            entry["revenue"] += round(float(item.subtotal) * ratio)
+
+
 @router.get("/dashboard", response_model=DashboardStatsResponse, summary="[Admin] Số liệu tổng quan cửa hàng")
 async def get_admin_dashboard(
     _admin: Annotated[User, Depends(get_current_active_admin)],
@@ -41,13 +76,12 @@ async def get_admin_dashboard(
         await db.execute(
             select(Order)
             .where(Order.created_at >= since)
-            .options(selectinload(Order.items))
+            .options(selectinload(Order.items), selectinload(Order.return_request))
             .order_by(Order.created_at.desc())
         )
     ).scalars().all()
 
-    valid_orders = [o for o in orders_in_period if o.status != "CANCELLED"]
-    total_revenue = float(sum(float(o.total_amount) for o in valid_orders))
+    total_revenue = float(sum(_net_order_revenue(o) for o in orders_in_period))
     total_orders = len(orders_in_period)
 
     total_products = int((await db.execute(select(func.count(Product.id)))).scalar() or 0)
@@ -80,40 +114,37 @@ async def get_admin_dashboard(
         for o in recent_raw
     ]
 
-    # Top sản phẩm bán chạy trong kỳ (đơn không bị hủy)
+    # Top sản phẩm bán chạy trong kỳ (đã thanh toán và chưa bị hoàn toàn bộ)
     bestseller_map: dict[tuple[int | None, str], dict] = {}
-    for o in valid_orders:
-        for item in o.items:
-            key = (item.product_id, item.product_name)
-            entry = bestseller_map.setdefault(
-                key,
-                {
-                    "product_id": item.product_id,
-                    "product_name": item.product_name,
-                    "product_image": item.product_image,
-                    "units_sold": 0,
-                    "revenue": 0.0,
-                },
-            )
-            entry["units_sold"] += int(item.quantity)
-            entry["revenue"] += float(item.subtotal)
+    _accumulate_product_sales(list(orders_in_period), bestseller_map)
 
     bestsellers = [
         BestsellerProductItem(**v)
         for v in sorted(bestseller_map.values(), key=lambda x: x["units_sold"], reverse=True)[:5]
     ]
 
-    # Chuỗi biểu đồ theo giờ (Hôm nay) hoặc theo ngày
+    # Khởi tạo đầy đủ các mốc thời gian (kể cả mốc 0 đơn) theo tham số days
     buckets: dict[str, dict] = {}
+    if days == 1:
+        for h in range(now_vn.hour + 1):
+            label = f"{h:02d}:00"
+            buckets[label] = {"label": label, "revenue": 0.0, "orders_count": 0}
+    else:
+        start_date = now_vn.date() - timedelta(days=days - 1)
+        for offset in range(days):
+            d = start_date + timedelta(days=offset)
+            label = d.strftime("%d/%m")
+            buckets[label] = {"label": label, "revenue": 0.0, "orders_count": 0}
+
     for o in orders_in_period:
         dt_vn = o.created_at.astimezone(vn_tz)
         bucket_label = dt_vn.strftime("%H:00") if days == 1 else dt_vn.strftime("%d/%m")
-        b = buckets.setdefault(bucket_label, {"label": bucket_label, "revenue": 0.0, "orders_count": 0})
-        b["orders_count"] += 1
-        if o.status != "CANCELLED":
-            b["revenue"] += float(o.total_amount)
+        if bucket_label not in buckets:
+            continue
+        buckets[bucket_label]["orders_count"] += 1
+        buckets[bucket_label]["revenue"] += _net_order_revenue(o)
 
-    revenue_series = [RevenueSeriesPoint(**v) for v in list(reversed(list(buckets.values())))[-7:]]
+    revenue_series = [RevenueSeriesPoint(**v) for v in buckets.values()]
 
     return DashboardStatsResponse(
         days=days,
@@ -140,36 +171,24 @@ async def get_admin_reports(
 
     orders = (
         await db.execute(
-            select(Order).where(Order.created_at >= since).options(selectinload(Order.items))
+            select(Order)
+            .where(Order.created_at >= since)
+            .options(selectinload(Order.items), selectinload(Order.return_request))
         )
     ).scalars().all()
 
     status_map: dict[str, dict] = {
         s: {"status": s, "orders_count": 0, "total_amount": 0.0}
-        for s in ["PENDING", "SHIPPING", "COMPLETED", "CANCELLED"]
+        for s in ["PENDING", "CONFIRMED", "SHIPPING", "COMPLETED", "CANCELLED"]
     }
     prod_map: dict[tuple[int | None, str], dict] = {}
 
     for o in orders:
         st_entry = status_map.setdefault(o.status, {"status": o.status, "orders_count": 0, "total_amount": 0.0})
         st_entry["orders_count"] += 1
-        st_entry["total_amount"] += float(o.total_amount)
+        st_entry["total_amount"] += float(o.total_amount) if o.status == "CANCELLED" else _net_order_revenue(o)
 
-        if o.status != "CANCELLED":
-            for item in o.items:
-                key = (item.product_id, item.product_name)
-                p_entry = prod_map.setdefault(
-                    key,
-                    {
-                        "product_id": item.product_id,
-                        "product_name": item.product_name,
-                        "product_image": item.product_image,
-                        "units_sold": 0,
-                        "revenue": 0.0,
-                    },
-                )
-                p_entry["units_sold"] += int(item.quantity)
-                p_entry["revenue"] += float(item.subtotal)
+    _accumulate_product_sales(list(orders), prod_map)
 
     revenue_by_status = [StatusBreakdownItem(**v) for v in status_map.values()]
     top_products = [

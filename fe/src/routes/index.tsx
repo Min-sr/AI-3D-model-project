@@ -8,6 +8,9 @@ import { CollectionDetailPage } from '@/features/products/pages/CollectionDetail
 import { ProductDetailPage } from '@/features/products/pages/ProductDetailPage'
 import { CartPage } from '@/features/cart/pages/CartPage'
 import { PlaceholderPage } from '@/features/home/pages/PlaceholderPage'
+import { NotFoundPage } from '@/features/home/pages/NotFoundPage'
+import { AiStylistPage } from '@/features/ai-assistant/pages/AiStylistPage'
+import { TryOnPage } from '@/features/virtual-try-on/pages/TryOnPage'
 import { LoginPage } from '@/features/auth/pages/LoginPage' 
 import { RegisterPage } from '@/features/auth/pages/RegisterPage'
 import { ProfilePage } from '@/features/users/pages/ProfilePage' 
@@ -88,10 +91,12 @@ export const router = createBrowserRouter([
       { path: 'careers', element: <PlaceholderPage title="Tuyển dụng" /> },
       { path: 'blog', element: <PlaceholderPage title="Blog thời trang" /> },
       { path: 'lookbook', element: <PlaceholderPage title="Lookbook" /> },
+      { path: 'ai-stylist', element: <AiStylistPage /> },
+      { path: '3d-tryon', element: <TryOnPage /> },
       { path: 'privacy', element: <PlaceholderPage title="Chính sách bảo mật" /> },
       { path: 'terms', element: <PlaceholderPage title="Điều khoản sử dụng" /> },
       { path: 'cookies', element: <PlaceholderPage title="Cookie" /> },
-      { path: '*', element: <Navigate to="/" replace /> },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
   {

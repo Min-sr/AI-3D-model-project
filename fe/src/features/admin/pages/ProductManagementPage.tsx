@@ -2,7 +2,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Download, Plus, Search, Edit3, Trash2, Loader2, Package, RefreshCw } from 'lucide-react'
 import apiClient from '@/services/apiClient'
-import { formatVnd } from '@/utils/format'
+import { formatVnd, getPrimaryImageUrl } from '@/utils/format'
 import { exportToCsv } from '@/utils/csv'
 import { Modal } from '@/components/ui/Modal'
 import { CustomSelect } from '@/components/ui/CustomSelect'
@@ -269,8 +269,8 @@ export function ProductManagementPage() {
             <p>Không tìm thấy sản phẩm nào</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[800px] text-left text-sm">
               <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500">
                 <tr>
                   <th className="py-3 px-4">Hình ảnh</th>
@@ -284,7 +284,7 @@ export function ProductManagementPage() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filtered.map(product => {
-                  const primaryImg = product.images?.[0]?.image_url || ''
+                  const primaryImg = getPrimaryImageUrl(product.images)
                   const totalStock = product.variants?.reduce((sum: number, v: any) => sum + (v.stock || 0), 0) ?? 0
 
                   return (

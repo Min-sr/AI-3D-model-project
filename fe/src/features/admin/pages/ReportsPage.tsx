@@ -17,6 +17,7 @@ const PERIOD_DAYS: Record<string, number> = {
 
 const STATUS_NAMES: Record<string, string> = {
   PENDING: 'Chờ duyệt',
+  CONFIRMED: 'Đã xác nhận',
   SHIPPING: 'Đang giao',
   COMPLETED: 'Hoàn thành',
   CANCELLED: 'Đã hủy',

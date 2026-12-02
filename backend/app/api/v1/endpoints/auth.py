@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime, timedelta, timezone
+import logging
 import secrets
 from app.core.rate_limit import limiter
 from app.schemas.user import ForgotPasswordRequest, ResetPasswordRequest
@@ -13,6 +14,7 @@ from app.models.user import User
 from app.schemas.user import TokenResponse, UserLogin, UserRegister, UserResponse, MessageResponse
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+logger = logging.getLogger(__name__)
 
 LOCKED_ACCOUNT_MESSAGE = (
     "Tài khoản của bạn đã bị khóa do phát hiện hoạt động bất thường. "
@@ -68,8 +70,8 @@ async def register(
         existing_user.gender = user_in.gender
         existing_user.verification_token = verification_token
         existing_user.token_expires_at = token_expires_at
-        
-        await db.commit()
+
+        await db.flush()
         new_user = existing_user
     else:
         # TRƯỜNG HỢP: Email hoàn toàn mới -> Tạo mới
@@ -79,25 +81,33 @@ async def register(
             fullname=user_in.fullname.strip(),
             phone=user_in.phone.strip() if user_in.phone else None,
             dob=user_in.dob,
-            gender=user_in.gender, 
+            gender=user_in.gender,
             role="customer",
             is_active=False,
             is_verified=False,
             verification_token=verification_token,
-            token_expires_at=token_expires_at
+            token_expires_at=token_expires_at,
         )
         db.add(new_user)
-        await db.commit()
-        await db.refresh(new_user)
+        await db.flush()
 
-    # 4. Gửi lại email xác thực (dùng token mới)
+    # 4. Gửi email xác thực trước khi commit; nếu SMTP thất bại thì rollback và báo lỗi rõ ràng
+    target_email = new_user.email
+    target_fullname = new_user.fullname
     try:
-        await send_verification_email(new_user.email, verification_token, new_user.fullname)
+        await send_verification_email(target_email, verification_token, target_fullname, db=db)
     except EmailRateLimitError as exc:
+        await db.rollback()
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
-    except Exception as e:
-        print(f"Lỗi gửi mail: {e}")
+    except Exception as exc:
+        await db.rollback()
+        logger.exception("Lỗi gửi email xác thực cho %s: %s", target_email, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không thể gửi email xác thực lúc này. Vui lòng kiểm tra cấu hình SMTP hoặc thử lại sau!",
+        )
 
+    await db.commit()
     return {"message": "Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản trước khi đăng nhập."}
 
 
@@ -218,17 +228,26 @@ async def forgot_password(
     reset_token = secrets.token_urlsafe(32)
     reset_expires = datetime.now(timezone.utc) + timedelta(hours=1)
 
+    target_email = user.email
+    target_fullname = user.fullname
     user.reset_password_token = reset_token
     user.reset_password_expires_at = reset_expires
-    await db.commit()
+    await db.flush()
 
     try:
-        await send_reset_password_email(user.email, reset_token, user.fullname)
+        await send_reset_password_email(target_email, reset_token, target_fullname, db=db)
     except EmailRateLimitError as exc:
+        await db.rollback()
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
-    except Exception as e:
-        print(f"Lỗi gửi mail reset: {e}")
+    except Exception as exc:
+        await db.rollback()
+        logger.exception("Lỗi gửi email đặt lại mật khẩu cho %s: %s", target_email, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không thể gửi email đặt lại mật khẩu lúc này. Vui lòng thử lại sau!",
+        )
 
+    await db.commit()
     return {"message": "Đã gửi email chứa link đặt lại mật khẩu. Vui lòng kiểm tra hộp thư!"}
 
 

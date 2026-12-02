@@ -14,6 +14,7 @@ from app.models.order import Order, OrderItem, OrderReturn, Review
 from app.models.site import (
     AdminNotification,
     CmsPage,
+    EmailQuotaCounter,
     NewsletterCampaign,
     NewsletterSubscriber,
     SiteSetting,
@@ -41,6 +42,7 @@ __all__ = [
     "NewsletterSubscriber",
     "AdminNotification",
     "NewsletterCampaign",
+    "EmailQuotaCounter",
     "ProductAiMetadata",
     "StyleTag",
     "ProductVariantTag",

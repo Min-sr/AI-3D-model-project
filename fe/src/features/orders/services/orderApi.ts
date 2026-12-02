@@ -14,7 +14,9 @@ import type {
 
 export const orderApi = {
   createOrder: async (payload: OrderCreatePayload): Promise<OrderCheckoutResponse> => {
-    const res = await apiClient.post<OrderCheckoutResponse>('/orders/', payload)
+    const res = await apiClient.post<OrderCheckoutResponse>('/orders/', payload, {
+      skipGlobalError: true,
+    })
     return res.data
   },
 
@@ -24,7 +26,9 @@ export const orderApi = {
     success: boolean
     vnp_params?: Record<string, string>
   }): Promise<Order> => {
-    const res = await apiClient.post<Order>('/orders/vnpay-callback', payload)
+    const res = await apiClient.post<Order>('/orders/vnpay-callback', payload, {
+      skipGlobalError: true,
+    })
     return res.data
   },
 
@@ -41,7 +45,9 @@ export const orderApi = {
   },
 
   cancelOrder: async (orderId: number): Promise<Order> => {
-    const res = await apiClient.post<Order>(`/orders/${orderId}/cancel`)
+    const res = await apiClient.post<Order>(`/orders/${orderId}/cancel`, undefined, {
+      skipGlobalError: true,
+    })
     return res.data
   },
 
@@ -84,7 +90,9 @@ export const reviewApi = {
   },
 
   createReview: async (payload: ReviewCreatePayload): Promise<Review> => {
-    const res = await apiClient.post<Review>('/reviews/', payload)
+    const res = await apiClient.post<Review>('/reviews/', payload, {
+      skipGlobalError: true,
+    })
     return res.data
   },
 }

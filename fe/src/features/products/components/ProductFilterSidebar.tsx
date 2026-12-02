@@ -25,7 +25,7 @@ export function ProductFilterSidebar({
   }
 
   return (
-    <aside style={{ width: '250px', flexShrink: 0 }}>
+    <aside className="w-full md:w-[250px] md:shrink-0 md:sticky md:top-20 md:self-start md:max-h-[calc(100vh-6rem)] md:overflow-y-auto md:pr-2">
       <h2
         style={{
           fontSize: '18px',
