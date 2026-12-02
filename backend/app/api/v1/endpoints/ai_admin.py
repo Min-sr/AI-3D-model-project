@@ -11,7 +11,6 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_active_admin, get_db
 from app.api.v1.endpoints.site import DEFAULT_SETTINGS
-from app.core.database import AsyncSessionLocal
 from app.models.ai import (
     ProductAiMetadata,
     ProductVariantEmbedding,
@@ -30,7 +29,7 @@ from app.schemas.ai import (
     StyleTagResponse,
     VariantTagSummary,
 )
-from app.services.ai_sync_service import sync_embeddings_for_product
+from app.services.ai_sync_service import schedule_product_embedding_sync
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["AI Metadata & Style Tags"])
@@ -204,15 +203,6 @@ async def get_product_ai_info(
     return await _build_product_ai_info(db, product)
 
 
-async def _sync_embeddings_background(product_id: int) -> None:
-    """Chạy đồng bộ vector embedding ở background để API Admin phản hồi tức thì."""
-    try:
-        async with AsyncSessionLocal() as bg_db:
-            await sync_embeddings_for_product(bg_db, product_id)
-    except Exception as exc:
-        logger.warning("Lỗi đồng bộ background embedding cho product_id=%s: %s", product_id, exc)
-
-
 @router.patch(
     "/admin/products/{product_id}/ai-info",
     response_model=ProductAiInfoResponse,
@@ -307,7 +297,7 @@ async def update_product_ai_info(
     await db.commit()
 
     # Kích hoạt đồng bộ vector embedding ở background để tránh timeout cho Admin UI
-    background_tasks.add_task(_sync_embeddings_background, product.id)
+    background_tasks.add_task(schedule_product_embedding_sync, product.id)
 
     return await _build_product_ai_info(db, product)
 

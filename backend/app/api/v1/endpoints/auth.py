@@ -1,16 +1,16 @@
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime, timedelta, timezone
 import secrets
+from app.core.rate_limit import limiter
 from app.schemas.user import ForgotPasswordRequest, ResetPasswordRequest
-from app.services.email import send_reset_password_email
+from app.services.email import EmailRateLimitError, send_reset_password_email, send_verification_email
 from app.api.deps import get_current_user, get_db
 from app.core.security import create_access_token, get_password_hash, verify_password
 from app.models.user import User
 from app.schemas.user import TokenResponse, UserLogin, UserRegister, UserResponse, MessageResponse
-from app.services.email import send_verification_email
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -21,7 +21,9 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
     status_code=status.HTTP_201_CREATED,
     summary="Đăng ký tài khoản người dùng mới"
 )
+@limiter.limit("5/minute")
 async def register(
+    request: Request,
     user_in: UserRegister,
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
@@ -75,6 +77,8 @@ async def register(
     # 4. Gửi lại email xác thực (dùng token mới)
     try:
         await send_verification_email(new_user.email, verification_token, new_user.fullname)
+    except EmailRateLimitError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
     except Exception as e:
         print(f"Lỗi gửi mail: {e}")
 
@@ -118,7 +122,9 @@ async def verify_email(
     response_model=TokenResponse,
     summary="Đăng nhập tài khoản"
 )
+@limiter.limit("5/minute")
 async def login(
+    request: Request,
     login_data: UserLogin,
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
@@ -160,7 +166,9 @@ async def get_me(
 # --- CÁC API QUÊN MẬT KHẨU ---
 
 @router.post("/forgot-password", response_model=MessageResponse, summary="Yêu cầu đặt lại mật khẩu")
+@limiter.limit("5/minute")
 async def forgot_password(
+    request: Request,
     data: ForgotPasswordRequest,
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
@@ -169,7 +177,7 @@ async def forgot_password(
     user = result.scalar_one_or_none()
 
     if not user:
-        raise HTTPException(status_code=404, detail="Email này không tồn tại trong hệ thống!")
+        raise HTTPException(status_code=404, detail="Tài khoản với email này không tồn tại")
 
     # Sinh token reset (hạn 1 giờ)
     reset_token = secrets.token_urlsafe(32)
@@ -181,6 +189,8 @@ async def forgot_password(
 
     try:
         await send_reset_password_email(user.email, reset_token, user.fullname)
+    except EmailRateLimitError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
     except Exception as e:
         print(f"Lỗi gửi mail reset: {e}")
 

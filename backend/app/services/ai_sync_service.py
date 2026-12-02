@@ -1,7 +1,9 @@
+import logging
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.database import AsyncSessionLocal
 from app.models.ai import (
     ProductAiMetadata,
     ProductVariantEmbedding,
@@ -9,6 +11,8 @@ from app.models.ai import (
 )
 from app.models.product import Product, ProductVariant
 from app.services.embedding_service import MODEL_NAME, get_embedding_async
+
+logger = logging.getLogger(__name__)
 
 
 def _build_variant_source_text(
@@ -18,12 +22,12 @@ def _build_variant_source_text(
     ai_context: str,
     tag_names: list[str],
 ) -> str:
-    """Ghép toàn bộ ngữ nghĩa của sản phẩm + biến thể thành văn bản chuẩn để tạo vector."""
+    """Ghép toàn bộ ngữ nghĩa của sản phẩm (gồm tên, chất liệu, mô tả 1000 ký tự, AI context) thành văn bản embedding."""
     tags_text = ", ".join(tag_names) if tag_names else "Chưa gắn tag"
     material_text = (product.material or "").strip() or "Chưa cập nhật"
     desc_text = (product.description or "").strip()
-    if len(desc_text) > 300:
-        desc_text = desc_text[:300].rstrip() + "..."
+    if len(desc_text) > 1000:
+        desc_text = desc_text[:1000].rstrip() + "..."
 
     parts = [
         f"Sản phẩm: {product.name}.",
@@ -33,9 +37,9 @@ def _build_variant_source_text(
         f"Phong cách/Bối cảnh: {tags_text}.",
     ]
     if desc_text:
-        parts.append(f"Mô tả: {desc_text}.")
+        parts.append(f"Mô tả sản phẩm: {desc_text}.")
     if ai_context:
-        parts.append(f"Thông tin thêm: {ai_context}")
+        parts.append(f"Thông tin thêm cho AI: {ai_context}")
     return " ".join(parts)
 
 
@@ -108,3 +112,12 @@ async def sync_embeddings_for_product(db: AsyncSession, product_id: int) -> int:
 
     await db.commit()
     return synced_count
+
+
+async def schedule_product_embedding_sync(product_id: int) -> None:
+    """Task nền dùng AsyncSession riêng để đồng bộ lại embedding sau khi cập nhật sản phẩm hoặc AI info."""
+    try:
+        async with AsyncSessionLocal() as bg_db:
+            await sync_embeddings_for_product(bg_db, product_id)
+    except Exception as exc:
+        logger.warning("Lỗi đồng bộ background embedding cho product_id=%s: %s", product_id, exc)

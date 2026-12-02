@@ -1,6 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -33,6 +35,7 @@ class Order(Base):
 
     vnpay_txn_ref: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    stock_restored: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
@@ -41,6 +44,7 @@ class Order(Base):
 
     user = relationship("User")
     items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan")
+    return_request = relationship("OrderReturn", back_populates="order", uselist=False, cascade="all, delete-orphan")
 
 
 class OrderItem(Base):
@@ -61,6 +65,48 @@ class OrderItem(Base):
 
     order = relationship("Order", back_populates="items")
     product = relationship("Product")
+
+
+class OrderReturn(Base):
+    __tablename__ = "order_returns"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    order_id: Mapped[int] = mapped_column(
+        ForeignKey("orders.id", ondelete="CASCADE"), unique=True, nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    # REQUESTED | APPROVED | PICKUP_SCHEDULED | PICKED_UP | RECEIVED | REFUNDED | REJECTED | CANCELLED_BY_USER | EXPIRED
+    return_status: Mapped[str] = mapped_column(String(30), default="REQUESTED", nullable=False, index=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    bank_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    bank_account_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    bank_account_holder: Mapped[str | None] = mapped_column(String(120), nullable=True)
+
+    pickup_address: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    pickup_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    pickup_time_slot: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    pickup_scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    pickup_deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    picked_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    refund_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    refund_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    stock_restored: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    order = relationship("Order", back_populates="return_request")
+    user = relationship("User")
 
 
 class Review(Base):

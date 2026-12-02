@@ -395,13 +395,21 @@ async def parse_user_query(
         return _rule_based_parse(message, allowed_set)
 
 
+def _truncate_clean(text: str, max_len: int) -> str:
+    cleaned = " ".join((text or "").split()).strip()
+    if len(cleaned) <= max_len:
+        return cleaned
+    cut = cleaned[:max_len].rsplit(" ", 1)[0].rstrip(".,;: ")
+    return f"{cut}..."
+
+
 def _build_grounded_reply(
     message: str,
     parsed: ParsedIntent,
     products: list[dict[str, Any]],
     size_advice: dict[str, Any] | None = None,
 ) -> str:
-    """Tạo câu trả lời tiếng Việt mạch lạc, bám sát hoàn toàn sản phẩm & size thật từ DB."""
+    """Tạo câu trả lời tiếng Việt mạch lạc, bám sát hoàn toàn sản phẩm, mô tả & size thật từ DB."""
     if parsed.intent == "general_chat" and not products and not size_advice:
         lower = message.lower()
         if any(kw in lower for kw in ("cảm ơn", "cam on", "thank")):
@@ -458,7 +466,29 @@ def _build_grounded_reply(
             parts.append(
                 f"Kho MUJI hiện có các lựa chọn còn hàng phù hợp{criteria_phrase}: {top_names}."
             )
-        parts.append("Bạn bấm vào thẻ sản phẩm bên dưới để xem chi tiết nhé!")
+
+        top_p = products[0]
+        lower_msg = message.lower()
+        asking_details = any(
+            kw in lower_msg
+            for kw in ("chất liệu", "mô tả", "vải", "làm từ", "chi tiết", "thông tin", "như thế nào", "mặc sao")
+        )
+        detail_bits: list[str] = []
+        top_material = (top_p.get("material") or "").strip()
+        top_desc = (top_p.get("description") or "").strip()
+        top_ctx = (top_p.get("ai_context") or "").strip()
+
+        if top_material:
+            detail_bits.append(f"chất liệu **{top_material}**")
+        if top_desc and top_desc.lower() != "đang cập nhật":
+            detail_bits.append(_truncate_clean(top_desc, 260 if asking_details else 140))
+        if top_ctx and (asking_details or not top_desc):
+            detail_bits.append(f"Ghi chú tư vấn: {_truncate_clean(top_ctx, 160)}")
+
+        if detail_bits:
+            parts.append(f"Thông tin chi tiết về **{top_p['name']}**: {' — '.join(detail_bits)}.")
+
+        parts.append("Bạn bấm vào thẻ sản phẩm bên dưới để xem thêm nhé!")
     else:
         parts.append(
             f"Hiện kho chưa còn biến thể nào{criteria_phrase} khớp hoàn toàn với yêu cầu này. "
@@ -493,6 +523,7 @@ async def generate_stylist_reply(
                 "price_vnd": p["price"],
                 "stock": p["stock"],
                 "material": p.get("material"),
+                "description": (p.get("description") or "")[:500],
                 "tags": p.get("tags", []),
                 "ai_context": p.get("ai_context") or "",
             }
@@ -508,8 +539,8 @@ async def generate_stylist_reply(
     sys_msg = (
         "Bạn là nhân viên tư vấn thời trang thân thiện của MUJI Việt Nam. "
         "Hãy viết câu trả lời tự nhiên bằng tiếng Việt (2-4 câu, KHÔNG xuất JSON), "
-        "CHỈ nhắc đến các sản phẩm, màu sắc, size và giá có trong JSON dữ liệu thật bên dưới. "
-        "Tuyệt đối không bịa thêm sản phẩm hoặc size không có trong danh sách."
+        "CHỈ nhắc đến các sản phẩm, màu sắc, size, giá, chất liệu và mô tả (tài liệu tư vấn cho user) "
+        "có trong JSON dữ liệu thật bên dưới. Tuyệt đối không bịa thêm thông tin ngoài danh sách."
     )
     user_msg = (
         f"Câu hỏi khách hàng: {message}\n"

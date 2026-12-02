@@ -21,8 +21,10 @@ backend/
 │   │           ├── auth.py          # /auth/register, /verify-email, /login, /me, /forgot-password, /reset-password
 │   │           ├── carts.py         # Giỏ hàng & kiểm tra tồn kho
 │   │           ├── categories.py    # Danh mục sản phẩm (cha/con, include_inactive, chống vòng lặp)
-│   │           ├── orders.py        # Đặt hàng COD/VNPAY, hủy đơn, Admin cập nhật trạng thái
-│   │           ├── products.py      # CRUD sản phẩm, biến thể, tìm kiếm, upload ảnh Cloudinary, size chart
+│   │           ├── collections.py   # CRUD Bộ sưu tập Admin & /collections/{slug}
+│   │           ├── orders.py        # Đặt hàng COD/VNPAY, hủy đơn & hoàn kho chống trùng
+│   │           ├── products.py      # CRUD sản phẩm, biến thể, tìm kiếm, upload ảnh/video/GLB Cloudinary, size chart
+│   │           ├── returns.py       # Quy trình Hoàn hàng / Trả tiền 168h cho Khách & Admin
 │   │           ├── reviews.py       # Đánh giá sản phẩm đã mua
 │   │           ├── site.py          # Cài đặt cửa hàng, giao diện, CMS pages, size_chart_default & Newsletter
 │   │           ├── users.py         # Hồ sơ, đổi mật khẩu, Admin quản lý user

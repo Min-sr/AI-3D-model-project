@@ -4,13 +4,14 @@ import { Eye, PackageCheck, ShoppingBag, XCircle } from 'lucide-react'
 import { formatVnd } from '@/utils/format'
 import { useUIStore } from '@/stores/uiStore'
 import { orderApi } from '../services/orderApi'
-import type { Order } from '../types/order.types'
+import { RETURN_STATUS_META, type Order } from '../types/order.types'
 
 const STATUS_TABS = [
   { key: 'ALL', label: 'Tất cả' },
   { key: 'PENDING', label: 'Chờ duyệt' },
   { key: 'SHIPPING', label: 'Đang giao' },
   { key: 'COMPLETED', label: 'Hoàn thành' },
+  { key: 'RETURN', label: 'Hoàn hàng / Trả tiền' },
   { key: 'CANCELLED', label: 'Đã hủy' },
 ] as const
 
@@ -141,6 +142,17 @@ export function OrderHistoryPage() {
                     <span className={`text-xs px-2.5 py-0.5 rounded font-semibold ${badge.cls}`}>
                       {badge.label}
                     </span>
+                    {order.return_request && (
+                      <span
+                        className={`text-xs px-2.5 py-0.5 rounded font-semibold ${
+                          RETURN_STATUS_META[order.return_request.return_status]?.cls ||
+                          'bg-gray-100 text-gray-700'
+                        }`}
+                      >
+                        {RETURN_STATUS_META[order.return_request.return_status]?.label ||
+                          order.return_request.return_status}
+                      </span>
+                    )}
                   </div>
                 </div>
 

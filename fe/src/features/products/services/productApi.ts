@@ -3,7 +3,7 @@ import apiClient from '@/services/apiClient'
 import { checkProductStatus } from '@/utils/format'
 import type { Product } from '../types/product.types'
 
-function mapApiProduct(p: any): Product {
+export function mapApiProduct(p: any): Product {
   const { isSaleActive, isNewActive, finalPrice } = checkProductStatus(p)
   const imageUrls: string[] = Array.isArray(p.images)
     ? p.images
@@ -101,5 +101,31 @@ export async function fetchProductById(id: number): Promise<Product | undefined>
   } catch (error) {
     console.error('Lỗi lấy chi tiết sản phẩm:', error)
     return undefined
+  }
+}
+
+export interface PublicCollectionDetail {
+  id: number
+  eyebrow: string
+  title: string
+  slug: string
+  description?: string | null
+  status: string
+  sort_order: number
+  products: Product[]
+}
+
+export async function fetchCollectionBySlug(
+  slug: string
+): Promise<PublicCollectionDetail | null> {
+  try {
+    const { data } = await apiClient.get<any>(`/collections/${slug}`)
+    return {
+      ...data,
+      products: Array.isArray(data?.products) ? data.products.map(mapApiProduct) : [],
+    }
+  } catch (error) {
+    console.error('Lỗi lấy bộ sưu tập:', error)
+    return null
   }
 }

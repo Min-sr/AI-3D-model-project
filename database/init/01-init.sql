@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS products (
     sale_from TIMESTAMP WITH TIME ZONE, 
     sale_to TIMESTAMP WITH TIME ZONE,
     material VARCHAR(100),
+    glb_url VARCHAR(500),
     status VARCHAR(20) DEFAULT 'ACTIVE',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -157,8 +158,65 @@ CREATE TABLE IF NOT EXISTS orders (
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     vnpay_txn_ref VARCHAR(100),
     paid_at TIMESTAMP WITH TIME ZONE,
+    stock_restored BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+-- ==========================================
+-- 18. BẢNG BỘ SƯU TẬP (COLLECTIONS & COLLECTION_PRODUCTS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS collections (
+    id SERIAL PRIMARY KEY,
+    eyebrow VARCHAR(100) NOT NULL DEFAULT 'Bộ sưu tập',
+    title VARCHAR(200) NOT NULL,
+    slug VARCHAR(150) UNIQUE NOT NULL,
+    description TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS collection_products (
+    collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (collection_id, product_id)
+);
+
+-- ==========================================
+-- 19. BẢNG THÔNG BÁO QUẢN TRỊ VIÊN (ADMIN NOTIFICATIONS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS admin_notifications (
+    id SERIAL PRIMARY KEY,
+    event_type VARCHAR(50) NOT NULL DEFAULT 'SYSTEM',
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL DEFAULT '',
+    link VARCHAR(255) NOT NULL DEFAULT '/admin',
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_notifications_read_created
+    ON admin_notifications (is_read, created_at DESC);
+
+-- ==========================================
+-- 20. BẢNG CHIẾN DỊCH GỬI EMAIL BẢN TIN (NEWSLETTER CAMPAIGNS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS newsletter_campaigns (
+    id SERIAL PRIMARY KEY,
+    subject VARCHAR(255) NOT NULL,
+    body_html TEXT NOT NULL DEFAULT '',
+    mode VARCHAR(20) NOT NULL DEFAULT 'all',
+    target_emails JSONB NOT NULL DEFAULT '[]'::jsonb,
+    recipient_count INTEGER NOT NULL DEFAULT 0,
+    sent_count INTEGER NOT NULL DEFAULT 0,
+    failed_count INTEGER NOT NULL DEFAULT 0,
+    status VARCHAR(30) NOT NULL DEFAULT 'QUEUED',
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    completed_at TIMESTAMP WITH TIME ZONE
 );
 
 -- ==========================================
@@ -305,3 +363,88 @@ CREATE TABLE IF NOT EXISTS product_variant_embeddings (
 
 CREATE INDEX IF NOT EXISTS idx_variant_embeddings_hnsw
     ON product_variant_embeddings USING hnsw (embedding vector_cosine_ops);
+
+-- ==========================================
+-- 17. BẢNG YÊU CẦU TRẢ HÀNG / HOÀN TIỀN (ORDER RETURNS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS order_returns (
+    id SERIAL PRIMARY KEY,
+    order_id INTEGER UNIQUE NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    return_status VARCHAR(30) NOT NULL DEFAULT 'REQUESTED',
+    reason TEXT NOT NULL,
+    reject_reason TEXT,
+    bank_name VARCHAR(100),
+    bank_account_number VARCHAR(100),
+    bank_account_holder VARCHAR(120),
+    pickup_address VARCHAR(500),
+    pickup_date DATE,
+    pickup_time_slot VARCHAR(60),
+    pickup_scheduled_at TIMESTAMP WITH TIME ZONE,
+    approved_at TIMESTAMP WITH TIME ZONE,
+    pickup_deadline_at TIMESTAMP WITH TIME ZONE,
+    picked_up_at TIMESTAMP WITH TIME ZONE,
+    received_at TIMESTAMP WITH TIME ZONE,
+    refunded_at TIMESTAMP WITH TIME ZONE,
+    refund_amount NUMERIC(12, 2),
+    refund_note TEXT,
+    stock_restored BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+-- ==========================================
+-- 18. BẢNG BỘ SƯU TẬP (COLLECTIONS & COLLECTION_PRODUCTS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS collections (
+    id SERIAL PRIMARY KEY,
+    eyebrow VARCHAR(100) NOT NULL DEFAULT 'Bộ sưu tập',
+    title VARCHAR(200) NOT NULL,
+    slug VARCHAR(150) UNIQUE NOT NULL,
+    description TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS collection_products (
+    collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (collection_id, product_id)
+);
+
+-- ==========================================
+-- 19. BẢNG THÔNG BÁO QUẢN TRỊ VIÊN (ADMIN NOTIFICATIONS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS admin_notifications (
+    id SERIAL PRIMARY KEY,
+    event_type VARCHAR(50) NOT NULL DEFAULT 'SYSTEM',
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL DEFAULT '',
+    link VARCHAR(255) NOT NULL DEFAULT '/admin',
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_notifications_read_created
+    ON admin_notifications (is_read, created_at DESC);
+
+-- ==========================================
+-- 20. BẢNG CHIẾN DỊCH GỬI EMAIL BẢN TIN (NEWSLETTER CAMPAIGNS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS newsletter_campaigns (
+    id SERIAL PRIMARY KEY,
+    subject VARCHAR(255) NOT NULL,
+    body_html TEXT NOT NULL DEFAULT '',
+    mode VARCHAR(20) NOT NULL DEFAULT 'all',
+    target_emails JSONB NOT NULL DEFAULT '[]'::jsonb,
+    recipient_count INTEGER NOT NULL DEFAULT 0,
+    sent_count INTEGER NOT NULL DEFAULT 0,
+    failed_count INTEGER NOT NULL DEFAULT 0,
+    status VARCHAR(30) NOT NULL DEFAULT 'QUEUED',
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    completed_at TIMESTAMP WITH TIME ZONE
+);

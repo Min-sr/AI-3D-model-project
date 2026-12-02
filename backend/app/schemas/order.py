@@ -1,6 +1,18 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
+
+ReturnStatusType = Literal[
+    "REQUESTED",
+    "APPROVED",
+    "PICKUP_SCHEDULED",
+    "PICKED_UP",
+    "RECEIVED",
+    "REFUNDED",
+    "REJECTED",
+    "CANCELLED_BY_USER",
+    "EXPIRED",
+]
 
 
 class OrderCreate(BaseModel):
@@ -27,6 +39,63 @@ class OrderItemResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class OrderReturnCreate(BaseModel):
+    reason: str = Field(..., min_length=5, max_length=2000)
+    bank_name: Optional[str] = Field(None, max_length=100)
+    bank_account_number: Optional[str] = Field(None, max_length=100)
+    bank_account_holder: Optional[str] = Field(None, max_length=120)
+
+
+class OrderReturnScheduleUpdate(BaseModel):
+    pickup_address: str = Field(..., min_length=5, max_length=500)
+    pickup_date: date
+    pickup_time_slot: str = Field(..., min_length=2, max_length=60)
+    bank_name: str = Field(..., min_length=2, max_length=100)
+    bank_account_number: str = Field(..., min_length=4, max_length=100)
+    bank_account_holder: str = Field(..., min_length=2, max_length=120)
+
+
+class OrderReturnRejectRequest(BaseModel):
+    reject_reason: str = Field(..., min_length=3, max_length=1000)
+
+
+class OrderReturnRefundRequest(BaseModel):
+    refund_amount: float = Field(..., gt=0)
+    refund_note: Optional[str] = Field(None, max_length=1000)
+
+
+class OrderReturnResponse(BaseModel):
+    id: int
+    order_id: int
+    user_id: int
+    return_status: ReturnStatusType
+    reason: str
+    reject_reason: Optional[str] = None
+    bank_name: Optional[str] = None
+    bank_account_number: Optional[str] = None
+    bank_account_holder: Optional[str] = None
+    pickup_address: Optional[str] = None
+    pickup_date: Optional[date] = None
+    pickup_time_slot: Optional[str] = None
+    pickup_scheduled_at: Optional[datetime] = None
+    approved_at: Optional[datetime] = None
+    pickup_deadline_at: Optional[datetime] = None
+    picked_up_at: Optional[datetime] = None
+    received_at: Optional[datetime] = None
+    refunded_at: Optional[datetime] = None
+    refund_amount: Optional[float] = None
+    refund_note: Optional[str] = None
+    stock_restored: bool = False
+    created_at: datetime
+    updated_at: datetime
+    order_code: Optional[str] = None
+    order_total_amount: Optional[float] = None
+    receiver_name: Optional[str] = None
+    phone: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class OrderResponse(BaseModel):
     id: int
     order_code: str
@@ -41,9 +110,11 @@ class OrderResponse(BaseModel):
     status: str
     vnpay_txn_ref: Optional[str] = None
     paid_at: Optional[datetime] = None
+    stock_restored: bool = False
     created_at: datetime
     updated_at: datetime
     items: List[OrderItemResponse] = []
+    return_request: Optional[OrderReturnResponse] = None
 
     model_config = ConfigDict(from_attributes=True)
 

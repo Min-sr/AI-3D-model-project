@@ -4,6 +4,7 @@ import { MainLayout } from '@/layouts/MainLayout'
 import { AdminLayout } from '@/layouts/AdminLayout'
 import { HomePage } from '@/features/home/pages/HomePage'
 import { ProductListPage } from '@/features/products/pages/ProductListPage'
+import { CollectionDetailPage } from '@/features/products/pages/CollectionDetailPage'
 import { ProductDetailPage } from '@/features/products/pages/ProductDetailPage'
 import { CartPage } from '@/features/cart/pages/CartPage'
 import { PlaceholderPage } from '@/features/home/pages/PlaceholderPage'
@@ -25,11 +26,13 @@ import {
   DashboardPage,
   ProductManagementPage,
   CategoryManagementPage,
+  CollectionManagementPage,
   UserManagementPage,
   OrderManagementPage,
   ManagementPage,
   ReportsPage,
   AppearancePage,
+  NotificationsPage,
   SettingsPage,
 } from '@/features/admin'
 import { ResetPasswordPage } from '@/features/auth/pages/ResetPasswordPage'
@@ -43,6 +46,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       { path: 'category/:slug', element: <ProductListPage /> },
+      { path: 'collections/:slug', element: <CollectionDetailPage /> },
       { path: 'products', element: <ProductListPage /> },
       { path: 'product/:id', element: <ProductDetailPage /> },
       { path: 'cart', element: <CartPage /> },
@@ -104,7 +108,9 @@ export const router = createBrowserRouter([
           { path: 'customers', element: <UserManagementPage /> },
           { path: 'reports', element: <ReportsPage /> },
           { path: 'appearance', element: <AppearancePage /> },
+          { path: 'collections', element: <CollectionManagementPage /> },
           { path: 'pages', element: <ManagementPage kind="pages" /> },
+          { path: 'notifications', element: <NotificationsPage /> },
           { path: 'settings', element: <SettingsPage /> },
           { path: '*', element: <Navigate to="/admin" replace /> },
         ]

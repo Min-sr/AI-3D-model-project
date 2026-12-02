@@ -1,10 +1,22 @@
 //fe/src/features/admin/pages/OrderManagementPage.tsx
-import { useEffect, useState } from 'react'
-import { Eye, Loader2, RefreshCw, Search, ShoppingBag } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Eye, Loader2, RefreshCw, RotateCcw, Search, ShoppingBag } from 'lucide-react'
 import { formatVnd } from '@/utils/format'
-import type { Order, OrderStatus } from '@/features/orders/types/order.types'
+import {
+  RETURN_STATUS_META,
+  type Order,
+  type OrderReturn,
+  type OrderStatus,
+} from '@/features/orders/types/order.types'
 import { AdminModal } from '../components/AdminModal'
+import { AdminButton } from '../components/AdminButton'
 import { adminApi } from '../services/adminApi'
+
+type ConfirmReturnAction =
+  | { kind: 'approve'; ret: OrderReturn; orderCode: string }
+  | { kind: 'picked_up'; ret: OrderReturn; orderCode: string }
+  | { kind: 'received'; ret: OrderReturn; orderCode: string }
+  | null
 
 export function OrderManagementPage() {
   const [orders, setOrders] = useState<Order[]>([])
@@ -15,6 +27,15 @@ export function OrderManagementPage() {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
   const [errorMsg, setErrorMsg] = useState('')
 
+  // Modals thao tác Hoàn hàng / Hoàn tiền
+  const [confirmReturnAction, setConfirmReturnAction] = useState<ConfirmReturnAction>(null)
+  const [rejectTarget, setRejectTarget] = useState<{ ret: OrderReturn; orderCode: string } | null>(null)
+  const [rejectReason, setRejectReason] = useState('')
+  const [refundTarget, setRefundTarget] = useState<{ ret: OrderReturn; order: Order } | null>(null)
+  const [refundAmount, setRefundAmount] = useState('')
+  const [refundNote, setRefundNote] = useState('')
+  const [returnActionLoading, setReturnActionLoading] = useState(false)
+
   const fetchOrders = async (status = statusFilter) => {
     setLoading(true)
     setErrorMsg('')
@@ -23,6 +44,9 @@ export function OrderManagementPage() {
         status: status !== 'ALL' ? status : undefined,
       })
       setOrders(data)
+      setSelectedOrder((prev) =>
+        prev ? data.find((o) => o.id === prev.id) || null : null
+      )
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.detail || 'Không thể tải danh sách đơn hàng.')
     } finally {
@@ -53,6 +77,15 @@ export function OrderManagementPage() {
     }
   }, [statusFilter])
 
+  const syncUpdatedReturn = (updatedRet: OrderReturn) => {
+    setOrders((prev) =>
+      prev.map((o) => (o.id === updatedRet.order_id ? { ...o, return_request: updatedRet } : o))
+    )
+    setSelectedOrder((prev) =>
+      prev && prev.id === updatedRet.order_id ? { ...prev, return_request: updatedRet } : prev
+    )
+  }
+
   const handleStatusChange = async (order: Order, newStatus: OrderStatus) => {
     if (order.status === newStatus) return
     if (
@@ -70,6 +103,72 @@ export function OrderManagementPage() {
       alert(err?.response?.data?.detail || 'Không thể cập nhật trạng thái đơn hàng.')
     } finally {
       setUpdatingId(null)
+    }
+  }
+
+  const handleConfirmReturnSubmit = async () => {
+    if (!confirmReturnAction) return
+    setReturnActionLoading(true)
+    try {
+      let updated: OrderReturn
+      if (confirmReturnAction.kind === 'approve') {
+        updated = await adminApi.approveReturn(confirmReturnAction.ret.id)
+      } else if (confirmReturnAction.kind === 'picked_up') {
+        updated = await adminApi.markReturnPickedUp(confirmReturnAction.ret.id)
+      } else {
+        updated = await adminApi.markReturnReceived(confirmReturnAction.ret.id)
+      }
+      syncUpdatedReturn(updated)
+      setConfirmReturnAction(null)
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || 'Không thể cập nhật yêu cầu hoàn hàng.')
+    } finally {
+      setReturnActionLoading(false)
+    }
+  }
+
+  const handleRejectSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!rejectTarget) return
+    if (rejectReason.trim().length < 3) {
+      alert('Vui lòng nhập lý do từ chối hoàn hàng (tối thiểu 3 ký tự).')
+      return
+    }
+    setReturnActionLoading(true)
+    try {
+      const updated = await adminApi.rejectReturn(rejectTarget.ret.id, rejectReason.trim())
+      syncUpdatedReturn(updated)
+      setRejectTarget(null)
+      setRejectReason('')
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || 'Không thể từ chối yêu cầu hoàn hàng.')
+    } finally {
+      setReturnActionLoading(false)
+    }
+  }
+
+  const handleRefundSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!refundTarget) return
+    const num = Number(refundAmount)
+    if (!Number.isFinite(num) || num <= 0 || num > refundTarget.order.total_amount) {
+      alert(`Số tiền hoàn phải > 0 và ≤ ${formatVnd(refundTarget.order.total_amount)}.`)
+      return
+    }
+    setReturnActionLoading(true)
+    try {
+      const updated = await adminApi.refundReturn(refundTarget.ret.id, {
+        refund_amount: num,
+        refund_note: refundNote.trim() || undefined,
+      })
+      syncUpdatedReturn(updated)
+      setRefundTarget(null)
+      setRefundAmount('')
+      setRefundNote('')
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || 'Không thể xác nhận hoàn tiền.')
+    } finally {
+      setReturnActionLoading(false)
     }
   }
 
@@ -129,7 +228,7 @@ export function OrderManagementPage() {
       {/* Toolbar */}
       <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6 flex flex-col md:flex-row gap-4 justify-between items-center">
         <div className="flex flex-wrap gap-2 w-full md:w-auto">
-          {['ALL', 'PENDING', 'SHIPPING', 'COMPLETED', 'CANCELLED'].map((st) => (
+          {['ALL', 'PENDING', 'SHIPPING', 'COMPLETED', 'RETURN', 'CANCELLED'].map((st) => (
             <button
               key={st}
               type="button"
@@ -147,6 +246,7 @@ export function OrderManagementPage() {
               {st === 'PENDING' && 'Chờ duyệt'}
               {st === 'SHIPPING' && 'Đang giao'}
               {st === 'COMPLETED' && 'Hoàn thành'}
+              {st === 'RETURN' && 'Hoàn hàng / Trả tiền'}
               {st === 'CANCELLED' && 'Đã hủy'}
             </button>
           ))}
@@ -186,12 +286,16 @@ export function OrderManagementPage() {
                   <th className="py-3 px-4">Tổng tiền</th>
                   <th className="py-3 px-4">Thanh toán</th>
                   <th className="py-3 px-4">Trạng thái</th>
+                  <th className="py-3 px-4">Hoàn hàng</th>
                   <th className="py-3 px-4 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filtered.map((order) => {
                   const totalQty = order.items.reduce((s, i) => s + i.quantity, 0)
+                  const retMeta = order.return_request
+                    ? RETURN_STATUS_META[order.return_request.return_status]
+                    : null
                   return (
                     <tr key={order.id} className="hover:bg-gray-50/80 transition-colors">
                       <td className="py-3 px-4 font-mono font-bold text-gray-900">
@@ -231,19 +335,32 @@ export function OrderManagementPage() {
                         </span>
                       </td>
                       <td className="py-3 px-4">{getStatusBadge(order.status)}</td>
+                      <td className="py-3 px-4">
+                        {retMeta ? (
+                          <span className={`inline-block text-xs px-2 py-0.5 rounded font-medium ${retMeta.cls}`}>
+                            {retMeta.label}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-300">—</span>
+                        )}
+                      </td>
                       <td className="py-3 px-4 text-right">
                         <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setSelectedOrder(order)}
                             className="p-1.5 border border-gray-200 rounded text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-                            title="Xem chi tiết"
+                            title="Xem chi tiết & Xử lý hoàn hàng"
                           >
                             <Eye size={15} />
                           </button>
                           <select
                             value={order.status}
-                            disabled={updatingId === order.id || order.status === 'CANCELLED'}
+                            disabled={
+                              updatingId === order.id ||
+                              order.status === 'CANCELLED' ||
+                              order.status === 'COMPLETED'
+                            }
                             onChange={(e) => handleStatusChange(order, e.target.value as OrderStatus)}
                             className="text-xs border border-gray-300 rounded px-2 py-1 outline-none focus:border-gray-900 bg-white disabled:opacity-50"
                           >
@@ -263,7 +380,7 @@ export function OrderManagementPage() {
         )}
       </div>
 
-      {/* Modal chi tiết đơn hàng */}
+      {/* Modal chi tiết đơn hàng & xử lý hoàn hàng */}
       <AdminModal
         open={Boolean(selectedOrder)}
         onClose={() => setSelectedOrder(null)}
@@ -275,7 +392,7 @@ export function OrderManagementPage() {
         }
       >
         {selectedOrder && (
-          <div className="space-y-4 text-sm max-h-[65vh] overflow-y-auto p-1">
+          <div className="space-y-4 text-sm max-h-[68vh] overflow-y-auto p-1">
             <div className="bg-gray-50 rounded p-3 space-y-1">
               <p>
                 <strong>Người nhận:</strong> {selectedOrder.receiver_name} ({selectedOrder.phone})
@@ -293,6 +410,145 @@ export function OrderManagementPage() {
                 {selectedOrder.payment_status}
               </p>
             </div>
+
+            {selectedOrder.return_request && (
+              <div className="border border-amber-200 bg-amber-50/60 rounded-lg p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-gray-900 flex items-center gap-1.5">
+                    <RotateCcw size={15} className="text-[#7f0019]" />
+                    Yêu cầu hoàn hàng / trả tiền
+                  </span>
+                  <span
+                    className={`text-xs px-2 py-0.5 rounded font-semibold ${
+                      RETURN_STATUS_META[selectedOrder.return_request.return_status]?.cls || ''
+                    }`}
+                  >
+                    {RETURN_STATUS_META[selectedOrder.return_request.return_status]?.label}
+                  </span>
+                </div>
+
+                <p className="text-xs text-gray-700">
+                  <strong>Lý do khách gửi:</strong> {selectedOrder.return_request.reason}
+                </p>
+                {selectedOrder.return_request.reject_reason && (
+                  <p className="text-xs text-red-700">
+                    <strong>Lý do từ chối:</strong> {selectedOrder.return_request.reject_reason}
+                  </p>
+                )}
+                {selectedOrder.return_request.pickup_deadline_at && (
+                  <p className="text-xs text-gray-600">
+                    <strong>Hạn chót 168h lấy hàng:</strong>{' '}
+                    {new Date(selectedOrder.return_request.pickup_deadline_at).toLocaleString('vi-VN')}
+                  </p>
+                )}
+                {selectedOrder.return_request.pickup_address && (
+                  <p className="text-xs text-gray-700">
+                    <strong>Lịch shipper lấy:</strong> {selectedOrder.return_request.pickup_date} (
+                    {selectedOrder.return_request.pickup_time_slot}) ·{' '}
+                    {selectedOrder.return_request.pickup_address}
+                  </p>
+                )}
+                {selectedOrder.return_request.bank_account_number && (
+                  <p className="text-xs text-gray-700">
+                    <strong>Tài khoản hoàn tiền:</strong> {selectedOrder.return_request.bank_name} ·{' '}
+                    {selectedOrder.return_request.bank_account_number} ·{' '}
+                    {selectedOrder.return_request.bank_account_holder}
+                  </p>
+                )}
+                {selectedOrder.return_request.refund_amount != null && (
+                  <p className="text-xs text-emerald-700 font-semibold">
+                    Đã hoàn tiền: {formatVnd(selectedOrder.return_request.refund_amount)}
+                    {selectedOrder.return_request.refund_note
+                      ? ` (${selectedOrder.return_request.refund_note})`
+                      : ''}
+                  </p>
+                )}
+
+                {/* Các nút chuyển bước xử lý hoàn hàng cho Admin */}
+                <div className="flex flex-wrap gap-2 pt-2">
+                  {selectedOrder.return_request.return_status === 'REQUESTED' && (
+                    <>
+                      <AdminButton
+                        type="button"
+                        size="sm"
+                        onClick={() =>
+                          setConfirmReturnAction({
+                            kind: 'approve',
+                            ret: selectedOrder.return_request!,
+                            orderCode: selectedOrder.order_code,
+                          })
+                        }
+                      >
+                        Đồng ý hoàn hàng
+                      </AdminButton>
+                      <AdminButton
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setRejectTarget({
+                            ret: selectedOrder.return_request!,
+                            orderCode: selectedOrder.order_code,
+                          })
+                          setRejectReason('')
+                        }}
+                      >
+                        Từ chối hoàn hàng
+                      </AdminButton>
+                    </>
+                  )}
+
+                  {selectedOrder.return_request.return_status === 'PICKUP_SCHEDULED' && (
+                    <AdminButton
+                      type="button"
+                      size="sm"
+                      onClick={() =>
+                        setConfirmReturnAction({
+                          kind: 'picked_up',
+                          ret: selectedOrder.return_request!,
+                          orderCode: selectedOrder.order_code,
+                        })
+                      }
+                    >
+                      Xác nhận Shipper đã lấy hàng
+                    </AdminButton>
+                  )}
+
+                  {selectedOrder.return_request.return_status === 'PICKED_UP' && (
+                    <AdminButton
+                      type="button"
+                      size="sm"
+                      onClick={() =>
+                        setConfirmReturnAction({
+                          kind: 'received',
+                          ret: selectedOrder.return_request!,
+                          orderCode: selectedOrder.order_code,
+                        })
+                      }
+                    >
+                      Hoàn hàng thành công (Nhận lại kho)
+                    </AdminButton>
+                  )}
+
+                  {selectedOrder.return_request.return_status === 'RECEIVED' && (
+                    <AdminButton
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        setRefundTarget({
+                          ret: selectedOrder.return_request!,
+                          order: selectedOrder,
+                        })
+                        setRefundAmount(String(Math.round(selectedOrder.total_amount)))
+                        setRefundNote('')
+                      }}
+                    >
+                      Hoàn tiền cho khách
+                    </AdminButton>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div className="divide-y divide-gray-100 border border-gray-200 rounded">
               {selectedOrder.items.map((item) => (
@@ -320,6 +576,152 @@ export function OrderManagementPage() {
               <span className="text-[#7f0019]">{formatVnd(selectedOrder.total_amount)}</span>
             </div>
           </div>
+        )}
+      </AdminModal>
+
+      {/* Modal xác nhận duyệt / lấy hàng / nhận hàng về kho */}
+      <AdminModal
+        open={Boolean(confirmReturnAction)}
+        onClose={() => !returnActionLoading && setConfirmReturnAction(null)}
+        title={
+          confirmReturnAction?.kind === 'approve'
+            ? `Xác nhận đồng ý hoàn hàng (${confirmReturnAction.orderCode})`
+            : confirmReturnAction?.kind === 'picked_up'
+              ? `Xác nhận Shipper đã lấy hàng (${confirmReturnAction.orderCode})`
+              : `Xác nhận Hoàn hàng thành công (${confirmReturnAction?.orderCode || ''})`
+        }
+        description="Hành động này sẽ cập nhật trạng thái xử lý hoàn hàng của đơn."
+      >
+        {confirmReturnAction && (
+          <div className="space-y-4 text-sm">
+            <p className="text-gray-700 leading-relaxed">
+              {confirmReturnAction.kind === 'approve' &&
+                'Bạn có chắc chắn đồng ý cho khách hàng hoàn hàng đơn này? Sau khi duyệt, khách hàng sẽ có đúng 168 giờ (7 ngày) để cập nhật địa chỉ và lịch shipper đến lấy hàng.'}
+              {confirmReturnAction.kind === 'picked_up' &&
+                'Xác nhận shipper đã lấy được hàng hoàn từ khách? Từ bước này khách hàng sẽ không thể tự hủy yêu cầu hoàn hàng nữa.'}
+              {confirmReturnAction.kind === 'received' &&
+                'Xác nhận cửa hàng đã nhận lại đầy đủ hàng trả về? Hệ thống sẽ tự động cộng hoàn số lượng sản phẩm trong đơn vào kho ngay lập tức.'}
+            </p>
+            <div className="flex justify-end gap-2">
+              <AdminButton
+                type="button"
+                variant="ghost"
+                disabled={returnActionLoading}
+                onClick={() => setConfirmReturnAction(null)}
+              >
+                Hủy
+              </AdminButton>
+              <AdminButton
+                type="button"
+                disabled={returnActionLoading}
+                onClick={handleConfirmReturnSubmit}
+              >
+                {returnActionLoading ? 'Đang xử lý...' : 'Xác nhận'}
+              </AdminButton>
+            </div>
+          </div>
+        )}
+      </AdminModal>
+
+      {/* Modal từ chối hoàn hàng bắt buộc nhập lý do */}
+      <AdminModal
+        open={Boolean(rejectTarget)}
+        onClose={() => !returnActionLoading && setRejectTarget(null)}
+        title={`Từ chối hoàn hàng (${rejectTarget?.orderCode || ''})`}
+        description="Vui lòng nhập lý do từ chối để thông báo rõ cho khách hàng."
+      >
+        <form onSubmit={handleRejectSubmit} className="space-y-4 text-sm">
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">
+              Lý do từ chối hoàn hàng *
+            </label>
+            <textarea
+              rows={3}
+              required
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Ví dụ: Sản phẩm đã qua sử dụng / quá hạn đổi trả..."
+              className="w-full px-3 py-2 border border-gray-300 rounded text-sm outline-none focus:border-gray-900"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <AdminButton
+              type="button"
+              variant="ghost"
+              disabled={returnActionLoading}
+              onClick={() => setRejectTarget(null)}
+            >
+              Hủy
+            </AdminButton>
+            <AdminButton type="submit" disabled={returnActionLoading}>
+              {returnActionLoading ? 'Đang xử lý...' : 'Xác nhận từ chối'}
+            </AdminButton>
+          </div>
+        </form>
+      </AdminModal>
+
+      {/* Modal nhập số tiền hoàn trả */}
+      <AdminModal
+        open={Boolean(refundTarget)}
+        onClose={() => !returnActionLoading && setRefundTarget(null)}
+        title={`Hoàn tiền đơn hàng (${refundTarget?.order.order_code || ''})`}
+        description="Nhập số tiền thực hoàn và ghi chú chuyển khoản (có thể trừ phí ship nếu có)."
+      >
+        {refundTarget && (
+          <form onSubmit={handleRefundSubmit} className="space-y-4 text-sm">
+            <div className="bg-gray-50 p-3 rounded text-xs space-y-1">
+              <p>
+                <strong>Tổng giá trị đơn:</strong> {formatVnd(refundTarget.order.total_amount)}
+              </p>
+              <p>
+                <strong>Tài khoản khách nhận tiền:</strong> {refundTarget.ret.bank_name || '—'} ·{' '}
+                {refundTarget.ret.bank_account_number || '—'} ·{' '}
+                {refundTarget.ret.bank_account_holder || '—'}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Số tiền hoàn (VNĐ) *
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={refundTarget.order.total_amount}
+                required
+                value={refundAmount}
+                onChange={(e) => setRefundAmount(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded text-sm outline-none focus:border-gray-900"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Ghi chú hoàn tiền (mã giao dịch, lý do trừ phí...)
+              </label>
+              <textarea
+                rows={2}
+                value={refundNote}
+                onChange={(e) => setRefundNote(e.target.value)}
+                placeholder="VD: Đã chuyển khoản qua Vietcombank (mã GD ...)"
+                className="w-full px-3 py-2 border border-gray-300 rounded text-sm outline-none focus:border-gray-900"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <AdminButton
+                type="button"
+                variant="ghost"
+                disabled={returnActionLoading}
+                onClick={() => setRefundTarget(null)}
+              >
+                Hủy
+              </AdminButton>
+              <AdminButton type="submit" disabled={returnActionLoading}>
+                {returnActionLoading ? 'Đang xử lý...' : 'Xác nhận đã hoàn tiền'}
+              </AdminButton>
+            </div>
+          </form>
         )}
       </AdminModal>
     </div>

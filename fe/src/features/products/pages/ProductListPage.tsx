@@ -34,12 +34,20 @@ export function ProductListPage() {
   useEffect(() => {
     let cancelled = false
 
+    const effectiveFilter =
+      filterType === 'new' || slug === 'new-arrivals'
+        ? 'new'
+        : filterType === 'sale' || slug === 'sale'
+          ? 'sale'
+          : undefined
+
     Promise.all([
       apiClient.get('/categories/'),
       apiClient.get('/products/', {
         params: {
           limit: 200,
           keyword: searchQuery || undefined,
+          filter: effectiveFilter,
         },
       }),
     ])
@@ -78,7 +86,7 @@ export function ProductListPage() {
     return () => {
       cancelled = true
     }
-  }, [slug, searchQuery])
+  }, [slug, searchQuery, filterType])
 
   const filteredProducts = useMemo(() => {
     const validCurrentCategoryIds = currentCategoryId

@@ -13,6 +13,7 @@ interface ProductImageUploaderProps {
   glb: string
   setGlb: (val: string) => void
   onUpload: (files: FileList | null) => void
+  onUploadGlb?: (file: File | null) => void
 }
 
 export function ProductImageUploader({
@@ -21,6 +22,7 @@ export function ProductImageUploader({
   glb,
   setGlb,
   onUpload,
+  onUploadGlb,
 }: ProductImageUploaderProps) {
   return (
     <>
@@ -61,17 +63,41 @@ export function ProductImageUploader({
       </h3>
       <label className="upload-zone compact-upload">
         <Box size={26} />
-        <strong>{glb || 'Chọn tệp .glb'}</strong>
+        <strong>{glb ? 'Đã gắn mô hình .glb (bấm để thay)' : 'Chọn tệp .glb tải lên Cloud'}</strong>
         <span>GLB · tối đa 25 MB</span>
         <input
           type="file"
           accept=".glb"
           onChange={(e) => {
-            const f = e.target.files?.[0]
-            if (f) setGlb(f.name)
+            const f = e.target.files?.[0] || null
+            if (onUploadGlb) {
+              onUploadGlb(f)
+            } else if (f) {
+              setGlb(f.name)
+            }
           }}
         />
       </label>
+      {glb && (
+        <div
+          style={{
+            marginTop: '8px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
+            fontSize: '12px',
+            color: '#4b5563',
+          }}
+        >
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            URL: {glb}
+          </span>
+          <AdminButton type="button" size="sm" variant="ghost" onClick={() => setGlb('')}>
+            Xóa
+          </AdminButton>
+        </div>
+      )}
     </>
   )
 }

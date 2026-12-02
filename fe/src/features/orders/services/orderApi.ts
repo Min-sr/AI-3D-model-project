@@ -3,6 +3,9 @@ import type {
   Order,
   OrderCheckoutResponse,
   OrderCreatePayload,
+  OrderReturn,
+  OrderReturnCreatePayload,
+  OrderReturnSchedulePayload,
   ProductReviewsSummary,
   Review,
   ReviewCreatePayload,
@@ -39,6 +42,32 @@ export const orderApi = {
 
   cancelOrder: async (orderId: number): Promise<Order> => {
     const res = await apiClient.post<Order>(`/orders/${orderId}/cancel`)
+    return res.data
+  },
+
+  requestReturn: async (
+    orderId: number,
+    payload: OrderReturnCreatePayload
+  ): Promise<OrderReturn> => {
+    const res = await apiClient.post<OrderReturn>(`/orders/${orderId}/returns`, payload)
+    return res.data
+  },
+
+  getReturn: async (orderId: number): Promise<OrderReturn> => {
+    const res = await apiClient.get<OrderReturn>(`/orders/${orderId}/returns`)
+    return res.data
+  },
+
+  scheduleReturnPickup: async (
+    returnId: number,
+    payload: OrderReturnSchedulePayload
+  ): Promise<OrderReturn> => {
+    const res = await apiClient.patch<OrderReturn>(`/returns/${returnId}/schedule`, payload)
+    return res.data
+  },
+
+  cancelReturn: async (returnId: number): Promise<OrderReturn> => {
+    const res = await apiClient.post<OrderReturn>(`/returns/${returnId}/cancel`)
     return res.data
   },
 }

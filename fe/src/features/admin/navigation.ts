@@ -8,6 +8,8 @@ import {
   PanelsTopLeft,
   FileText,
   Settings2,
+  Sparkles,
+  Bell,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -31,8 +33,10 @@ export const ADMIN_NAV: AdminNavItem[] = [
     icon: PanelsTopLeft,
     group: 'NỘI DUNG',
   },
+  { label: 'Bộ sưu tập', path: '/admin/collections', icon: Sparkles },
   { label: 'Trang nội dung', path: '/admin/pages', icon: FileText },
-  { label: 'Cài đặt', path: '/admin/settings', icon: Settings2, group: 'HỆ THỐNG' },
+  { label: 'Thông báo & Bản tin', path: '/admin/notifications', icon: Bell, group: 'HỆ THỐNG' },
+  { label: 'Cài đặt', path: '/admin/settings', icon: Settings2 },
 ]
 
 export function getAdminPageTitle(pathname: string): string {

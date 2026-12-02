@@ -44,6 +44,16 @@ async def init_db() -> None:
         await conn.run_sync(Base.metadata.create_all)
         try:
             await conn.execute(
+                text("ALTER TABLE products ADD COLUMN IF NOT EXISTS glb_url VARCHAR(500);")
+            )
+            await conn.execute(
+                text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_restored BOOLEAN NOT NULL DEFAULT FALSE;")
+            )
+        except Exception as e:
+            print(f"[Warning] Could not alter existing tables: {e}")
+
+        try:
+            await conn.execute(
                 text(
                     "CREATE INDEX IF NOT EXISTS idx_variant_embeddings_hnsw "
                     "ON product_variant_embeddings USING hnsw (embedding vector_cosine_ops);"

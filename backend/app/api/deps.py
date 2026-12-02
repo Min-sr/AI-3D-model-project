@@ -52,6 +52,27 @@ async def get_current_user(
     return user
 
 
+async def get_optional_current_user(
+    token_auth: Annotated[HTTPAuthorizationCredentials | None, Depends(security_scheme)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> User | None:
+    """Trả về User nếu có token hợp lệ và đang hoạt động; trả None nếu khách chưa đăng nhập."""
+    if not token_auth or not token_auth.credentials:
+        return None
+    payload = decode_access_token(token_auth.credentials)
+    if payload is None or payload.get("sub") is None:
+        return None
+    try:
+        user_id = int(payload["sub"])
+    except (ValueError, TypeError):
+        return None
+
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if user is None or not user.is_active:
+        return None
+    return user
+
+
 async def get_current_active_admin(
     current_user: Annotated[User, Depends(get_current_user)]
 ) -> User:

@@ -46,10 +46,12 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |       |   |-- auth.py                      # Đăng ký, xác thực email, đăng nhập JWT, /me, quên & đặt lại mật khẩu
 |   |   |       |   |-- carts.py                     # Quản lý giỏ hàng & kiểm tra tồn kho
 |   |   |       |   |-- categories.py                # CRUD danh mục sản phẩm (cây cha/con, ẩn/hiện)
-|   |   |       |   |-- orders.py                    # Đặt hàng COD/VNPAY, hủy đơn, Admin cập nhật trạng thái đơn
-|   |   |       |   |-- products.py                  # CRUD sản phẩm & biến thể, lọc/tìm kiếm, upload ảnh Cloudinary, bảng size sản phẩm
+|   |   |       |   |-- collections.py               # CRUD Bộ sưu tập Admin & xem chi tiết Bộ sưu tập /collections/{slug}
+|   |   |       |   |-- orders.py                    # Đặt hàng COD/VNPAY, hủy đơn & hoàn kho chống trùng
+|   |   |       |   |-- products.py                # CRUD sản phẩm & biến thể, lọc new/sale, upload ảnh/video/GLB Cloudinary, bảng size
+|   |   |       |   |-- returns.py                 # Quy trình Hoàn hàng / Trả tiền 168h cho Khách hàng & Admin
 |   |   |       |   |-- reviews.py                   # Đánh giá sản phẩm đã mua
-|   |   |       |   |-- site.py                      # Cài đặt cửa hàng, giao diện, CMS pages, size_chart_default & Newsletter
+|   |   |       |   |-- site.py                      # Cài đặt cửa hàng, giao diện, home-feed, CMS pages, size_chart_default & Newsletter
 |   |   |       |   |-- users.py                     # Hồ sơ cá nhân, đổi mật khẩu & Admin quản lý người dùng
 |   |   |       |   |-- wishlists.py                 # Quản lý danh sách sản phẩm yêu thích
 |   |   |       |   `-- __init__.py                  # Package endpoints v1
@@ -58,11 +60,12 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |-- core/
 |   |   |   |-- config.py                            # Đọc biến môi trường (.env): DB, JWT, Mail, Cloudinary, VNPAY, Ollama
 |   |   |   |-- database.py                          # Cấu hình Async SQLAlchemy 2.0, init_db() & auto-seed dữ liệu AI
+|   |   |   |-- rate_limit.py                        # Limiter slowapi chống spam cho Auth, Newsletter & AI Chat
 |   |   |   |-- security.py                          # Hash mật khẩu bcrypt, tạo & giải mã JWT HS256
 |   |   |   `-- __init__.py                          # Export package core
 |   |   |-- models/
 |   |   |   |-- ai.py                                # ORM AI: VectorType(1024), StyleTag, ProductAiMetadata, ProductVariantTag, ProductVariantEmbedding
-|   |   |   |-- order.py                             # ORM đơn hàng: Order, OrderItem, Review
+|   |   |   |-- order.py                             # ORM đơn hàng & hoàn trả: Order, OrderItem, OrderReturn, Review
 |   |   |   |-- product.py                           # ORM sản phẩm: Category, Product, ProductVariant, ProductImage, Cart, CartItem
 |   |   |   |-- site.py                              # ORM hệ thống: SiteSetting, CmsPage, NewsletterSubscriber
 |   |   |   |-- user.py                              # ORM tài khoản: User, Address, Wishlist
@@ -70,6 +73,7 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |-- schemas/
 |   |   |   |-- admin.py                             # Schemas Dashboard, Reports, Settings (gồm size_chart_default), CMS Pages, Newsletter
 |   |   |   |-- ai.py                                # Schemas StyleTag, ProductAiInfo, SizeChartRow, VariantTagAssignment
+|   |   |   |-- collection.py                        # Schemas Collection (Bộ sưu tập) & sắp xếp thứ tự sản phẩm
 |   |   |   |-- order.py                             # Schemas Order, Checkout, VNPAY, Review
 |   |   |   |-- product.py                           # Schemas Category, Product, ProductVariant, ProductImage, Cart
 |   |   |   |-- user.py                              # Schemas User, Auth, Token, Address
@@ -81,6 +85,7 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |   |-- email.py                             # Gửi email SMTP (xác thực tài khoản & khôi phục mật khẩu)
 |   |   |   |-- embedding_service.py                 # Load lazy BAAI/bge-m3 và sinh vector embedding 1024 chiều (L2 normalized)
 |   |   |   |-- llm_service.py                       # Gọi Ollama (muji-stylist) parse NLU JSON (có rule fallback) & tạo câu trả lời bám sát DB
+|   |   |   |-- returns.py                           # Nghiệp vụ hoàn kho chống trùng & quy trình trả hàng/hoàn tiền 168 giờ
 |   |   |   `-- size_advisor.py                      # Thuật toán tính size phù hợp nhất theo chiều cao & cân nặng từ bảng size
 |   |   |-- __init__.py                              # Package app
 |   |   `-- main.py                                  # Entrypoint FastAPI, cấu hình CORS, lifespan init_db & mount /api, /api/v1
@@ -163,6 +168,7 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |   |   |   |-- AdminHeader.tsx              # [No Code] - Dự phòng header Admin tách riêng
 |   |   |   |   |   |-- AdminModal.tsx               # Hộp thoại modal thao tác trong Admin
 |   |   |   |   |   |-- AdminSidebar.tsx             # [No Code] - Dự phòng sidebar Admin tách riêng
+|   |   |   |   |   |-- AppearanceTabs.tsx           # 5 tab cấu hình giao diện động (Banner Slider, Danh mục, Block SP, Lookbook/Tech, Footer)
 |   |   |   |   |   |-- ConnectionNote.tsx           # Banner thông báo trạng thái kết nối API
 |   |   |   |   |   |-- EntityEditor.tsx             # Adapter mở ProductModalEditor trong trang quản lý sản phẩm
 |   |   |   |   |   |-- FormField.tsx                # Wrapper nhãn và ô nhập liệu biểu mẫu Admin
@@ -175,6 +181,7 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |   |   |-- pages/
 |   |   |   |   |   |-- AppearancePage.tsx           # Cấu hình giao diện trang chủ (banner, section, footer)
 |   |   |   |   |   |-- CategoryManagementPage.tsx   # Quản lý CRUD danh mục cha/con, lọc & bật/tắt trạng thái
+|   |   |   |   |   |-- CollectionManagementPage.tsx # Quản lý Bộ sưu tập, chọn sản phẩm & sắp xếp thứ tự 1 → hết
 |   |   |   |   |   |-- DashboardPage.tsx            # Tổng quan quản trị & biểu đồ doanh thu từ API thật
 |   |   |   |   |   |-- ManagementPage.tsx           # Quản lý các trang nội dung tĩnh CMS (/admin/pages)
 |   |   |   |   |   |-- OrderManagementPage.tsx      # Quản lý, lọc & cập nhật trạng thái đơn hàng
@@ -221,8 +228,9 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |   |   |-- components/
 |   |   |   |   |   |-- BrandStorySection.tsx        # Section câu chuyện thương hiệu trang chủ (đọc site_settings)
 |   |   |   |   |   |-- CategoriesGridSection.tsx    # Lưới danh mục nổi bật trên trang chủ
-|   |   |   |   |   |-- HeroSection.tsx              # Banner hero trang chủ (đọc cấu hình appearance)
-|   |   |   |   |   |-- LookbookVideoSection.tsx     # Khu vực lookbook & video modal giới thiệu bộ sưu tập
+|   |   |   |   |   |-- HeroSection.tsx              # Banner slider trang chủ (ảnh/video, bấm tay hoặc tự chuyển ≥ 30s)
+|   |   |   |   |   |-- HomeProductCarousel.tsx      # Carousel hiển thị 4 SP + nút < > trượt tối đa 10 SP & nút Xem thêm
+|   |   |   |   |   |-- LookbookVideoSection.tsx     # Khu vực lookbook & video modal phát video thực từ Cloudinary
 |   |   |   |   |   |-- NewsletterSection.tsx        # Form đăng ký nhận bản tin qua API /newsletter/subscribe
 |   |   |   |   |   `-- TechPromoSection.tsx         # Banner giới thiệu tính năng AI Stylist & 3D Try-On
 |   |   |   |   |-- hooks/
@@ -233,7 +241,8 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |   |       `-- PlaceholderPage.tsx          # Hiển thị nội dung trang CMS theo slug (hoặc thông báo sắp ra mắt)
 |   |   |   |-- orders/
 |   |   |   |   |-- components/
-|   |   |   |   |   `-- .gitkeep                     # [No Code] - Dự phòng component đơn hàng
+|   |   |   |   |   |-- OrderReturnSection.tsx     # Form yêu cầu hoàn hàng, hẹn shipper trong 168h (countdown), nhập TK hoàn tiền & hủy yêu cầu
+|   |   |   |   |   `-- .gitkeep                     # [No Code] - Giữ thư mục components đơn hàng
 |   |   |   |   |-- pages/
 |   |   |   |   |   |-- CheckoutPage.tsx             # Trang đặt hàng, chọn địa chỉ & phương thức COD/VNPAY
 |   |   |   |   |   |-- OrderDetailPage.tsx          # Xem chi tiết đơn hàng, hủy đơn & đánh giá sản phẩm
@@ -254,6 +263,7 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |   |   |-- data/
 |   |   |   |   |   `-- mockProducts.ts              # Dữ liệu sản phẩm mẫu dự phòng offline
 |   |   |   |   |-- pages/
+|   |   |   |   |   |-- CollectionDetailPage.tsx     # Trang hiển thị toàn bộ sản phẩm Bộ sưu tập (/collections/:slug) có lọc giá & size
 |   |   |   |   |   |-- ProductDetailPage.tsx        # Trang chi tiết sản phẩm (chọn màu/size, bảng size AI, thêm giỏ, reviews)
 |   |   |   |   |   `-- ProductListPage.tsx          # Trang danh sách, tìm kiếm & lọc sản phẩm
 |   |   |   |   |-- services/
@@ -351,10 +361,12 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
    # Windows: .\venv\Scripts\activate  |  Linux/macOS: source venv/bin/activate
    pip install -r requirements.txt
    cp .env.example .env
+   # Nhớ điền DB, SECRET_KEY, MAIL_* và CLOUDINARY_* trong backend/.env trước khi chạy
    python seed.py
    python seed_embeddings.py
    uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
    ```
+   *(Lưu ý khi chạy Production: đổi `ENVIRONMENT=production` trong `.env` và bỏ `--reload` ở lệnh `uvicorn`).*
 3. **Ollama Model (`muji-stylist`)**:
    - Cài [Ollama](https://ollama.com/download), đặt file `muji-stylist-qwen2.5-0.5b-q8_0.gguf` vào `backend/training/outputs/` (hoặc train lại theo [backend/training/README.md](backend/training/README.md)), rồi chạy:
    ```bash
@@ -368,3 +380,9 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
    npm install
    npm run dev
    ```
+
+### 3. Tài khoản test mặc định (sau khi chạy `python backend/seed.py`)
+| Vai trò | Email | Mật khẩu | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| **Admin** | `admin@muji.com` | `admin123` | Truy cập trang quản trị `/admin` |
+| **Khách hàng** | `customer@muji.com` | `123456` | Đã xác thực email sẵn để test mua hàng / VNPAY |

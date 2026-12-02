@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_active_admin, get_current_user, get_db
 from app.core.config import settings
-from app.models.order import Order, OrderItem, Review
+from app.models.order import Order, OrderItem, OrderReturn, Review
 from app.models.product import Cart, CartItem, Product, ProductVariant
 from app.models.user import Address, User
 from app.schemas.order import (
@@ -22,6 +22,14 @@ from app.schemas.order import (
     OrderStatusUpdate,
     VnpayCallbackRequest,
 )
+from app.services.notifications import add_admin_notification
+from app.services.returns import (
+    find_variant_for_update,
+    lazy_expire_returns,
+    restore_order_stock_once,
+)
+
+LOW_STOCK_THRESHOLD = 5
 
 router = APIRouter(prefix="/orders", tags=["Orders"])
 
@@ -75,26 +83,16 @@ def _build_vnpay_payment_url(order: Order, client_ip: str = "127.0.0.1") -> str:
     )
 
 
-async def _find_variant_for_update(
-    db: AsyncSession,
-    product_id: int,
-    size: str | None,
-    color: str | None,
-) -> ProductVariant | None:
+async def _load_order_full(db: AsyncSession, order_id: int) -> Order | None:
     stmt = (
-        select(ProductVariant)
-        .where(ProductVariant.product_id == product_id)
-        .with_for_update()
+        select(Order)
+        .where(Order.id == order_id)
+        .options(selectinload(Order.items), selectinload(Order.return_request))
     )
-    if size is not None:
-        stmt = stmt.where(ProductVariant.size == size)
-    if color is not None:
-        stmt = stmt.where(ProductVariant.color == color)
-
-    variants = (await db.execute(stmt)).scalars().all()
-    if len(variants) != 1:
-        return None
-    return variants[0]
+    order = (await db.execute(stmt)).scalar_one_or_none()
+    if order and order.return_request:
+        await lazy_expire_returns(db, [order.return_request])
+    return order
 
 
 async def _attach_review_flags(db: AsyncSession, orders: list[Order], user_id: int) -> None:
@@ -154,6 +152,7 @@ async def create_order(
 
     # 3. Kiểm tra & trừ tồn kho atomic, tính lại giá trên server
     order_items_to_create: list[OrderItem] = []
+    low_stock_alerts: list[tuple[str, str, str, int]] = []
     total_amount = 0.0
 
     for cart_item in cart.items:
@@ -164,7 +163,7 @@ async def create_order(
                 detail=f"Sản phẩm '{product.name if product else cart_item.product_id}' hiện đã ngừng kinh doanh.",
             )
 
-        variant = await _find_variant_for_update(
+        variant = await find_variant_for_update(
             db,
             product_id=cart_item.product_id,
             size=cart_item.size,
@@ -182,6 +181,8 @@ async def create_order(
             )
 
         variant.stock -= cart_item.quantity
+        if variant.stock <= LOW_STOCK_THRESHOLD:
+            low_stock_alerts.append((product.name, cart_item.color, cart_item.size, variant.stock))
 
         unit_price = _calculate_unit_price(product)
         subtotal = unit_price * cart_item.quantity
@@ -228,13 +229,25 @@ async def create_order(
 
     # Xóa sạch cart_items trong cùng transaction
     await db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
+    add_admin_notification(
+        db,
+        event_type="NEW_ORDER",
+        title=f"Đơn hàng mới #{order_code}",
+        message=f"Khách hàng {receiver_name} đặt đơn trị giá {int(round(total_amount)):,}đ ({payload.payment_method}).",
+        link="/admin/orders",
+    )
+    for prod_name, col, sz, rem in low_stock_alerts:
+        add_admin_notification(
+            db,
+            event_type="LOW_STOCK",
+            title=f"Tồn kho thấp: {prod_name} ({col}/{sz})",
+            message=f"Biến thể {col}/{sz} của sản phẩm '{prod_name}' chỉ còn {rem} sản phẩm trong kho.",
+            link="/admin/products",
+        )
     await db.commit()
 
-    order = (
-        await db.execute(
-            select(Order).where(Order.id == new_order.id).options(selectinload(Order.items))
-        )
-    ).scalar_one()
+    order = await _load_order_full(db, new_order.id)
+    assert order is not None
     await _attach_review_flags(db, [order], current_user.id)
 
     payment_url = None
@@ -254,7 +267,7 @@ async def vnpay_callback(
     stmt = (
         select(Order)
         .where(Order.id == payload.order_id, Order.user_id == current_user.id)
-        .options(selectinload(Order.items))
+        .options(selectinload(Order.items), selectinload(Order.return_request))
     )
     order = (await db.execute(stmt)).scalar_one_or_none()
     if not order:
@@ -268,8 +281,20 @@ async def vnpay_callback(
         await _attach_review_flags(db, [order], current_user.id)
         return order
 
+    if not settings.VNPAY_ALLOW_MOCK:
+        if not settings.VNPAY_HASH_SECRET:
+            raise HTTPException(
+                status_code=500,
+                detail="Chưa cấu hình VNPAY_HASH_SECRET cho cổng thanh toán thật.",
+            )
+        if not payload.vnp_params:
+            raise HTTPException(
+                status_code=400,
+                detail="Thiếu dữ liệu chữ ký xác thực từ VNPAY (vnp_params).",
+            )
+
     is_paid = payload.success
-    if settings.VNPAY_HASH_SECRET and payload.vnp_params:
+    if payload.vnp_params and settings.VNPAY_HASH_SECRET:
         params = dict(payload.vnp_params)
         received_hash = params.pop("vnp_SecureHash", "")
         params.pop("vnp_SecureHashType", None)
@@ -279,21 +304,35 @@ async def vnpay_callback(
             query_string.encode("utf-8"),
             hashlib.sha512,
         ).hexdigest()
-        if not hmac.compare_digest(received_hash.lower(), expected_hash.lower()):
+        if not received_hash or not hmac.compare_digest(received_hash.lower(), expected_hash.lower()):
             raise HTTPException(status_code=400, detail="Chữ ký VNPAY không hợp lệ.")
+        if params.get("vnp_TxnRef") and params.get("vnp_TxnRef") != order.vnpay_txn_ref:
+            raise HTTPException(status_code=400, detail="Mã giao dịch VNPAY không khớp.")
+        expected_amount = int(round(float(order.total_amount) * 100))
+        try:
+            vnp_amount = int(params.get("vnp_Amount", "-1"))
+        except ValueError:
+            vnp_amount = -1
+        if vnp_amount != expected_amount:
+            raise HTTPException(status_code=400, detail="Số tiền xác thực VNPAY không khớp với đơn hàng.")
         is_paid = params.get("vnp_ResponseCode") == "00"
+    elif not settings.VNPAY_ALLOW_MOCK:
+        raise HTTPException(status_code=400, detail="Không thể xác thực giao dịch VNPAY.")
 
     if is_paid:
+        if order.status == "CANCELLED":
+            raise HTTPException(status_code=400, detail="Đơn hàng đã bị hủy trước đó.")
         order.payment_status = "PAID"
         order.paid_at = datetime.now(timezone.utc)
     else:
         order.payment_status = "FAILED"
+        if order.status != "CANCELLED":
+            await restore_order_stock_once(db, order)
+            order.status = "CANCELLED"
 
     await db.commit()
-    await db.refresh(order)
-    order = (
-        await db.execute(select(Order).where(Order.id == order.id).options(selectinload(Order.items)))
-    ).scalar_one()
+    order = await _load_order_full(db, order.id)
+    assert order is not None
     await _attach_review_flags(db, [order], current_user.id)
     return order
 
@@ -307,14 +346,19 @@ async def list_my_orders(
     stmt = (
         select(Order)
         .where(Order.user_id == current_user.id)
-        .options(selectinload(Order.items))
+        .options(selectinload(Order.items), selectinload(Order.return_request))
         .order_by(Order.created_at.desc())
     )
-    if status_filter and status_filter != "ALL":
+    if status_filter == "RETURN":
+        stmt = stmt.join(OrderReturn, OrderReturn.order_id == Order.id)
+    elif status_filter and status_filter != "ALL":
         stmt = stmt.where(Order.status == status_filter)
 
-    orders = (await db.execute(stmt)).scalars().all()
-    await _attach_review_flags(db, list(orders), current_user.id)
+    orders = list((await db.execute(stmt)).scalars().all())
+    active_returns = [o.return_request for o in orders if o.return_request is not None]
+    if active_returns:
+        await lazy_expire_returns(db, active_returns)
+    await _attach_review_flags(db, orders, current_user.id)
     return orders
 
 
@@ -327,8 +371,14 @@ async def admin_list_orders(
     status_filter: Optional[str] = Query(None, alias="status"),
     keyword: Optional[str] = Query(None),
 ):
-    stmt = select(Order).options(selectinload(Order.items)).order_by(Order.created_at.desc())
-    if status_filter and status_filter != "ALL":
+    stmt = (
+        select(Order)
+        .options(selectinload(Order.items), selectinload(Order.return_request))
+        .order_by(Order.created_at.desc())
+    )
+    if status_filter == "RETURN":
+        stmt = stmt.join(OrderReturn, OrderReturn.order_id == Order.id)
+    elif status_filter and status_filter != "ALL":
         stmt = stmt.where(Order.status == status_filter)
     if keyword and keyword.strip():
         kw = f"%{keyword.strip().lower()}%"
@@ -339,7 +389,10 @@ async def admin_list_orders(
                 func.lower(Order.phone).like(kw),
             )
         )
-    orders = (await db.execute(stmt)).scalars().all()
+    orders = list((await db.execute(stmt)).scalars().all())
+    active_returns = [o.return_request for o in orders if o.return_request is not None]
+    if active_returns:
+        await lazy_expire_returns(db, active_returns)
     return orders
 
 
@@ -351,7 +404,11 @@ async def admin_update_order_status(
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     order = (
-        await db.execute(select(Order).where(Order.id == order_id).options(selectinload(Order.items)))
+        await db.execute(
+            select(Order)
+            .where(Order.id == order_id)
+            .options(selectinload(Order.items), selectinload(Order.return_request))
+        )
     ).scalar_one_or_none()
     if not order:
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng.")
@@ -359,13 +416,15 @@ async def admin_update_order_status(
     if order.status == "CANCELLED" and payload.status != "CANCELLED":
         raise HTTPException(status_code=400, detail="Không thể khôi phục đơn hàng đã hủy.")
 
-    # Hoàn kho nếu Admin chuyển từ trạng thái khác sang CANCELLED
-    if payload.status == "CANCELLED" and order.status != "CANCELLED":
-        for item in order.items:
-            if item.product_id is not None:
-                variant = await _find_variant_for_update(db, item.product_id, item.size, item.color)
-                if variant:
-                    variant.stock += item.quantity
+    if order.status == "COMPLETED" and payload.status == "CANCELLED":
+        raise HTTPException(
+            status_code=400,
+            detail="Đơn đã Hoàn thành không thể hủy trực tiếp; vui lòng xử lý qua quy trình Hoàn hàng / Trả tiền.",
+        )
+
+    # Hoàn kho nếu Admin hủy đơn chưa hoàn thành (PENDING hoặc SHIPPING)
+    if payload.status == "CANCELLED" and order.status in ("PENDING", "SHIPPING"):
+        await restore_order_stock_once(db, order)
 
     order.status = payload.status
     if payload.status == "COMPLETED" and order.payment_method == "COD" and order.payment_status != "PAID":
@@ -373,9 +432,8 @@ async def admin_update_order_status(
         order.paid_at = datetime.now(timezone.utc)
 
     await db.commit()
-    order = (
-        await db.execute(select(Order).where(Order.id == order_id).options(selectinload(Order.items)))
-    ).scalar_one()
+    order = await _load_order_full(db, order_id)
+    assert order is not None
     return order
 
 
@@ -385,8 +443,7 @@ async def get_order_detail(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    stmt = select(Order).where(Order.id == order_id).options(selectinload(Order.items))
-    order = (await db.execute(stmt)).scalar_one_or_none()
+    order = await _load_order_full(db, order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng.")
 
@@ -406,7 +463,7 @@ async def cancel_my_order(
     stmt = (
         select(Order)
         .where(Order.id == order_id, Order.user_id == current_user.id)
-        .options(selectinload(Order.items))
+        .options(selectinload(Order.items), selectinload(Order.return_request))
     )
     order = (await db.execute(stmt)).scalar_one_or_none()
     if not order:
@@ -415,17 +472,18 @@ async def cancel_my_order(
     if order.status != "PENDING":
         raise HTTPException(status_code=400, detail="Chỉ có thể hủy đơn hàng đang ở trạng thái Chờ duyệt.")
 
-    for item in order.items:
-        if item.product_id is not None:
-            variant = await _find_variant_for_update(db, item.product_id, item.size, item.color)
-            if variant:
-                variant.stock += item.quantity
-
+    await restore_order_stock_once(db, order)
     order.status = "CANCELLED"
+    add_admin_notification(
+        db,
+        event_type="ORDER_CANCELLED",
+        title=f"Khách hủy đơn #{order.order_code}",
+        message=f"Đơn hàng #{order.order_code} đã được khách hàng hủy và tự động hoàn kho.",
+        link="/admin/orders",
+    )
     await db.commit()
 
-    order = (
-        await db.execute(select(Order).where(Order.id == order_id).options(selectinload(Order.items)))
-    ).scalar_one()
+    order = await _load_order_full(db, order_id)
+    assert order is not None
     await _attach_review_flags(db, [order], current_user.id)
     return order

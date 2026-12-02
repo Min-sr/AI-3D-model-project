@@ -42,7 +42,7 @@ export function VnpaySandboxPage() {
           message:
             order.payment_status === 'PAID'
               ? `Đơn hàng ${order.order_code} đã được thanh toán qua VNPAY.`
-              : `Giao dịch VNPAY cho đơn ${order.order_code} không thành công.`,
+              : `Giao dịch VNPAY cho đơn ${order.order_code} không thành công. Đơn đã được hủy và hoàn lại tồn kho.`,
         })
         navigate(`/account/orders/${order.id}`, { replace: true })
       })
@@ -75,7 +75,7 @@ export function VnpaySandboxPage() {
         title: success ? 'Thanh toán thành công' : 'Thanh toán bị hủy',
         message: success
           ? `Đơn hàng ${order.order_code} đã chuyển sang trạng thái Đã thanh toán.`
-          : `Giao dịch VNPAY cho đơn ${order.order_code} thất bại. Bạn có thể thanh toán lại trong chi tiết đơn hàng.`,
+          : `Giao dịch VNPAY cho đơn ${order.order_code} thất bại. Đơn đã tự động hủy và hoàn lại tồn kho.`,
       })
       navigate(`/account/orders/${order.id}`, { replace: true })
     } catch (err: any) {

@@ -1,37 +1,105 @@
 import { useEffect, useState } from 'react'
-import { Eye, Globe, Check, ImagePlus, X, Loader2 } from 'lucide-react'
+import { Eye, Globe, Loader2 } from 'lucide-react'
 import { PageHeading } from '../components/PageHeading'
 import { AdminButton } from '../components/AdminButton'
-import { FormField } from '../components/FormField'
-import { INSPIRATION_IMAGE } from '../types/admin.types'
-import { adminApi } from '../services/adminApi'
+import {
+  CategoryShowcaseTab,
+  FooterEditorTab,
+  HeroSlidesTab,
+  HomeBlocksTab,
+  LookbookAndTechTab,
+} from '../components/AppearanceTabs'
+import {
+  adminApi,
+  type CategoryItem,
+  type CategoryShowcaseItem,
+  type CmsPageItem,
+  type CollectionSummaryItem,
+  type FooterColumnConfig,
+  type HeroSlideItem,
+  type HomeBlockConfig,
+  type LookbookMediaItem,
+  type TechPromoCardConfig,
+} from '../services/adminApi'
 
-const TABS = ['Banner trang chủ', 'Các section', 'Footer & liên hệ'] as const
+const TABS = [
+  'Banner trang chủ',
+  'Danh mục Phong cách',
+  'Block Sản phẩm (3–10)',
+  'Lookbook & Công nghệ',
+  'Footer & Liên kết',
+] as const
+
+const DEFAULT_TECH_CARD: TechPromoCardConfig = {
+  enabled: true,
+  badge: 'AI-Powered',
+  title: 'AI Stylist',
+  description: 'Gợi ý phối đồ & tư vấn size từ kho hàng thật.',
+  image_url: 'https://images.unsplash.com/photo-1506152983158-b4a74a01c721?w=900&q=80',
+  cta_text: 'Khám phá ngay',
+  cta_link: '/products',
+}
 
 export function AppearancePage() {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Banner trang chủ')
   const [preview, setPreview] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [uploading, setUploading] = useState(false)
   const [notice, setNotice] = useState('')
 
-  // Banner
-  const [eyebrow, setEyebrow] = useState('')
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [ctaText, setCtaText] = useState('')
-  const [ctaLink, setCtaLink] = useState('')
-  const [image, setImage] = useState('')
-  const [bannerEnabled, setBannerEnabled] = useState(true)
+  const [categories, setCategories] = useState<CategoryItem[]>([])
+  const [collections, setCollections] = useState<CollectionSummaryItem[]>([])
+  const [cmsPages, setCmsPages] = useState<CmsPageItem[]>([])
 
-  // Section
+  // 1. Hero slides
+  const [heroEnabled, setHeroEnabled] = useState(true)
+  const [heroAutoplay, setHeroAutoplay] = useState(false)
+  const [heroInterval, setHeroInterval] = useState(35)
+  const [heroSlides, setHeroSlides] = useState<HeroSlideItem[]>([])
+
+  // 2. Category showcase
+  const [showcaseEnabled, setShowcaseEnabled] = useState(true)
+  const [showcaseEyebrow, setShowcaseEyebrow] = useState('Danh mục')
+  const [showcaseHeading, setShowcaseHeading] = useState('Phong cách của bạn')
+  const [showcaseItems, setShowcaseItems] = useState<CategoryShowcaseItem[]>([])
+
+  // 3. Home blocks (3-10)
+  const [homeBlocks, setHomeBlocks] = useState<HomeBlockConfig[]>([])
+
+  // 4. Lookbook, Brand Story & Tech Promo
+  const [lookbook, setLookbook] = useState<{
+    enabled: boolean
+    eyebrow: string
+    title: string
+    cover_image_url: string
+    video_url: string
+    slides: LookbookMediaItem[]
+  }>({
+    enabled: true,
+    eyebrow: 'Lookbook',
+    title: 'Thu Đông 2026',
+    cover_image_url: '',
+    video_url: '',
+    slides: [],
+  })
   const [sectionTitle, setSectionTitle] = useState('')
   const [sectionContent, setSectionContent] = useState('')
-  const [displayOrder, setDisplayOrder] = useState(1)
   const [sectionEnabled, setSectionEnabled] = useState(true)
+  const [techPromo, setTechPromo] = useState<{
+    enabled: boolean
+    eyebrow: string
+    heading: string
+    ai_card: TechPromoCardConfig
+    tryon_card: TechPromoCardConfig
+  }>({
+    enabled: true,
+    eyebrow: 'Công nghệ thời trang',
+    heading: 'Trải nghiệm thế hệ tiếp theo',
+    ai_card: DEFAULT_TECH_CARD,
+    tryon_card: { ...DEFAULT_TECH_CARD, badge: '3D Experience', title: '3D Try-On' },
+  })
 
-  // Footer
+  // 5. Footer & columns
   const [footerNote, setFooterNote] = useState('')
   const [contactEmail, setContactEmail] = useState('')
   const [contactPhone, setContactPhone] = useState('')
@@ -39,33 +107,83 @@ export function AppearancePage() {
   const [facebook, setFacebook] = useState('')
   const [instagram, setInstagram] = useState('')
   const [tiktok, setTiktok] = useState('')
+  const [footerColumns, setFooterColumns] = useState<FooterColumnConfig[]>([])
 
   useEffect(() => {
     let cancelled = false
-    adminApi
-      .getAdminSettings()
-      .then((res) => {
+    Promise.all([
+      adminApi.getAdminSettings(),
+      adminApi.getCategories(false),
+      adminApi.getCollections(),
+      adminApi.getPages(true),
+    ])
+      .then(([res, cats, cols, pages]) => {
         if (cancelled) return
-        setEyebrow(res.appearance_banner.eyebrow || '')
-        setTitle(res.appearance_banner.title || '')
-        setDescription(res.appearance_banner.description || '')
-        setCtaText(res.appearance_banner.cta_text || '')
-        setCtaLink(res.appearance_banner.cta_link || '')
-        setImage(res.appearance_banner.image_url || '')
-        setBannerEnabled(res.appearance_banner.enabled ?? true)
+        setCategories(cats)
+        setCollections(cols)
+        setCmsPages(pages)
 
-        setSectionTitle(res.appearance_sections.section_title || '')
-        setSectionContent(res.appearance_sections.section_content || '')
-        setDisplayOrder(res.appearance_sections.display_order ?? 1)
-        setSectionEnabled(res.appearance_sections.enabled ?? true)
+        const h = res.appearance_hero_slides
+        setHeroEnabled(h?.enabled ?? res.appearance_banner?.enabled ?? true)
+        setHeroAutoplay(h?.autoplay ?? false)
+        setHeroInterval(Math.max(30, h?.interval_seconds ?? 35))
+        setHeroSlides(
+          h?.slides?.length
+            ? h.slides
+            : [
+                {
+                  id: 'hero-1',
+                  enabled: true,
+                  media_type: 'image',
+                  media_url: res.appearance_banner?.image_url || '',
+                  eyebrow: res.appearance_banner?.eyebrow || '',
+                  title: res.appearance_banner?.title || '',
+                  description: res.appearance_banner?.description || '',
+                  cta_text: res.appearance_banner?.cta_text || '',
+                  cta_link: res.appearance_banner?.cta_link || '',
+                },
+              ]
+        )
 
-        setFooterNote(res.appearance_footer.footer_note || '')
-        setContactEmail(res.appearance_footer.contact_email || '')
-        setContactPhone(res.appearance_footer.contact_phone || '')
-        setAddress(res.appearance_footer.address || '')
-        setFacebook(res.appearance_footer.facebook || '')
-        setInstagram(res.appearance_footer.instagram || '')
-        setTiktok(res.appearance_footer.tiktok || '')
+        const sc = res.appearance_category_showcase
+        setShowcaseEnabled(sc?.enabled ?? true)
+        setShowcaseEyebrow(sc?.eyebrow || 'Danh mục')
+        setShowcaseHeading(sc?.heading || 'Phong cách của bạn')
+        setShowcaseItems(sc?.items || [])
+
+        setHomeBlocks(res.appearance_home_blocks?.blocks || [])
+
+        const lb = res.appearance_lookbook
+        setLookbook({
+          enabled: lb?.enabled ?? true,
+          eyebrow: lb?.eyebrow || 'Lookbook',
+          title: lb?.title || 'Thu Đông 2026',
+          cover_image_url: lb?.cover_image_url || '',
+          video_url: lb?.video_url || '',
+          slides: lb?.slides || [],
+        })
+
+        setSectionTitle(res.appearance_sections?.section_title || '')
+        setSectionContent(res.appearance_sections?.section_content || '')
+        setSectionEnabled(res.appearance_sections?.enabled ?? true)
+
+        const tp = res.appearance_tech_promo
+        setTechPromo({
+          enabled: tp?.enabled ?? true,
+          eyebrow: tp?.eyebrow || 'Công nghệ thời trang',
+          heading: tp?.heading || 'Trải nghiệm thế hệ tiếp theo',
+          ai_card: tp?.ai_card || DEFAULT_TECH_CARD,
+          tryon_card: tp?.tryon_card || DEFAULT_TECH_CARD,
+        })
+
+        setFooterNote(res.appearance_footer?.footer_note || '')
+        setContactEmail(res.appearance_footer?.contact_email || '')
+        setContactPhone(res.appearance_footer?.contact_phone || '')
+        setAddress(res.appearance_footer?.address || '')
+        setFacebook(res.appearance_footer?.facebook || '')
+        setInstagram(res.appearance_footer?.instagram || '')
+        setTiktok(res.appearance_footer?.tiktok || '')
+        setFooterColumns(res.appearance_footer_columns?.columns || [])
       })
       .catch((err) => {
         console.error('Lỗi tải cấu hình giao diện:', err)
@@ -79,44 +197,98 @@ export function AppearancePage() {
     }
   }, [])
 
-  const handleUploadBanner = async (file: File) => {
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-      setNotice('Chọn ảnh JPG, PNG hoặc WebP nhỏ hơn 5 MB.')
-      return
+  const handleUploadMedia = async (
+    file: File,
+    kind: 'image' | 'video'
+  ): Promise<string | null> => {
+    const maxBytes = kind === 'video' ? 50 * 1024 * 1024 : 5 * 1024 * 1024
+    if (file.size > maxBytes) {
+      setNotice(
+        kind === 'video'
+          ? 'Video vượt quá giới hạn tối đa 50 MB.'
+          : 'Ảnh vượt quá giới hạn tối đa 5 MB.'
+      )
+      return null
     }
-    setUploading(true)
     try {
-      const url = await adminApi.uploadImage(file)
-      setImage(url)
-      setNotice('Đã upload ảnh banner lên Cloudinary!')
-    } catch (err) {
-      console.error(err)
-      setNotice('Không thể upload ảnh (hãy kiểm tra cấu hình Cloudinary trong backend/.env).')
-    } finally {
-      setUploading(false)
+      setNotice(`Đang upload ${kind === 'video' ? 'video' : 'ảnh'} lên Cloudinary...`)
+      const url =
+        kind === 'video'
+          ? await adminApi.uploadVideo(file)
+          : await adminApi.uploadImage(file)
+      setNotice('Upload thành công!')
+      return url
+    } catch (err: any) {
+      setNotice(
+        err?.response?.data?.detail ||
+          'Lỗi upload file (kiểm tra cấu hình Cloudinary trong backend/.env).'
+      )
+      return null
     }
   }
 
-  const handleSave = async (actionLabel: string) => {
-    setSaving(true)
+  const handleSave = async () => {
     setNotice('')
+    if (heroAutoplay && heroInterval < 30) {
+      setNotice('Thời gian tự động chuyển slide Banner tối thiểu phải từ 30 giây trở lên.')
+      setTab('Banner trang chủ')
+      return
+    }
+    for (let i = 0; i < showcaseItems.length; i++) {
+      if (showcaseItems[i].autoplay && showcaseItems[i].interval_seconds < 30) {
+        setNotice(
+          `Thời gian tự chuyển ảnh ở danh mục "${showcaseItems[i].title}" tối thiểu phải từ 30 giây.`
+        )
+        setTab('Danh mục Phong cách')
+        return
+      }
+    }
+    if (homeBlocks.length < 3 || homeBlocks.length > 10) {
+      setNotice('Block sản phẩm trang chủ phải có tối thiểu 3 và tối đa 10 mục.')
+      setTab('Block Sản phẩm (3–10)')
+      return
+    }
+
+    const firstSlide = heroSlides.find((s) => s.enabled) || heroSlides[0]
+
+    setSaving(true)
     try {
       await adminApi.updateAdminSettings({
         appearance_banner: {
-          eyebrow: eyebrow.trim(),
-          title: title.trim(),
-          description: description.trim(),
-          cta_text: ctaText.trim(),
-          cta_link: ctaLink.trim(),
-          image_url: image.trim(),
-          enabled: bannerEnabled,
+          eyebrow: firstSlide?.eyebrow || '',
+          title: firstSlide?.title || '',
+          description: firstSlide?.description || '',
+          cta_text: firstSlide?.cta_text || '',
+          cta_link: firstSlide?.cta_link || '',
+          image_url: firstSlide?.media_url || '',
+          enabled: heroEnabled,
+        },
+        appearance_hero_slides: {
+          enabled: heroEnabled,
+          autoplay: heroAutoplay,
+          interval_seconds: Math.max(30, heroInterval),
+          slides: heroSlides,
+        },
+        appearance_category_showcase: {
+          enabled: showcaseEnabled,
+          eyebrow: showcaseEyebrow.trim(),
+          heading: showcaseHeading.trim(),
+          items: showcaseItems,
+        },
+        appearance_home_blocks: {
+          blocks: homeBlocks,
+        },
+        appearance_lookbook: {
+          ...lookbook,
+          max_video_mb: 50,
         },
         appearance_sections: {
           section_title: sectionTitle.trim(),
           section_content: sectionContent.trim(),
-          display_order: displayOrder,
+          display_order: 1,
           enabled: sectionEnabled,
         },
+        appearance_tech_promo: techPromo,
         appearance_footer: {
           footer_note: footerNote.trim(),
           contact_email: contactEmail.trim(),
@@ -126,10 +298,24 @@ export function AppearancePage() {
           instagram: instagram.trim(),
           tiktok: tiktok.trim(),
         },
+        appearance_footer_columns: {
+          columns: footerColumns.map((c, idx) => ({
+            ...c,
+            sort_order: idx + 1,
+            links: c.links.map((lk, j) => ({ ...lk, sort_order: j + 1 })),
+          })),
+        },
       })
-      setNotice(`${actionLabel} thành công và đã lưu vào hệ thống!`)
+      setNotice('Đã lưu và xuất bản toàn bộ cấu hình giao diện trang chủ & footer!')
     } catch (err: any) {
-      setNotice(err?.response?.data?.detail || 'Lỗi khi lưu cấu hình giao diện.')
+      const detail = err?.response?.data?.detail
+      setNotice(
+        typeof detail === 'string'
+          ? detail
+          : Array.isArray(detail)
+            ? detail.map((d: any) => d.msg).join(' · ')
+            : 'Lỗi khi lưu cấu hình giao diện.'
+      )
     } finally {
       setSaving(false)
     }
@@ -140,14 +326,14 @@ export function AppearancePage() {
       <PageHeading
         eyebrow="DẤU ẤN THƯƠNG HIỆU"
         title="Giao diện website"
-        description="Tùy chỉnh Banner trang chủ, nội dung giới thiệu và thông tin Footer."
+        description="Quản lý toàn diện Banner Slider/Video, Danh mục Phong cách, Block sản phẩm (3–10), Lookbook, Tech Promo và Footer."
         actions={
           <>
             <AdminButton variant="outline" onClick={() => setPreview(!preview)}>
               <Eye />
               {preview ? 'Quay lại chỉnh sửa' : 'Xem trước'}
             </AdminButton>
-            <AdminButton onClick={() => handleSave('Xuất bản giao diện')} disabled={saving || loading}>
+            <AdminButton onClick={handleSave} disabled={saving || loading}>
               <Globe />
               {saving ? 'Đang lưu...' : 'Xuất bản'}
             </AdminButton>
@@ -179,212 +365,97 @@ export function AppearancePage() {
           <Loader2 className="animate-spin inline-block mr-2" /> Đang tải cấu hình giao diện...
         </div>
       ) : preview ? (
-        <section className="appearance-preview">
-          <span className="eyebrow">{eyebrow || 'BẢN XEM TRƯỚC BANNER'}</span>
-          {image && <img src={image} alt="Banner đã chọn" />}
-          <h1 className="text-2xl font-light mt-3 mb-2">{title || 'Chưa có tiêu đề'}</h1>
-          <p className="text-sm text-gray-500">{description}</p>
+        <section className="appearance-preview space-y-4">
+          <span className="eyebrow">BẢN XEM TRƯỚC TỔNG QUAN</span>
+          <p className="text-sm text-gray-600">
+            Banner: <strong>{heroSlides.filter((s) => s.enabled).length} slide</strong> (Autoplay:{' '}
+            {heroAutoplay ? `${heroInterval}s` : 'Bấm tay'}) · Danh mục Phong cách:{' '}
+            <strong>{showcaseItems.filter((i) => i.enabled).length} mục</strong> · Block trang chủ:{' '}
+            <strong>{homeBlocks.filter((b) => b.enabled).length} block</strong> · Cột Footer:{' '}
+            <strong>{footerColumns.filter((c) => c.enabled).length} cột</strong>.
+          </p>
+          {heroSlides[0]?.media_url && heroSlides[0].media_type === 'image' && (
+            <img src={heroSlides[0].media_url} alt="Slide 1 preview" />
+          )}
         </section>
       ) : (
-        <div className="appearance-layout">
-          <section className="appearance-form">
-            <div className="panel-heading">
-              <h2>{tab}</h2>
-              {tab !== 'Footer & liên hệ' && (
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={tab === 'Banner trang chủ' ? bannerEnabled : sectionEnabled}
-                    onChange={(e) =>
-                      tab === 'Banner trang chủ'
-                        ? setBannerEnabled(e.target.checked)
-                        : setSectionEnabled(e.target.checked)
-                    }
-                  />
-                  Hiển thị
-                </label>
-              )}
-            </div>
+        <section className="appearance-form" style={{ maxWidth: '960px' }}>
+          {tab === 'Banner trang chủ' && (
+            <HeroSlidesTab
+              enabled={heroEnabled}
+              setEnabled={setHeroEnabled}
+              autoplay={heroAutoplay}
+              setAutoplay={setHeroAutoplay}
+              intervalSeconds={heroInterval}
+              setIntervalSeconds={setHeroInterval}
+              slides={heroSlides}
+              setSlides={setHeroSlides}
+              onUploadMedia={handleUploadMedia}
+            />
+          )}
 
-            <div className="form-grid">
-              {tab === 'Banner trang chủ' && (
-                <>
-                  <FormField label="Nhãn nhỏ (Eyebrow)" wide>
-                    <input
-                      value={eyebrow}
-                      onChange={(e) => setEyebrow(e.target.value)}
-                      placeholder="Bộ sưu tập — Thu Đông 2026"
-                    />
-                  </FormField>
-                  <FormField label="Tiêu đề banner" wide>
-                    <input
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      placeholder="Mặc đơn giản. Sống ý nghĩa."
-                    />
-                  </FormField>
-                  <FormField label="Mô tả" wide>
-                    <textarea
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      rows={3}
-                      placeholder="Nhập mô tả bộ sưu tập..."
-                    />
-                  </FormField>
-                  <FormField label="Nội dung nút CTA">
-                    <input
-                      value={ctaText}
-                      onChange={(e) => setCtaText(e.target.value)}
-                      placeholder="Khám phá ngay"
-                    />
-                  </FormField>
-                  <FormField label="Đường dẫn CTA">
-                    <input
-                      value={ctaLink}
-                      onChange={(e) => setCtaLink(e.target.value)}
-                      placeholder="/category/new-arrivals"
-                    />
-                  </FormField>
-                  <FormField label="URL ảnh banner (hoặc upload bên dưới)" wide>
-                    <input
-                      value={image}
-                      onChange={(e) => setImage(e.target.value)}
-                      placeholder="https://..."
-                    />
-                  </FormField>
-                  <div className="form-field field-wide">
-                    <span>Upload ảnh banner lên Cloudinary</span>
-                    <label className="upload-zone">
-                      <ImagePlus size={26} />
-                      <strong>
-                        {uploading ? 'Đang upload...' : image ? 'Thay ảnh banner' : 'Chọn ảnh banner'}
-                      </strong>
-                      <span>JPG, PNG, WebP · tối đa 5 MB</span>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        disabled={uploading}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0]
-                          if (f) void handleUploadBanner(f)
-                        }}
-                      />
-                    </label>
-                    {image && (
-                      <div className="banner-upload-preview">
-                        <img src={image} alt="Xem trước banner" />
-                        <AdminButton variant="ghost" onClick={() => setImage('')}>
-                          <X />
-                          Gỡ ảnh
-                        </AdminButton>
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
+          {tab === 'Danh mục Phong cách' && (
+            <CategoryShowcaseTab
+              enabled={showcaseEnabled}
+              setEnabled={setShowcaseEnabled}
+              eyebrow={showcaseEyebrow}
+              setEyebrow={setShowcaseEyebrow}
+              heading={showcaseHeading}
+              setHeading={setShowcaseHeading}
+              items={showcaseItems}
+              setItems={setShowcaseItems}
+              categories={categories}
+              onUploadMedia={(f, k) => handleUploadMedia(f, k)}
+            />
+          )}
 
-              {tab === 'Các section' && (
-                <>
-                  <FormField label="Tiêu đề section" wide>
-                    <input
-                      value={sectionTitle}
-                      onChange={(e) => setSectionTitle(e.target.value)}
-                      placeholder="Thiết kế từ sự tối giản"
-                    />
-                  </FormField>
-                  <FormField label="Nội dung" wide>
-                    <textarea
-                      rows={4}
-                      value={sectionContent}
-                      onChange={(e) => setSectionContent(e.target.value)}
-                    />
-                  </FormField>
-                  <FormField label="Thứ tự hiển thị">
-                    <input
-                      type="number"
-                      min={1}
-                      value={displayOrder}
-                      onChange={(e) => setDisplayOrder(Number(e.target.value) || 1)}
-                    />
-                  </FormField>
-                </>
-              )}
+          {tab === 'Block Sản phẩm (3–10)' && (
+            <HomeBlocksTab
+              blocks={homeBlocks}
+              setBlocks={setHomeBlocks}
+              categories={categories}
+              collections={collections}
+            />
+          )}
 
-              {tab === 'Footer & liên hệ' && (
-                <>
-                  <FormField label="Nội dung giới thiệu footer" wide>
-                    <textarea
-                      rows={3}
-                      value={footerNote}
-                      onChange={(e) => setFooterNote(e.target.value)}
-                    />
-                  </FormField>
-                  <FormField label="Email liên hệ">
-                    <input
-                      type="email"
-                      value={contactEmail}
-                      onChange={(e) => setContactEmail(e.target.value)}
-                      placeholder="support@muji.vn"
-                    />
-                  </FormField>
-                  <FormField label="Số điện thoại">
-                    <input
-                      type="tel"
-                      value={contactPhone}
-                      onChange={(e) => setContactPhone(e.target.value)}
-                      placeholder="1900 1234"
-                    />
-                  </FormField>
-                  <FormField label="Địa chỉ" wide>
-                    <input
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      placeholder="Địa chỉ cửa hàng"
-                    />
-                  </FormField>
-                  <FormField label="Facebook" wide>
-                    <input
-                      type="url"
-                      value={facebook}
-                      onChange={(e) => setFacebook(e.target.value)}
-                      placeholder="https://facebook.com"
-                    />
-                  </FormField>
-                  <FormField label="Instagram" wide>
-                    <input
-                      type="url"
-                      value={instagram}
-                      onChange={(e) => setInstagram(e.target.value)}
-                      placeholder="https://instagram.com"
-                    />
-                  </FormField>
-                  <FormField label="TikTok" wide>
-                    <input
-                      type="url"
-                      value={tiktok}
-                      onChange={(e) => setTiktok(e.target.value)}
-                      placeholder="https://tiktok.com"
-                    />
-                  </FormField>
-                </>
-              )}
-            </div>
+          {tab === 'Lookbook & Công nghệ' && (
+            <LookbookAndTechTab
+              lookbook={lookbook}
+              setLookbook={setLookbook}
+              sectionTitle={sectionTitle}
+              setSectionTitle={setSectionTitle}
+              sectionContent={sectionContent}
+              setSectionContent={setSectionContent}
+              sectionEnabled={sectionEnabled}
+              setSectionEnabled={setSectionEnabled}
+              techPromo={techPromo}
+              setTechPromo={setTechPromo}
+              onUploadMedia={handleUploadMedia}
+            />
+          )}
 
-            <div className="appearance-save">
-              <AdminButton variant="outline" onClick={() => handleSave('Lưu cấu hình')} disabled={saving}>
-                <Check />
-                {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
-              </AdminButton>
-            </div>
-          </section>
-
-          <aside className="appearance-inspiration">
-            <img src={image || INSPIRATION_IMAGE} alt="Cảm hứng hình ảnh bộ sưu tập" />
-            <span className="eyebrow">XEM NHANH</span>
-            <h2>{title || 'Ít hơn, nhưng ý nghĩa hơn.'}</h2>
-            <p>{description || 'Cấu hình được lưu trực tiếp lên server và áp dụng cho trang chủ.'}</p>
-          </aside>
-        </div>
+          {tab === 'Footer & Liên kết' && (
+            <FooterEditorTab
+              footerNote={footerNote}
+              setFooterNote={setFooterNote}
+              contactEmail={contactEmail}
+              setContactEmail={setContactEmail}
+              contactPhone={contactPhone}
+              setContactPhone={setContactPhone}
+              address={address}
+              setAddress={setAddress}
+              facebook={facebook}
+              setFacebook={setFacebook}
+              instagram={instagram}
+              setInstagram={setInstagram}
+              tiktok={tiktok}
+              setTiktok={setTiktok}
+              columns={footerColumns}
+              setColumns={setFooterColumns}
+              cmsPages={cmsPages}
+            />
+          )}
+        </section>
       )}
     </main>
   )

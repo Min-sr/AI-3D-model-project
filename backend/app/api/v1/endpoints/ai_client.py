@@ -1,6 +1,6 @@
 from typing import Annotated, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_db
 from app.api.v1.endpoints.site import DEFAULT_SETTINGS
+from app.core.rate_limit import limiter
 from app.models.ai import (
     ProductAiMetadata,
     ProductVariantEmbedding,
@@ -53,6 +54,7 @@ class ProductSearchResult(BaseModel):
     price: float
     stock: int
     material: Optional[str] = None
+    description: Optional[str] = None
     image_url: Optional[str] = None
     tags: List[str] = Field(default_factory=list)
     ai_context: Optional[str] = None
@@ -169,7 +171,7 @@ async def _query_variant_candidates(
         conditions.append("pv.stock > 0 AND pv.status = 'ACTIVE'")
 
     if max_price is not None:
-        conditions.append("COALESCE(pv.price, p.price) <= :max_price")
+        conditions.append("p.price <= :max_price")
         params["max_price"] = max_price
 
     if exclude_material and exclude_material.strip():
@@ -266,6 +268,8 @@ async def _query_variant_candidates(
         raw_meta = v.product.ai_metadata
         meta = raw_meta[0] if isinstance(raw_meta, list) and raw_meta else raw_meta
         ai_ctx = (meta.ai_context or "").strip() if isinstance(meta, ProductAiMetadata) else None
+        raw_desc = (v.product.description or "").strip()
+        desc_snippet = raw_desc[:500].rstrip() if raw_desc else None
 
         results.append(
             ProductSearchResult(
@@ -275,9 +279,10 @@ async def _query_variant_candidates(
                 slug=v.product.slug,
                 color=v.color,
                 size=v.size,
-                price=float(v.price if v.price is not None else v.product.price),
+                price=float(v.product.price),
                 stock=int(v.stock),
                 material=v.product.material,
+                description=desc_snippet,
                 image_url=img_url,
                 tags=tag_names,
                 ai_context=ai_ctx or None,
@@ -286,6 +291,60 @@ async def _query_variant_candidates(
         )
 
     return results
+
+
+async def _load_context_product_result(
+    db: AsyncSession,
+    product_id: int,
+    preferred_size: Optional[str] = None,
+) -> Optional[ProductSearchResult]:
+    """Lấy biến thể còn hàng của sản phẩm khách đang xem để AI đọc chất liệu & mô tả trực tiếp."""
+    stmt = (
+        select(Product)
+        .where(Product.id == product_id, Product.status == "ACTIVE")
+        .options(
+            selectinload(Product.images),
+            selectinload(Product.ai_metadata),
+            selectinload(Product.variants)
+            .selectinload(ProductVariant.variant_tags)
+            .selectinload(ProductVariantTag.tag),
+        )
+    )
+    prod = (await db.execute(stmt)).scalar_one_or_none()
+    if not prod:
+        return None
+    active_vars = [v for v in prod.variants if v.status == "ACTIVE" and int(v.stock or 0) > 0]
+    if not active_vars:
+        return None
+    if preferred_size:
+        pref_upper = preferred_size.strip().upper()
+        active_vars.sort(key=lambda v: 0 if v.size.strip().upper() == pref_upper else 1)
+    v = active_vars[0]
+
+    sorted_imgs = sorted(prod.images, key=lambda img: (not img.is_primary, img.sort_order))
+    img_url = sorted_imgs[0].image_url if sorted_imgs else None
+    tag_names = [vt.tag.name for vt in v.variant_tags if vt.tag]
+    raw_meta = prod.ai_metadata
+    meta = raw_meta[0] if isinstance(raw_meta, list) and raw_meta else raw_meta
+    ai_ctx = (meta.ai_context or "").strip() if isinstance(meta, ProductAiMetadata) else None
+    raw_desc = (prod.description or "").strip()
+
+    return ProductSearchResult(
+        variant_id=v.id,
+        product_id=prod.id,
+        name=prod.name,
+        slug=prod.slug,
+        color=v.color,
+        size=v.size,
+        price=float(prod.price),
+        stock=int(v.stock),
+        material=prod.material,
+        description=raw_desc[:500].rstrip() if raw_desc else None,
+        image_url=img_url,
+        tags=tag_names,
+        ai_context=ai_ctx or None,
+        distance=0.0,
+    )
 
 
 @router.post(
@@ -396,7 +455,9 @@ async def size_advice_endpoint(
     response_model=ChatResponse,
     summary="Trợ lý Thời trang AI Stylist (NLU -> RAG pgvector -> Tư vấn Size -> Phản hồi thực tế)",
 )
+@limiter.limit("20/minute")
 async def ai_stylist_chat(
+    request: Request,
     payload: ChatRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
@@ -478,6 +539,14 @@ async def ai_stylist_chat(
                     deduplicate_products=True,
                 )
 
+            suggested = suggested[: payload.limit]
+
+    # Nếu khách đang đứng ở trang sản phẩm cụ thể, ưu tiên đưa đúng sản phẩm đó lên đầu tài liệu tư vấn
+    if payload.product_id is not None and parsed.intent != "general_chat":
+        pref_size = size_advice.recommended_size if size_advice else None
+        ctx_item = await _load_context_product_result(db, payload.product_id, pref_size)
+        if ctx_item is not None:
+            suggested = [ctx_item] + [s for s in suggested if s.product_id != ctx_item.product_id]
             suggested = suggested[: payload.limit]
 
     # Nếu chưa có size_advice theo product_id nhưng tìm thấy sản phẩm khớp có bảng size riêng, tính lại theo sản phẩm top 1

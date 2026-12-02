@@ -4,6 +4,7 @@ import { ArrowLeft, CreditCard, Star, XCircle } from 'lucide-react'
 import { formatVnd } from '@/utils/format'
 import { useUIStore } from '@/stores/uiStore'
 import { orderApi, reviewApi } from '../services/orderApi'
+import { OrderReturnSection } from '../components/OrderReturnSection'
 import type { Order, OrderItem } from '../types/order.types'
 
 const ORDER_STATUS_LABELS: Record<string, { label: string; cls: string }> = {
@@ -214,7 +215,7 @@ export function OrderDetailPage() {
               {order.payment_status === 'PAID'
                 ? 'Đã thanh toán'
                 : order.payment_status === 'FAILED'
-                  ? 'Thanh toán thất bại'
+                  ? 'Thanh toán thất bại (đã hủy & hoàn kho)'
                   : 'Chưa thanh toán'}
             </span>
           </p>
@@ -229,6 +230,9 @@ export function OrderDetailPage() {
           </p>
         </div>
       </div>
+
+      {/* Khu vực Hoàn hàng / Trả tiền 168h */}
+      <OrderReturnSection order={order} onReloadOrder={reloadOrder} />
 
       {/* Danh sách sản phẩm trong đơn */}
       <div className="border border-gray-200 rounded overflow-hidden">

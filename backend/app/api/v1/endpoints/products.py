@@ -1,7 +1,8 @@
 # backend/app/api/v1/endpoints/products.py
-from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, UploadFile, File, HTTPException, status
-from sqlalchemy import func, or_, select, text
+from datetime import datetime, timezone
+from typing import List, Literal, Optional
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile, File, HTTPException, status
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,9 +11,66 @@ from app.api.deps import get_db, get_current_active_admin
 from app.models.product import Product, ProductImage, ProductVariant, Category
 from app.models.user import User
 from app.schemas.product import ProductResponse, ProductCreate
-from app.services.cloudinary_service import upload_image_to_cloudinary
+from app.services.ai_sync_service import schedule_product_embedding_sync
+from app.services.cloudinary_service import upload_media_to_cloudinary
+
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_VIDEO_BYTES = 50 * 1024 * 1024
+MAX_GLB_BYTES = 25 * 1024 * 1024
+UPLOAD_CHUNK_BYTES = 1024 * 1024
 
 router = APIRouter(prefix="/products", tags=["Products"])
+
+
+async def _read_upload_with_limit(file: UploadFile, max_bytes: int, label: str) -> bytes:
+    """Đọc UploadFile theo từng chunk để chặn file vượt dung lượng ngay lập tức (không tràn RAM)."""
+    if file.size is not None and file.size > max_bytes:
+        max_mb = max_bytes // (1024 * 1024)
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"{label} vượt quá giới hạn tối đa {max_mb} MB.",
+        )
+
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            max_mb = max_bytes // (1024 * 1024)
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"{label} vượt quá giới hạn tối đa {max_mb} MB.",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+async def _upload_media_endpoint(
+    file: UploadFile,
+    *,
+    max_bytes: int,
+    label: str,
+    folder: str,
+    resource_type: Literal["image", "video", "raw"],
+    response_key: str,
+) -> dict[str, str]:
+    contents = await _read_upload_with_limit(file, max_bytes, label)
+    if not contents:
+        raise HTTPException(status_code=400, detail=f"Tệp {label.lower()} rỗng.")
+    url = await upload_media_to_cloudinary(
+        contents,
+        folder_name=folder,
+        resource_type=resource_type,
+    )
+    if not url:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Lỗi khi upload {label.lower()} lên Cloudinary.",
+        )
+    return {response_key: url}
 
 
 # ============================================================
@@ -34,10 +92,12 @@ async def get_products(
     db: AsyncSession = Depends(get_db),
     category_id: Optional[int] = Query(None, description="Lọc theo ID danh mục"),
     is_sale: Optional[bool] = Query(None, description="Chỉ lấy sản phẩm đang giảm giá"),
+    filter_type: Optional[Literal["new", "sale"]] = Query(None, alias="filter", description="Lọc nhanh hàng mới (new) hoặc giảm giá (sale)"),
     keyword: Optional[str] = Query(None, description="Tìm kiếm theo tên, mô tả hoặc chất liệu"),
     skip: int = Query(0, ge=0, description="Số lượng bỏ qua (để phân trang)"),
     limit: int = Query(100, ge=1, le=200, description="Số lượng lấy ra (để phân trang)"),
 ):
+    now = datetime.now(timezone.utc)
     stmt = (
         select(Product)
         .where(Product.status == "ACTIVE")
@@ -53,6 +113,19 @@ async def get_products(
         stmt = stmt.where(Product.category_id == category_id)
     if is_sale is not None:
         stmt = stmt.where(Product.is_sale == is_sale)
+    if filter_type == "new":
+        stmt = stmt.where(
+            Product.is_new.is_(True),
+            or_(Product.new_from.is_(None), Product.new_from <= now),
+            or_(Product.new_to.is_(None), Product.new_to >= now),
+        )
+    elif filter_type == "sale":
+        stmt = stmt.where(
+            Product.is_sale.is_(True),
+            Product.discount_percent > 0,
+            or_(Product.sale_from.is_(None), Product.sale_from <= now),
+            or_(Product.sale_to.is_(None), Product.sale_to >= now),
+        )
     if keyword and keyword.strip():
         kw = f"%{keyword.strip().lower()}%"
         stmt = stmt.where(
@@ -63,7 +136,12 @@ async def get_products(
             )
         )
 
-    stmt = stmt.order_by(Product.created_at.desc()).offset(skip).limit(limit)
+    if filter_type == "sale":
+        stmt = stmt.order_by(Product.discount_percent.desc(), Product.created_at.desc())
+    else:
+        stmt = stmt.order_by(Product.created_at.desc())
+
+    stmt = stmt.offset(skip).limit(limit)
     result = await db.execute(stmt)
     products = result.scalars().all()
 
@@ -150,23 +228,63 @@ async def get_product_detail(product_id: int, db: AsyncSession = Depends(get_db)
 
 
 # ============================================================
-# 4. UPLOAD ẢNH — ADMIN
+# 4. UPLOAD ẢNH / VIDEO / MÔ HÌNH 3D (.GLB) — ADMIN
 # ============================================================
-@router.post("/upload-image", summary="[Admin] Upload ảnh sản phẩm lên Cloudinary")
+@router.post("/upload-image", summary="[Admin] Upload ảnh sản phẩm lên Cloudinary (tối đa 5MB)")
 async def upload_image(
     file: UploadFile = File(...),
-    _: User = Depends(get_current_active_admin),   # ✅ BẢO VỆ
+    _: User = Depends(get_current_active_admin),
 ):
     if not (file.content_type or "").startswith("image/"):
-        raise HTTPException(status_code=400, detail="File phải là hình ảnh")
+        raise HTTPException(status_code=400, detail="File phải là hình ảnh.")
 
-    contents = await file.read()
-    image_url = await upload_image_to_cloudinary(contents)
+    return await _upload_media_endpoint(
+        file,
+        max_bytes=MAX_IMAGE_BYTES,
+        label="Ảnh",
+        folder="fashion_store/products",
+        resource_type="image",
+        response_key="image_url",
+    )
 
-    if not image_url:
-        raise HTTPException(status_code=500, detail="Lỗi khi upload ảnh lên Cloudinary")
 
-    return {"image_url": image_url}
+@router.post("/upload-video", summary="[Admin] Upload video Lookbook/Banner lên Cloudinary (tối đa 50MB)")
+async def upload_video(
+    file: UploadFile = File(...),
+    _: User = Depends(get_current_active_admin),
+):
+    content_type = (file.content_type or "").lower()
+    filename = (file.filename or "").lower()
+    if not content_type.startswith("video/") and not filename.endswith((".mp4", ".webm", ".mov")):
+        raise HTTPException(status_code=400, detail="File phải là video (MP4, WebM, MOV).")
+
+    return await _upload_media_endpoint(
+        file,
+        max_bytes=MAX_VIDEO_BYTES,
+        label="Video",
+        folder="fashion_store/videos",
+        resource_type="video",
+        response_key="video_url",
+    )
+
+
+@router.post("/upload-glb", summary="[Admin] Upload mô hình 3D (.glb) lên Cloudinary (tối đa 25MB)")
+async def upload_glb(
+    file: UploadFile = File(...),
+    _: User = Depends(get_current_active_admin),
+):
+    filename = (file.filename or "").lower()
+    if not filename.endswith(".glb"):
+        raise HTTPException(status_code=400, detail="Chỉ hỗ trợ tệp mô hình 3D định dạng .glb.")
+
+    return await _upload_media_endpoint(
+        file,
+        max_bytes=MAX_GLB_BYTES,
+        label="Mô hình 3D (.glb)",
+        folder="fashion_store/models_3d",
+        resource_type="raw",
+        response_key="glb_url",
+    )
 
 
 # ============================================================
@@ -176,6 +294,7 @@ async def upload_image(
              summary="[Admin] Tạo sản phẩm mới")
 async def create_product(
     product_in: ProductCreate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: User = Depends(get_current_active_admin),
 ):
@@ -213,6 +332,7 @@ async def create_product(
         is_sale=product_in.is_sale,
         discount_percent=product_in.discount_percent,
         material=product_in.material,
+        glb_url=product_in.glb_url,
         status=product_in.status,
         new_from=product_in.new_from,
         new_to=product_in.new_to,
@@ -264,6 +384,7 @@ async def create_product(
     result = await db.execute(stmt)
     product = result.scalars().first()
     product.category_name = _build_category_name(product.category)
+    background_tasks.add_task(schedule_product_embedding_sync, product.id)
     return product
 
 # ============================================================
@@ -273,6 +394,7 @@ async def create_product(
 async def update_product(
     product_id: int,
     product_in: ProductCreate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     _: User = Depends(get_current_active_admin),
 ):
@@ -303,11 +425,24 @@ async def update_product(
         if not cat_exists:
             raise HTTPException(status_code=400, detail="Danh mục được chọn không tồn tại.")
 
+    # Theo dõi thay đổi ngữ nghĩa (tên, chất liệu, mô tả, danh mục, biến thể) để tự sync AI embedding
+    existing_variants = (
+        await db.execute(select(ProductVariant).where(ProductVariant.product_id == product_id))
+    ).scalars().all()
+    prev_semantic_state = (
+        product.name,
+        product.material or "",
+        product.description or "",
+        product.category_id,
+        tuple(sorted((v.sku, v.color, v.size) for v in existing_variants)),
+    )
+
     # 3. Cập nhật thông tin sản phẩm
     product.name = product_in.name
     product.price = product_in.price
     product.category_id = product_in.category_id
     product.material = product_in.material
+    product.glb_url = product_in.glb_url
     product.description = product_in.description
     product.status = product_in.status
     product.is_new = product_in.is_new
@@ -327,9 +462,6 @@ async def update_product(
                             is_primary=(index == 0), sort_order=index))
 
     # Cập nhật biến thể tại chỗ theo SKU để giữ nguyên variant_id (tránh mất tags/embeddings)
-    existing_variants = (
-        await db.execute(select(ProductVariant).where(ProductVariant.product_id == product_id))
-    ).scalars().all()
     existing_by_sku = {v.sku: v for v in existing_variants}
     incoming_skus: set[str] = set()
 
@@ -377,6 +509,17 @@ async def update_product(
     )
     product = (await db.execute(stmt)).scalars().first()
     product.category_name = _build_category_name(product.category)
+
+    new_semantic_state = (
+        product.name,
+        product.material or "",
+        product.description or "",
+        product.category_id,
+        tuple(sorted((v.sku, v.color, v.size) for v in product.variants)),
+    )
+    if new_semantic_state != prev_semantic_state:
+        background_tasks.add_task(schedule_product_embedding_sync, product.id)
+
     return product
 
 

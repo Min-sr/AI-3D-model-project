@@ -1,9 +1,10 @@
 from pydantic import model_validator
 from pydantic_settings import BaseSettings
-from typing import List
+from typing import List, Literal
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Fashion Store API"
+    ENVIRONMENT: Literal["development", "production"] = "development"
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str = "supersecretjwtkey_please_change_in_production_min_32_chars"
     ALGORITHM: str = "HS256"
@@ -38,7 +39,8 @@ class Settings(BaseSettings):
     CLOUDINARY_API_KEY: str = ""
     CLOUDINARY_API_SECRET: str = ""
 
-    # VNPAY (tùy chọn — để trống sẽ dùng chế độ Sandbox Mock nội bộ)
+    # VNPAY (tùy chọn — đặt VNPAY_ALLOW_MOCK=False khi chạy cổng thanh toán thật)
+    VNPAY_ALLOW_MOCK: bool = True
     VNPAY_TMN_CODE: str = ""
     VNPAY_HASH_SECRET: str = ""
     VNPAY_URL: str = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"

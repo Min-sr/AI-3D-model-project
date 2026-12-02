@@ -1,22 +1,36 @@
 # backend/app/api/v1/endpoints/site.py
-from typing import Annotated, List
+from datetime import datetime, timedelta, timezone
+from typing import Annotated, Any, List
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_active_admin, get_db
-from app.models.site import CmsPage, NewsletterSubscriber, SiteSetting
+from app.api.deps import get_current_active_admin, get_db, get_optional_current_user
+from app.core.rate_limit import limiter
+from app.models.order import Order, OrderItem
+from app.models.product import Category, Collection, CollectionProduct, Product
+from app.models.site import CmsPage, NewsletterCampaign, NewsletterSubscriber, SiteSetting
 from app.models.user import User
 from app.schemas.admin import (
     CmsPageBase,
     CmsPageResponse,
     CmsPageUpdate,
+    NewsletterCampaignItem,
+    NewsletterSendRequest,
+    NewsletterSendResponse,
     NewsletterSubscribeRequest,
     NewsletterSubscribeResponse,
     NewsletterSubscriberItem,
     SiteSettingsPayload,
+)
+from app.schemas.product import ProductResponse
+from app.services.email import (
+    dispatch_newsletter_campaign,
+    render_newsletter_html,
+    resolve_newsletter_recipients,
 )
 
 router = APIRouter(tags=["Settings & CMS Pages"])
@@ -33,7 +47,7 @@ DEFAULT_SETTINGS: dict[str, dict] = {
         "title": "Mặc đơn giản. Sống ý nghĩa.",
         "description": "Chất liệu tự nhiên. Cắt may tinh tế. Thiết kế cho mọi ngày, mọi người.",
         "cta_text": "Khám phá ngay",
-        "cta_link": "/category/new-arrivals",
+        "cta_link": "/products?filter=new",
         "image_url": "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1800&q=85",
         "enabled": True,
     },
@@ -61,42 +75,369 @@ DEFAULT_SETTINGS: dict[str, dict] = {
             {"size": "XL", "height_min": 174, "height_max": 185, "weight_min": 68, "weight_max": 82, "chest_min": 96, "chest_max": 106, "note": "Rộng rãi"},
         ],
     },
+    "appearance_hero_slides": {
+        "enabled": True,
+        "autoplay": False,
+        "interval_seconds": 35,
+        "slides": [
+            {
+                "id": "hero-1",
+                "enabled": True,
+                "media_type": "image",
+                "media_url": "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1800&q=85",
+                "eyebrow": "Bộ sưu tập — Thu Đông 2026",
+                "title": "Mặc đơn giản. Sống ý nghĩa.",
+                "description": "Chất liệu tự nhiên. Cắt may tinh tế. Thiết kế cho mọi ngày, mọi người.",
+                "cta_text": "Khám phá ngay",
+                "cta_link": "/products?filter=new",
+            }
+        ],
+    },
+    "appearance_category_showcase": {
+        "enabled": True,
+        "eyebrow": "Danh mục",
+        "heading": "Phong cách của bạn",
+        "items": [
+            {
+                "id": "cat-nu",
+                "category_slug": "nu",
+                "enabled": True,
+                "eyebrow_label": "Thanh lịch",
+                "title": "Nữ",
+                "cta_text": "Xem thêm",
+                "images": ["https://images.unsplash.com/photo-1469334031218-e382a71b716b?w=900&q=80"],
+                "autoplay": False,
+                "interval_seconds": 35,
+            },
+            {
+                "id": "cat-nam",
+                "category_slug": "nam",
+                "enabled": True,
+                "eyebrow_label": "Hiện đại",
+                "title": "Nam",
+                "cta_text": "Xem thêm",
+                "images": ["https://images.unsplash.com/photo-1490578474895-699cd4e2cf59?w=900&q=80"],
+                "autoplay": False,
+                "interval_seconds": 35,
+            },
+            {
+                "id": "cat-phu-kien",
+                "category_slug": "phu-kien",
+                "enabled": True,
+                "eyebrow_label": "Hoàn thiện phong cách",
+                "title": "Phụ Kiện",
+                "cta_text": "Xem thêm",
+                "images": ["https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=900&q=80"],
+                "autoplay": False,
+                "interval_seconds": 35,
+            },
+        ],
+    },
+    "appearance_home_blocks": {
+        "blocks": [
+            {
+                "id": "blk-best-sellers",
+                "enabled": True,
+                "kind": "best_sellers_30d",
+                "eyebrow": "Nổi bật tuần này",
+                "title": "Bán chạy nhất (30 ngày)",
+                "cta_text": "Tất cả",
+                "cta_link": "/products",
+            },
+            {
+                "id": "blk-new",
+                "enabled": True,
+                "kind": "new_arrivals",
+                "eyebrow": "Bộ sưu tập mới",
+                "title": "Mới về",
+                "cta_text": "Xem thêm",
+                "cta_link": "/products?filter=new",
+            },
+            {
+                "id": "blk-sale",
+                "enabled": True,
+                "kind": "top_sales",
+                "eyebrow": "Ưu đãi hấp dẫn",
+                "title": "Sale",
+                "cta_text": "Xem thêm",
+                "cta_link": "/products?filter=sale",
+            },
+            {
+                "id": "blk-subcat-nu-ao",
+                "enabled": True,
+                "kind": "subcategory_best",
+                "eyebrow": "Gợi ý theo danh mục",
+                "title": "Nữ - Áo nổi bật",
+                "category_slug": "nu-ao",
+                "cta_text": "Xem tất cả",
+                "cta_link": "/category/nu-ao",
+            },
+        ]
+    },
+    "appearance_lookbook": {
+        "enabled": True,
+        "eyebrow": "Lookbook",
+        "title": "Thu Đông 2026",
+        "cover_image_url": "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1800&q=85",
+        "video_url": "",
+        "max_video_mb": 50,
+        "slides": [],
+    },
+    "appearance_tech_promo": {
+        "enabled": True,
+        "eyebrow": "Công nghệ thời trang",
+        "heading": "Trải nghiệm thế hệ tiếp theo",
+        "ai_card": {
+            "enabled": True,
+            "badge": "AI-Powered",
+            "title": "AI Stylist",
+            "description": "Nhập vóc dáng & sở thích, AI gợi ý trang phục & size chuẩn từ kho hàng thật.",
+            "image_url": "https://images.unsplash.com/photo-1506152983158-b4a74a01c721?w=900&q=80",
+            "cta_text": "Khám phá sản phẩm",
+            "cta_link": "/products",
+        },
+        "tryon_card": {
+            "enabled": True,
+            "badge": "3D Experience",
+            "title": "3D Try-On",
+            "description": "Upload ảnh của bạn, trải nghiệm mô hình 3D trực quan ngay trên trình duyệt.",
+            "image_url": "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=900&q=80",
+            "cta_text": "Xem bộ sưu tập",
+            "cta_link": "/products?filter=new",
+        },
+    },
+    "appearance_footer_columns": {
+        "columns": [
+            {
+                "id": "col-customer",
+                "title": "Khách hàng",
+                "enabled": True,
+                "sort_order": 1,
+                "links": [
+                    {"id": "l-acc", "label": "Tài khoản của tôi", "href": "/account", "enabled": True, "sort_order": 1},
+                    {"id": "l-ord", "label": "Theo dõi đơn hàng", "href": "/orders", "enabled": True, "sort_order": 2},
+                    {"id": "l-ret", "label": "Đổi trả & Hoàn tiền", "href": "/returns", "enabled": True, "sort_order": 3},
+                    {"id": "l-sup", "label": "Hỗ trợ khách hàng", "href": "/support", "enabled": True, "sort_order": 4},
+                ],
+            },
+            {
+                "id": "col-about",
+                "title": "Về chúng tôi",
+                "enabled": True,
+                "sort_order": 2,
+                "links": [
+                    {"id": "l-abt", "label": "Câu chuyện thương hiệu", "href": "/about", "enabled": True, "sort_order": 1},
+                    {"id": "l-phi", "label": "Triết lý thiết kế", "href": "/philosophy", "enabled": True, "sort_order": 2},
+                    {"id": "l-sus", "label": "Bền vững & Môi trường", "href": "/sustainability", "enabled": True, "sort_order": 3},
+                    {"id": "l-car", "label": "Tuyển dụng", "href": "/careers", "enabled": True, "sort_order": 4},
+                ],
+            },
+            {
+                "id": "col-explore",
+                "title": "Khám phá",
+                "enabled": True,
+                "sort_order": 3,
+                "links": [
+                    {"id": "l-new", "label": "Hàng mới về", "href": "/products?filter=new", "enabled": True, "sort_order": 1},
+                    {"id": "l-sale", "label": "Ưu đãi Sale", "href": "/products?filter=sale", "enabled": True, "sort_order": 2},
+                    {"id": "l-blog", "label": "Blog thời trang", "href": "/blog", "enabled": True, "sort_order": 3},
+                    {"id": "l-look", "label": "Lookbook", "href": "/lookbook", "enabled": True, "sort_order": 4},
+                ],
+            },
+        ]
+    },
 }
+
+
+def _collect_descendants(categories: list[Category], root_id: int) -> list[int]:
+    visited = {root_id}
+    queue = [root_id]
+    while queue:
+        cid = queue.pop(0)
+        for cat in categories:
+            if cat.parent_id == cid and cat.id not in visited:
+                visited.add(cat.id)
+                queue.append(cat.id)
+    return list(visited)
+
+
+def _format_product_list(products: list[Product]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for p in products:
+        if p.category:
+            p.category_name = f"{p.category.parent.name} - {p.category.name}" if p.category.parent else p.category.name
+        else:
+            p.category_name = None
+        out.append(ProductResponse.model_validate(p).model_dump())
+    return out
+
+
+async def _load_products_by_ids_ordered(db: AsyncSession, ordered_ids: list[int]) -> list[Product]:
+    if not ordered_ids:
+        return []
+    stmt = (
+        select(Product)
+        .where(Product.id.in_(ordered_ids), Product.status == "ACTIVE")
+        .options(
+            selectinload(Product.images),
+            selectinload(Product.variants),
+            selectinload(Product.category).selectinload(Category.parent),
+        )
+    )
+    rows = (await db.execute(stmt)).scalars().all()
+    by_id = {p.id: p for p in rows}
+    return [by_id[pid] for pid in ordered_ids if pid in by_id]
+
+
+async def _resolve_home_block_products(
+    db: AsyncSession,
+    block: dict[str, Any],
+    all_categories: list[Category],
+    now: datetime,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    kind = block.get("kind") or "new_arrivals"
+    limit = 10
+    meta_patch: dict[str, Any] = {}
+
+    if kind == "best_sellers_30d":
+        cutoff = now - timedelta(days=30)
+        stmt = (
+            select(OrderItem.product_id, func.sum(OrderItem.quantity).label("sold_qty"))
+            .join(Order, Order.id == OrderItem.order_id)
+            .join(Product, Product.id == OrderItem.product_id)
+            .where(
+                Order.status == "COMPLETED",
+                Order.created_at >= cutoff,
+                OrderItem.product_id.is_not(None),
+                Product.status == "ACTIVE",
+            )
+            .group_by(OrderItem.product_id)
+            .order_by(desc("sold_qty"))
+            .limit(limit)
+        )
+        rows = (await db.execute(stmt)).fetchall()
+        ordered_ids = [int(r.product_id) for r in rows if r.product_id is not None]
+        prods = await _load_products_by_ids_ordered(db, ordered_ids)
+        return _format_product_list(prods), {"cta_link": block.get("cta_link") or "/products"}
+
+    if kind == "new_arrivals":
+        stmt = (
+            select(Product)
+            .where(
+                Product.status == "ACTIVE",
+                Product.is_new.is_(True),
+                or_(Product.new_from.is_(None), Product.new_from <= now),
+                or_(Product.new_to.is_(None), Product.new_to >= now),
+            )
+            .options(
+                selectinload(Product.images),
+                selectinload(Product.variants),
+                selectinload(Product.category).selectinload(Category.parent),
+            )
+            .order_by(Product.created_at.desc())
+            .limit(limit)
+        )
+        prods = list((await db.execute(stmt)).scalars().all())
+        return _format_product_list(prods), {"cta_link": block.get("cta_link") or "/products?filter=new"}
+
+    if kind == "top_sales":
+        stmt = (
+            select(Product)
+            .where(
+                Product.status == "ACTIVE",
+                Product.is_sale.is_(True),
+                Product.discount_percent > 0,
+                or_(Product.sale_from.is_(None), Product.sale_from <= now),
+                or_(Product.sale_to.is_(None), Product.sale_to >= now),
+            )
+            .options(
+                selectinload(Product.images),
+                selectinload(Product.variants),
+                selectinload(Product.category).selectinload(Category.parent),
+            )
+            .order_by(Product.discount_percent.desc(), Product.created_at.desc())
+            .limit(limit)
+        )
+        prods = list((await db.execute(stmt)).scalars().all())
+        return _format_product_list(prods), {"cta_link": block.get("cta_link") or "/products?filter=sale"}
+
+    if kind == "subcategory_best":
+        cat_slug = (block.get("category_slug") or "").strip()
+        target_cat = next((c for c in all_categories if c.slug == cat_slug), None)
+        if not target_cat:
+            return [], {}
+        cat_ids = _collect_descendants(all_categories, target_cat.id)
+        cutoff = now - timedelta(days=30)
+
+        sold_sub = (
+            select(OrderItem.product_id, func.sum(OrderItem.quantity).label("sold_qty"))
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(Order.status == "COMPLETED", Order.created_at >= cutoff)
+            .group_by(OrderItem.product_id)
+            .subquery()
+        )
+        stmt = (
+            select(Product)
+            .outerjoin(sold_sub, sold_sub.c.product_id == Product.id)
+            .where(Product.status == "ACTIVE", Product.category_id.in_(cat_ids))
+            .options(
+                selectinload(Product.images),
+                selectinload(Product.variants),
+                selectinload(Product.category).selectinload(Category.parent),
+            )
+            .order_by(func.coalesce(sold_sub.c.sold_qty, 0).desc(), Product.created_at.desc())
+            .limit(limit)
+        )
+        prods = list((await db.execute(stmt)).scalars().all())
+        return _format_product_list(prods), {
+            "cta_link": block.get("cta_link") or f"/category/{cat_slug}"
+        }
+
+    if kind == "collection":
+        col_slug = (block.get("collection_slug") or "").strip()
+        col = (
+            await db.execute(
+                select(Collection)
+                .where(Collection.slug == col_slug, Collection.status == "ACTIVE")
+                .options(selectinload(Collection.items))
+            )
+        ).scalar_one_or_none()
+        if not col:
+            return [], {}
+        ordered_ids = [
+            it.product_id for it in sorted(col.items, key=lambda item: item.sort_order)
+        ][:limit]
+        prods = await _load_products_by_ids_ordered(db, ordered_ids)
+        meta_patch = {
+            "eyebrow": block.get("eyebrow") or col.eyebrow,
+            "title": block.get("title") or col.title,
+            "cta_link": block.get("cta_link") or f"/collections/{col.slug}",
+        }
+        return _format_product_list(prods), meta_patch
+
+    return [], {}
 
 
 async def _load_all_settings(db: AsyncSession) -> SiteSettingsPayload:
     rows = (await db.execute(select(SiteSetting))).scalars().all()
-    data = {k: dict(v) for k, v in DEFAULT_SETTINGS.items()}
+    data: dict[str, Any] = {k: dict(v) for k, v in DEFAULT_SETTINGS.items()}
     for row in rows:
         if row.key in data and isinstance(row.value, dict):
             data[row.key] = {**data[row.key], **row.value}
     return SiteSettingsPayload(**data)
 
 
-@router.get("/settings/public", response_model=SiteSettingsPayload, summary="Lấy cấu hình giao diện & cửa hàng (public)")
-async def get_public_settings(db: Annotated[AsyncSession, Depends(get_db)]):
-    return await _load_all_settings(db)
-
-
-@router.get("/settings/admin", response_model=SiteSettingsPayload, summary="[Admin] Lấy toàn bộ cài đặt")
-async def get_admin_settings(
-    _admin: Annotated[User, Depends(get_current_active_admin)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    return await _load_all_settings(db)
-
-
-@router.put("/settings/admin", response_model=SiteSettingsPayload, summary="[Admin] Lưu cài đặt cửa hàng & giao diện")
-async def update_admin_settings(
+async def _save_settings_payload(
+    db: AsyncSession,
     payload: SiteSettingsPayload,
-    _admin: Annotated[User, Depends(get_current_active_admin)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
+) -> SiteSettingsPayload:
     incoming = payload.model_dump()
     for key, val in incoming.items():
         if not val:
             continue
-        existing = (await db.execute(select(SiteSetting).where(SiteSetting.key == key))).scalar_one_or_none()
+        existing = (
+            await db.execute(select(SiteSetting).where(SiteSetting.key == key))
+        ).scalar_one_or_none()
         if existing:
             existing.value = {**(existing.value or {}), **val}
         else:
@@ -106,13 +447,73 @@ async def update_admin_settings(
     return await _load_all_settings(db)
 
 
+@router.get("/settings/public", response_model=SiteSettingsPayload, summary="Lấy cấu hình giao diện & cửa hàng (public)")
+async def get_public_settings(db: Annotated[AsyncSession, Depends(get_db)]):
+    return await _load_all_settings(db)
+
+
+@router.get("/home-feed", summary="Dữ liệu trang chủ động (Hero, Danh mục Phong cách, Carousels, Lookbook, Tech Promo, Footer)")
+async def get_home_feed(db: Annotated[AsyncSession, Depends(get_db)]):
+    settings_payload = await _load_all_settings(db)
+    all_categories = list(
+        (await db.execute(select(Category).where(Category.status == "ACTIVE").order_by(Category.id.asc())))
+        .scalars()
+        .all()
+    )
+    now = datetime.now(timezone.utc)
+    blocks_cfg = (settings_payload.appearance_home_blocks or {}).get("blocks") or []
+
+    resolved_blocks: list[dict[str, Any]] = []
+    for raw_block in blocks_cfg:
+        if not isinstance(raw_block, dict) or not raw_block.get("enabled", True):
+            continue
+        products, meta_patch = await _resolve_home_block_products(db, raw_block, all_categories, now)
+        resolved_blocks.append(
+            {
+                **raw_block,
+                **meta_patch,
+                "products": products,
+            }
+        )
+
+    return {
+        "settings": settings_payload.model_dump(),
+        "blocks": resolved_blocks,
+    }
+
+
+@router.get("/settings/admin", response_model=SiteSettingsPayload, summary="[Admin] Lấy toàn bộ cài đặt")
+@router.get("/admin/appearance", response_model=SiteSettingsPayload, summary="[Admin] Lấy cấu hình giao diện (alias)")
+async def get_admin_settings(
+    _admin: Annotated[User, Depends(get_current_active_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    return await _load_all_settings(db)
+
+
+@router.put("/settings/admin", response_model=SiteSettingsPayload, summary="[Admin] Lưu cài đặt cửa hàng & giao diện")
+@router.put("/admin/appearance", response_model=SiteSettingsPayload, summary="[Admin] Lưu cấu hình giao diện (alias)")
+async def update_admin_settings(
+    payload: SiteSettingsPayload,
+    _admin: Annotated[User, Depends(get_current_active_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    return await _save_settings_payload(db, payload)
+
+
 # --- CMS Pages (/pages) ---
 
 @router.get("/pages/", response_model=List[CmsPageResponse], summary="Danh sách trang nội dung")
 async def list_cms_pages(
     db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User | None, Depends(get_optional_current_user)],
     include_draft: bool = Query(False),
 ):
+    if include_draft and (not current_user or current_user.role.lower() != "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chỉ Quản trị viên mới có quyền xem các trang nháp (DRAFT).",
+        )
     stmt = select(CmsPage).order_by(CmsPage.id.asc())
     if not include_draft:
         stmt = stmt.where(CmsPage.status == "PUBLISHED")
@@ -206,7 +607,9 @@ async def delete_cms_page(
 # --- Newsletter (/newsletter) ---
 
 @router.post("/newsletter/subscribe", response_model=NewsletterSubscribeResponse, summary="Đăng ký nhận bản tin")
+@limiter.limit("5/minute")
 async def subscribe_newsletter(
+    request: Request,
     payload: NewsletterSubscribeRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
@@ -251,6 +654,77 @@ async def subscribe_newsletter(
 async def list_newsletter_subscribers(
     _admin: Annotated[User, Depends(get_current_active_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    q: str | None = Query(None),
 ):
-    stmt = select(NewsletterSubscriber).order_by(NewsletterSubscriber.created_at.desc())
+    stmt = select(NewsletterSubscriber)
+    if q and q.strip():
+        kw = f"%{q.strip().lower()}%"
+        stmt = stmt.where(func.lower(NewsletterSubscriber.email).like(kw))
+    stmt = stmt.order_by(NewsletterSubscriber.created_at.desc())
     return (await db.execute(stmt)).scalars().all()
+
+
+@router.get("/newsletter/campaigns", response_model=List[NewsletterCampaignItem], summary="[Admin] Lịch sử chiến dịch gửi bản tin")
+async def list_newsletter_campaigns(
+    _admin: Annotated[User, Depends(get_current_active_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    stmt = select(NewsletterCampaign).order_by(NewsletterCampaign.created_at.desc()).limit(30)
+    return (await db.execute(stmt)).scalars().all()
+
+
+@router.post("/newsletter/send", response_model=NewsletterSendResponse, summary="[Admin] Gửi email bản tin cho khách đăng ký")
+async def send_newsletter_campaign(
+    payload: NewsletterSendRequest,
+    background_tasks: BackgroundTasks,
+    admin_user: Annotated[User, Depends(get_current_active_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    subscribers = (
+        await db.execute(select(NewsletterSubscriber).order_by(NewsletterSubscriber.id.asc()))
+    ).scalars().all()
+    if not subscribers:
+        raise HTTPException(status_code=400, detail="Chưa có người đăng ký nhận bản tin nào.")
+
+    if payload.mode == "only" and not payload.subscriber_ids:
+        raise HTTPException(
+            status_code=400,
+            detail="Vui lòng chọn ít nhất 1 người nhận khi dùng chế độ 'Chỉ gửi cho người được chọn'.",
+        )
+
+    recipients = resolve_newsletter_recipients(subscribers, payload.mode, payload.subscriber_ids)
+    if not recipients:
+        raise HTTPException(
+            status_code=400,
+            detail="Không có người nhận phù hợp với bộ lọc đã chọn.",
+        )
+
+    subject = payload.subject.strip()
+    html_body = render_newsletter_html(subject, payload.content)
+    campaign = NewsletterCampaign(
+        subject=subject,
+        body_html=html_body,
+        mode=payload.mode,
+        target_emails=recipients,
+        recipient_count=len(recipients),
+        sent_count=0,
+        failed_count=0,
+        status="QUEUED",
+        created_by=admin_user.id,
+    )
+    db.add(campaign)
+    await db.commit()
+    await db.refresh(campaign)
+
+    background_tasks.add_task(
+        dispatch_newsletter_campaign,
+        campaign.id,
+        subject,
+        html_body,
+        recipients,
+    )
+
+    return NewsletterSendResponse(
+        campaign=NewsletterCampaignItem.model_validate(campaign),
+        message=f"Đã đưa chiến dịch gửi tới {len(recipients)} email vào hàng đợi xử lý nền.",
+    )

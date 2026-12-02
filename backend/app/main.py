@@ -1,9 +1,19 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+import logging
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
+
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import init_db
+from app.core.rate_limit import limiter
+
+logger = logging.getLogger(__name__)
+is_production = settings.ENVIRONMENT == "production"
 
 
 @asynccontextmanager
@@ -21,8 +31,28 @@ app = FastAPI(
     title=settings.PROJECT_NAME,
     description="Backend API cho Fashion Store với hỗ trợ 3D Three.js, PostgreSQL pgvector & AI RAG",
     version="1.0.0",
-    lifespan=lifespan
+    docs_url=None if is_production else "/docs",
+    redoc_url=None if is_production else "/redoc",
+    openapi_url=None if is_production else "/openapi.json",
+    lifespan=lifespan,
 )
+
+# Rate Limiting (slowapi)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled error on %s %s: %s", request.method, request.url.path, exc)
+    detail = (
+        "Đã xảy ra lỗi hệ thống, vui lòng thử lại sau."
+        if is_production
+        else f"Lỗi hệ thống: {exc}"
+    )
+    return JSONResponse(status_code=500, content={"detail": detail})
+
 
 # CORS Middleware cho phép kết nối từ Frontend (Vite/React, etc.)
 app.add_middleware(
@@ -48,8 +78,8 @@ async def root():
     return {
         "status": "online",
         "project": settings.PROJECT_NAME,
-        "docs_url": "/docs",
-        "version": "1.0.0"
+        "docs_url": None if is_production else "/docs",
+        "version": "1.0.0",
     }
 
 

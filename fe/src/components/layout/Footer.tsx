@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Camera, Share2, PlayCircle } from 'lucide-react'
 import { FOOTER_LINKS } from '@/constants/nav'
-import { adminApi } from '@/features/admin/services/adminApi'
+import { adminApi, type FooterColumnConfig } from '@/features/admin/services/adminApi'
 import { useNewsletterForm } from '@/features/home/hooks/useNewsletterForm'
 
 function normalizeExternalUrl(url: string | undefined, fallback: string): string {
@@ -15,6 +15,7 @@ function normalizeExternalUrl(url: string | undefined, fallback: string): string
 export function Footer() {
   const { email, setEmail, submitting, feedback, isError, handleSubmit } = useNewsletterForm()
   const [storeName, setStoreName] = useState('MUJI Style VN')
+  const [footerColumns, setFooterColumns] = useState<FooterColumnConfig[] | null>(null)
   const [footerConfig, setFooterConfig] = useState({
     footer_note:
       'Thời trang tối giản chất lượng cao. Được tạo ra từ những chất liệu tự nhiên, thiết kế theo triết lý "Vô danh" – đẹp vì chất, không vì tên.',
@@ -34,6 +35,9 @@ export function Footer() {
         if (cancelled || !res) return
         if (res.store_info?.store_name) {
           setStoreName(res.store_info.store_name)
+        }
+        if (res.appearance_footer_columns?.columns?.length) {
+          setFooterColumns(res.appearance_footer_columns.columns)
         }
         if (res.appearance_footer) {
           const f = res.appearance_footer
@@ -154,14 +158,25 @@ export function Footer() {
             )}
           </div>
 
-          {FOOTER_LINKS.map((col) => (
+          {(footerColumns && footerColumns.length > 0
+            ? [...footerColumns]
+                .filter((c) => c.enabled)
+                .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+                .map((col) => ({
+                  title: col.title,
+                  links: [...(col.links || [])]
+                    .filter((lk) => lk.enabled)
+                    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
+                }))
+            : FOOTER_LINKS
+          ).map((col) => (
             <div key={col.title}>
               <h4 className="text-[10px] tracking-widest text-gray-800 uppercase font-medium mb-4">
                 {col.title}
               </h4>
               <ul className="space-y-3">
                 {col.links.map((link) => (
-                  <li key={link.label}>
+                  <li key={`${link.label}-${link.href}`}>
                     <Link
                       to={link.href}
                       className="text-xs text-gray-400 hover:text-[#7f0019] transition-colors"

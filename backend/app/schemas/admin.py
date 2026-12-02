@@ -1,7 +1,7 @@
 # backend/app/schemas/admin.py
 from datetime import datetime
 from typing import Any, List, Literal, Optional
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 
 class RecentOrderItem(BaseModel):
@@ -78,6 +78,40 @@ class SiteSettingsPayload(BaseModel):
     appearance_sections: dict[str, Any] = Field(default_factory=dict)
     appearance_footer: dict[str, Any] = Field(default_factory=dict)
     size_chart_default: dict[str, Any] = Field(default_factory=dict)
+    appearance_hero_slides: dict[str, Any] = Field(default_factory=dict)
+    appearance_category_showcase: dict[str, Any] = Field(default_factory=dict)
+    appearance_home_blocks: dict[str, Any] = Field(default_factory=dict)
+    appearance_lookbook: dict[str, Any] = Field(default_factory=dict)
+    appearance_tech_promo: dict[str, Any] = Field(default_factory=dict)
+    appearance_footer_columns: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_appearance_rules(self) -> "SiteSettingsPayload":
+        hero = self.appearance_hero_slides or {}
+        if hero.get("autoplay"):
+            interval = int(hero.get("interval_seconds") or 0)
+            if interval < 30:
+                raise ValueError(
+                    "Thời gian tự động chuyển slide Banner trang chủ tối thiểu phải từ 30 giây trở lên."
+                )
+
+        showcase = self.appearance_category_showcase or {}
+        for idx, item in enumerate(showcase.get("items") or []):
+            if isinstance(item, dict) and item.get("autoplay"):
+                interval = int(item.get("interval_seconds") or 0)
+                if interval < 30:
+                    raise ValueError(
+                        f"Thời gian tự chuyển ảnh danh mục số {idx + 1} tối thiểu phải từ 30 giây trở lên."
+                    )
+
+        blocks_cfg = self.appearance_home_blocks or {}
+        if "blocks" in blocks_cfg:
+            blocks = blocks_cfg.get("blocks") or []
+            if len(blocks) < 3 or len(blocks) > 10:
+                raise ValueError(
+                    "Danh sách block sản phẩm trang chủ phải có tối thiểu 3 và tối đa 10 mục."
+                )
+        return self
 
 
 class CmsPageBase(BaseModel):
@@ -118,3 +152,47 @@ class NewsletterSubscriberItem(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AdminNotificationItem(BaseModel):
+    id: int
+    event_type: str
+    title: str
+    message: str
+    link: str
+    is_read: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AdminNotificationListResponse(BaseModel):
+    items: List[AdminNotificationItem]
+    unread_count: int
+    total: int
+
+
+class NewsletterSendRequest(BaseModel):
+    subject: str = Field(..., min_length=2, max_length=255)
+    content: str = Field(..., min_length=5, max_length=20000)
+    mode: Literal["all", "only", "except"] = "all"
+    subscriber_ids: List[int] = Field(default_factory=list)
+
+
+class NewsletterCampaignItem(BaseModel):
+    id: int
+    subject: str
+    mode: str
+    recipient_count: int
+    sent_count: int
+    failed_count: int
+    status: str
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class NewsletterSendResponse(BaseModel):
+    campaign: NewsletterCampaignItem
+    message: str

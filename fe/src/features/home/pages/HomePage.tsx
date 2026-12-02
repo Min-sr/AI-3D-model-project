@@ -1,29 +1,45 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
-import { ProductGrid } from '@/features/products'
-import { fetchFeaturedProducts } from '@/features/products'
-import type { Product } from '@/features/products/types/product.types'
 import { MARQUEE_ITEMS } from '@/constants/nav'
-import { HeroSection } from '../components/HeroSection'
-import { CategoriesGridSection } from '../components/CategoriesGridSection'
+import { adminApi, type HomeFeedResponse } from '@/features/admin/services/adminApi'
+import { mapApiProduct } from '@/features/products/services/productApi'
 import { BrandStorySection } from '../components/BrandStorySection'
+import { CategoriesGridSection } from '../components/CategoriesGridSection'
+import { HeroSection } from '../components/HeroSection'
+import { HomeProductCarousel } from '../components/HomeProductCarousel'
 import { LookbookVideoSection, VideoModal } from '../components/LookbookVideoSection'
-import { TechPromoSection } from '../components/TechPromoSection'
 import { NewsletterSection } from '../components/NewsletterSection'
+import { TechPromoSection } from '../components/TechPromoSection'
 
 export function HomePage() {
-  const [products, setProducts] = useState<Product[]>([])
+  const [feed, setFeed] = useState<HomeFeedResponse | null>(null)
   const [videoOpen, setVideoOpen] = useState(false)
 
   useEffect(() => {
-    void fetchFeaturedProducts().then(setProducts)
+    let cancelled = false
+    adminApi
+      .getHomeFeed()
+      .then((res) => {
+        if (!cancelled) setFeed(res)
+      })
+      .catch((err) => {
+        console.error('Lỗi tải dữ liệu trang chủ:', err)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
+
+  const settings = feed?.settings
+  const blocks = feed?.blocks || []
+  const lookbook = settings?.appearance_lookbook
 
   return (
     <div className="overflow-x-hidden">
-      {/* Hero */}
-      <HeroSection onOpenVideo={() => setVideoOpen(true)} />
+      {/* Hero Slider */}
+      <HeroSection
+        onOpenVideo={() => setVideoOpen(true)}
+        config={settings?.appearance_hero_slides}
+      />
 
       {/* Marquee */}
       <div className="bg-[#7f0019] py-3 overflow-hidden select-none">
@@ -41,51 +57,45 @@ export function HomePage() {
         </div>
       </div>
 
-      {/* Lưới danh mục */}
-      <CategoriesGridSection />
+      {/* Lưới danh mục Phong cách */}
+      <CategoriesGridSection config={settings?.appearance_category_showcase} />
 
-      {/* Sản phẩm nổi bật */}
-      <section className="bg-gray-50 py-16">
-        <div className="max-w-[1440px] mx-auto px-6 md:px-10">
-          <div className="flex items-end justify-between mb-10">
-            <div>
-              <p className="eyebrow mb-2">Nổi bật tuần này</p>
-              <h2 className="section-heading">Bán chạy nhất</h2>
-            </div>
-            <Link
-              to="/category/all"
-              className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-semibold
-                tracking-wider uppercase text-gray-900 hover:text-[#7f0019]
-                transition-colors border-b border-gray-300 hover:border-[#7f0019] pb-0.5"
-            >
-              Tất cả <ArrowRight size={12} strokeWidth={2} />
-            </Link>
-          </div>
-
-          <ProductGrid products={products} />
-
-          <div className="flex justify-center mt-10 md:hidden">
-            <Link to="/category/all" className="btn-ghost">
-              Xem tất cả <ArrowRight size={14} strokeWidth={2} />
-            </Link>
-          </div>
-        </div>
-      </section>
+      {/* Các Block sản phẩm cấu hình động từ Admin (3–10 blocks) */}
+      {blocks.map((block, idx) => (
+        <HomeProductCarousel
+          key={block.id || `${block.kind}-${idx}`}
+          eyebrow={block.eyebrow}
+          title={block.title}
+          products={(block.products || []).map(mapApiProduct)}
+          ctaText={block.cta_text || 'Xem thêm'}
+          ctaLink={block.cta_link || '/products'}
+          alternateBg={idx % 2 === 0}
+        />
+      ))}
 
       {/* Câu chuyện thương hiệu */}
       <BrandStorySection />
 
       {/* Video Lookbook */}
-      <LookbookVideoSection onOpenVideo={() => setVideoOpen(true)} />
+      <LookbookVideoSection
+        onOpenVideo={() => setVideoOpen(true)}
+        config={lookbook}
+      />
 
       {/* AI + 3D promo */}
-      <TechPromoSection />
+      <TechPromoSection config={settings?.appearance_tech_promo} />
 
       {/* Newsletter */}
       <NewsletterSection />
 
       {/* Video Modal */}
-      <VideoModal open={videoOpen} onClose={() => setVideoOpen(false)} />
+      <VideoModal
+        open={videoOpen}
+        onClose={() => setVideoOpen(false)}
+        videoUrl={lookbook?.video_url}
+        coverUrl={lookbook?.cover_image_url}
+        title={lookbook?.title}
+      />
     </div>
   )
 }

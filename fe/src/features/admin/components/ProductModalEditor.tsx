@@ -70,7 +70,7 @@ function ProductModalEditorContent({
   const [images, setImages] = useState<ProductImageItem[]>(() =>
     editData?.images?.map((img: any) => ({ name: 'Ảnh', url: img.image_url })) || []
   )
-  const [glb, setGlb] = useState('')
+  const [glb, setGlb] = useState(() => editData?.glb_url || '')
   const [loading, setLoading] = useState(false)
 
   const [errorMsg, setErrorMsg] = useState('')
@@ -236,6 +236,31 @@ function ProductModalEditorContent({
     }
   }
 
+  async function uploadGlbFile(file: File | null) {
+    if (!file) return
+    if (!file.name.toLowerCase().endsWith('.glb')) {
+      setErrorMsg('Chỉ hỗ trợ tệp mô hình 3D định dạng .glb!')
+      setIsErrorModalOpen(true)
+      return
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setErrorMsg('Tệp .glb vượt quá giới hạn tối đa 25MB!')
+      setIsErrorModalOpen(true)
+      return
+    }
+    try {
+      setLoading(true)
+      const url = await adminApi.uploadGlb(file)
+      setGlb(url)
+    } catch (err: any) {
+      console.error(err)
+      setErrorMsg(err?.response?.data?.detail || 'Lỗi upload mô hình .glb lên Cloudinary!')
+      setIsErrorModalOpen(true)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   async function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault()
 
@@ -304,6 +329,7 @@ function ProductModalEditorContent({
         slug: editData?.slug || toSlug(name),
         price: Number(price),
         material: material,
+        glb_url: glb.trim() || null,
         description: content || 'Đang cập nhật',
         status: status,
         is_new: isNew,
@@ -600,6 +626,7 @@ function ProductModalEditorContent({
                 glb={glb}
                 setGlb={setGlb}
                 onUpload={upload}
+                onUploadGlb={uploadGlbFile}
               />
             )}
 

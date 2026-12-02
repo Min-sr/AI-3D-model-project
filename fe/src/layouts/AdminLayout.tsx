@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, Outlet, useLocation } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowUpRight,
   Bell,
@@ -12,17 +12,99 @@ import {
 } from 'lucide-react'
 import { ADMIN_NAV, getAdminPageTitle } from '@/features/admin/navigation'
 import { AdminButton } from '@/features/admin/components/AdminButton'
+import { adminApi, type AdminNotificationItem } from '@/features/admin/services/adminApi'
 
 export function AdminLayout() {
   const location = useLocation()
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const [notifications, setNotifications] = useState(false)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [notificationsList, setNotificationsList] = useState<AdminNotificationItem[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
   const [query, setQuery] = useState('')
+  const notifRef = useRef<HTMLDivElement | null>(null)
   const title = getAdminPageTitle(location.pathname)
 
   const filteredNav = ADMIN_NAV.filter((n) =>
     n.label.toLowerCase().includes(query.toLowerCase()),
   )
+
+  const fetchNotifications = useCallback(async () => {
+    try {
+      const res = await adminApi.getNotifications({ limit: 8 })
+      setNotificationsList(res.items)
+      setUnreadCount(res.unread_count)
+    } catch {
+      // Bỏ qua lỗi mạng nhẹ khi polling
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    adminApi
+      .getNotifications({ limit: 8 })
+      .then((res) => {
+        if (cancelled) return
+        setNotificationsList(res.items)
+        setUnreadCount(res.unread_count)
+      })
+      .catch(() => {
+        // Bỏ qua lỗi mạng nhẹ khi polling
+      })
+    const timer = window.setInterval(() => {
+      void fetchNotifications()
+    }, 30000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [fetchNotifications, location.pathname])
+
+  useEffect(() => {
+    const handleOutside = (event: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
+        setNotificationsOpen(false)
+      }
+    }
+    if (notificationsOpen) {
+      document.addEventListener('mousedown', handleOutside)
+    }
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [notificationsOpen])
+
+  const handleToggleNotifications = () => {
+    const next = !notificationsOpen
+    setNotificationsOpen(next)
+    if (next) {
+      void fetchNotifications()
+    }
+  }
+
+  const handleNotificationClick = async (item: AdminNotificationItem) => {
+    if (!item.is_read) {
+      try {
+        await adminApi.markNotificationRead(item.id)
+        setNotificationsList((prev) =>
+          prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n)),
+        )
+        setUnreadCount((c) => Math.max(0, c - 1))
+      } catch {
+        // Ignore
+      }
+    }
+    setNotificationsOpen(false)
+    navigate(item.link || '/admin/notifications')
+  }
+
+  const handleMarkAllRead = async () => {
+    try {
+      await adminApi.markAllNotificationsRead()
+      setNotificationsList((prev) => prev.map((n) => ({ ...n, is_read: true })))
+      setUnreadCount(0)
+    } catch {
+      // Ignore
+    }
+  }
 
   return (
     <div className="admin-layout">
@@ -129,19 +211,63 @@ export function AdminLayout() {
               )}
             </div>
 
-            <div className="notification-wrap">
+            <div className="notification-wrap" ref={notifRef}>
               <AdminButton
                 variant="ghost"
                 size="icon"
                 aria-label="Thông báo"
-                onClick={() => setNotifications(!notifications)}
+                onClick={handleToggleNotifications}
               >
                 <Bell size={18} />
+                {unreadCount > 0 && (
+                  <span className="notification-badge">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
               </AdminButton>
-              {notifications && (
+              {notificationsOpen && (
                 <div className="notification-panel">
-                  <strong>Thông báo</strong>
-                  <p>Bạn chưa có thông báo mới.</p>
+                  <div className="notification-panel-head">
+                    <strong>Thông báo ({unreadCount})</strong>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        className="notification-read-all"
+                        onClick={() => void handleMarkAllRead()}
+                      >
+                        Đọc hết
+                      </button>
+                    )}
+                  </div>
+
+                  {notificationsList.length === 0 ? (
+                    <p className="notification-empty">Bạn chưa có thông báo nào.</p>
+                  ) : (
+                    <div className="notification-list">
+                      {notificationsList.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`notification-item ${item.is_read ? '' : 'is-unread'}`}
+                          onClick={() => void handleNotificationClick(item)}
+                        >
+                          <span className="notification-item-title">{item.title}</span>
+                          {item.message && (
+                            <span className="notification-item-msg">{item.message}</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="notification-panel-foot">
+                    <Link
+                      to="/admin/notifications"
+                      onClick={() => setNotificationsOpen(false)}
+                    >
+                      Mở Trung tâm Thông báo &amp; Bản tin →
+                    </Link>
+                  </div>
                 </div>
               )}
             </div>

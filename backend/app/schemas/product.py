@@ -63,6 +63,7 @@ class ProductResponse(BaseModel):
     is_sale: bool
     discount_percent: int
     material: Optional[str] = None
+    glb_url: Optional[str] = None
     status: str
     created_at: datetime
     images: List[ProductImageResponse] = []
@@ -91,6 +92,7 @@ class ProductCreate(BaseModel):
     is_sale: bool = False
     discount_percent: int = 0
     material: Optional[str] = None
+    glb_url: Optional[str] = None
     image_urls: List[str] = []
     variants: List[ProductVariantCreate] = []
     new_from: Optional[datetime] = None

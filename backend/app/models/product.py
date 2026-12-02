@@ -27,6 +27,7 @@ class Product(Base):
     is_sale: Mapped[bool] = mapped_column(Boolean, default=False)
     discount_percent: Mapped[int] = mapped_column(Integer, default=0)
     material: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    glb_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="ACTIVE")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
@@ -79,3 +80,41 @@ class CartItem(Base):
     product = relationship("Product")
     
     __table_args__ = (UniqueConstraint('cart_id', 'product_id', 'size', 'color', name='uq_cart_item'),)
+
+
+class Collection(Base):
+    __tablename__ = "collections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    eyebrow: Mapped[str] = mapped_column(String(100), default="Bộ sưu tập", nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    slug: Mapped[str] = mapped_column(String(150), unique=True, index=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="ACTIVE", nullable=False)  # ACTIVE | HIDDEN
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    items = relationship(
+        "CollectionProduct",
+        back_populates="collection",
+        order_by="CollectionProduct.sort_order",
+        cascade="all, delete-orphan",
+    )
+
+
+class CollectionProduct(Base):
+    __tablename__ = "collection_products"
+
+    collection_id: Mapped[int] = mapped_column(
+        ForeignKey("collections.id", ondelete="CASCADE"), primary_key=True
+    )
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    collection = relationship("Collection", back_populates="items")
+    product = relationship("Product")
