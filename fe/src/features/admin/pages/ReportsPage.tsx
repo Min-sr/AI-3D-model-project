@@ -3,6 +3,7 @@ import { ChevronDown, Download, Loader2 } from 'lucide-react'
 import { exportToCsv } from '@/utils/csv'
 import { formatVnd } from '@/utils/format'
 import { useUIStore } from '@/stores/uiStore'
+import { CustomSelect } from '@/components/ui/CustomSelect'
 import { PageHeading } from '../components/PageHeading'
 import { AdminButton } from '../components/AdminButton'
 import { adminApi, type AdminReportsData } from '../services/adminApi'
@@ -74,7 +75,9 @@ export function ReportsPage() {
         actions={
           <>
             <div className="select-wrap">
-              <select
+              <CustomSelect
+                variant="inline"
+                hideChevron
                 aria-label="Kỳ báo cáo"
                 value={period}
                 onChange={(e) => {
@@ -83,9 +86,9 @@ export function ReportsPage() {
                 }}
               >
                 {Object.keys(PERIOD_DAYS).map((p) => (
-                  <option key={p}>{p}</option>
+                  <option key={p} value={p}>{p}</option>
                 ))}
-              </select>
+              </CustomSelect>
               <ChevronDown size={15} />
             </div>
             <AdminButton variant="outline" onClick={handleExport} disabled={!data}>

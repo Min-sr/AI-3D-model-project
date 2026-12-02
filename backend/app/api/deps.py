@@ -44,9 +44,14 @@ async def get_current_user(
         raise credentials_exception
 
     if not user.is_active:
+        is_locked = user.is_verified or user.verification_token is None
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tài khoản này đã bị khóa"
+            detail=(
+                "Tài khoản của bạn đã bị khóa do phát hiện hoạt động bất thường. Vui lòng liên hệ quản trị viên!"
+                if is_locked
+                else "Tài khoản chưa được xác thực. Vui lòng kiểm tra email để kích hoạt!"
+            ),
         )
 
     return user

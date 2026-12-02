@@ -275,53 +275,75 @@ export function ProductSizeGuideModal({
             </p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-gray-200">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-gray-200 bg-gray-50 text-[11px] font-medium text-gray-600">
-                    <th className="px-3 py-2.5">Size</th>
-                    <th className="px-3 py-2.5">Chiều cao</th>
-                    <th className="px-3 py-2.5">Cân nặng</th>
-                    <th className="px-3 py-2.5">Ngực / Eo</th>
-                    <th className="px-3 py-2.5">Form dáng / Ghi chú</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {chart.rows.map((row) => {
-                    const isHighlighted =
-                      advice?.recommended_size?.toUpperCase() ===
-                      row.size.toUpperCase()
-                    return (
-                      <tr
-                        key={row.size}
-                        className={`border-b border-gray-100 last:border-b-0 ${
-                          isHighlighted ? 'bg-amber-50/80 font-medium' : 'bg-white'
-                        }`}
-                      >
-                        <td className="px-3 py-2.5 font-semibold text-gray-900">
-                          {row.size}
-                          {isHighlighted && (
-                            <span className="ml-1.5 rounded bg-[#7f0019] px-1.5 py-0.5 text-[9px] text-white">
-                              Gợi ý
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 text-gray-700">
-                          {formatRange(row.height_min, row.height_max, ' cm')}
-                        </td>
-                        <td className="px-3 py-2.5 text-gray-700">
-                          {formatRange(row.weight_min, row.weight_max, ' kg')}
-                        </td>
-                        <td className="px-3 py-2.5 text-gray-700">
-                          {formatRange(row.chest_min, row.chest_max, ' cm')}
-                        </td>
-                        <td className="px-3 py-2.5 text-gray-500">
-                          {row.note || '—'}
-                        </td>
+              {(() => {
+                const hasChest = chart.rows.some((r) => r.chest_min != null || r.chest_max != null)
+                const hasWaist = chart.rows.some((r) => r.waist_min != null || r.waist_max != null)
+                const hasHip = chart.rows.some((r) => r.hip_min != null || r.hip_max != null)
+                const showLegacyChest = hasChest || (!hasWaist && !hasHip)
+                return (
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-gray-200 bg-gray-50 text-[11px] font-medium text-gray-600">
+                        <th className="px-3 py-2.5">Size</th>
+                        <th className="px-3 py-2.5">Chiều cao</th>
+                        <th className="px-3 py-2.5">Cân nặng</th>
+                        {showLegacyChest && (
+                          <th className="px-3 py-2.5">
+                            {hasWaist || hasHip ? 'Vòng ngực' : 'Ngực / Eo'}
+                          </th>
+                        )}
+                        {hasWaist && <th className="px-3 py-2.5">Vòng eo</th>}
+                        {hasHip && <th className="px-3 py-2.5">Vòng mông</th>}
                       </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
+                    </thead>
+                    <tbody>
+                      {chart.rows.map((row) => {
+                        const isHighlighted =
+                          advice?.recommended_size?.toUpperCase() ===
+                          row.size.toUpperCase()
+                        return (
+                          <tr
+                            key={row.size}
+                            className={`border-b border-gray-100 last:border-b-0 ${
+                              isHighlighted ? 'bg-amber-50/80 font-medium' : 'bg-white'
+                            }`}
+                          >
+                            <td className="px-3 py-2.5 font-semibold text-gray-900">
+                              {row.size}
+                              {isHighlighted && (
+                                <span className="ml-1.5 rounded bg-[#7f0019] px-1.5 py-0.5 text-[9px] text-white">
+                                  Gợi ý
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-gray-700">
+                              {formatRange(row.height_min, row.height_max, ' cm')}
+                            </td>
+                            <td className="px-3 py-2.5 text-gray-700">
+                              {formatRange(row.weight_min, row.weight_max, ' kg')}
+                            </td>
+                            {showLegacyChest && (
+                              <td className="px-3 py-2.5 text-gray-700">
+                                {formatRange(row.chest_min, row.chest_max, ' cm')}
+                              </td>
+                            )}
+                            {hasWaist && (
+                              <td className="px-3 py-2.5 text-gray-700">
+                                {formatRange(row.waist_min, row.waist_max, ' cm')}
+                              </td>
+                            )}
+                            {hasHip && (
+                              <td className="px-3 py-2.5 text-gray-700">
+                                {formatRange(row.hip_min, row.hip_max, ' cm')}
+                              </td>
+                            )}
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )
+              })()}
             </div>
           )}
         </div>

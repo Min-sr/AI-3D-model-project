@@ -51,27 +51,35 @@ async def _replace_collection_products(
     collection_id: int,
     product_ids: list[int],
 ) -> None:
-    await db.execute(
-        delete(CollectionProduct).where(CollectionProduct.collection_id == collection_id)
-    )
     unique_ids = list(dict.fromkeys(product_ids))
-    if not unique_ids:
-        return
+    if len(unique_ids) < 4 or len(unique_ids) > 30:
+        raise HTTPException(
+            status_code=400,
+            detail="Bộ sưu tập phải có tối thiểu 4 và tối đa 30 sản phẩm.",
+        )
+
     valid_rows = (
         await db.execute(select(Product.id).where(Product.id.in_(unique_ids)))
     ).scalars().all()
     valid_set = set(valid_rows)
-    order_idx = 1
-    for pid in unique_ids:
-        if pid in valid_set:
-            db.add(
-                CollectionProduct(
-                    collection_id=collection_id,
-                    product_id=pid,
-                    sort_order=order_idx,
-                )
+    valid_ordered = [pid for pid in unique_ids if pid in valid_set]
+    if len(valid_ordered) < 4 or len(valid_ordered) > 30:
+        raise HTTPException(
+            status_code=400,
+            detail="Số lượng sản phẩm hợp lệ trong bộ sưu tập phải từ 4 đến 30.",
+        )
+
+    await db.execute(
+        delete(CollectionProduct).where(CollectionProduct.collection_id == collection_id)
+    )
+    for order_idx, pid in enumerate(valid_ordered, start=1):
+        db.add(
+            CollectionProduct(
+                collection_id=collection_id,
+                product_id=pid,
+                sort_order=order_idx,
             )
-            order_idx += 1
+        )
 
 
 # --- Public ---
@@ -170,8 +178,7 @@ async def admin_create_collection(
     db.add(col)
     try:
         await db.flush()
-        if payload.product_ids:
-            await _replace_collection_products(db, col.id, payload.product_ids)
+        await _replace_collection_products(db, col.id, payload.product_ids)
         await db.commit()
     except IntegrityError:
         await db.rollback()

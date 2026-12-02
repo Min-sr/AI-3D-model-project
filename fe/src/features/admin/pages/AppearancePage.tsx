@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Eye, Globe, Loader2 } from 'lucide-react'
+import { ArrowRight, Eye, Globe, Loader2 } from 'lucide-react'
 import { useUIStore } from '@/stores/uiStore'
 import { PageHeading } from '../components/PageHeading'
 import { AdminButton } from '../components/AdminButton'
+import { AdminModal } from '../components/AdminModal'
+import { HeroSection } from '@/features/home/components/HeroSection'
+import { CategoriesGridSection } from '@/features/home/components/CategoriesGridSection'
+import { LookbookVideoSection } from '@/features/home/components/LookbookVideoSection'
+import { TechPromoSection } from '@/features/home/components/TechPromoSection'
+import { MARQUEE_ITEMS } from '@/constants/nav'
 import {
   CategoryShowcaseTab,
   FooterEditorTab,
@@ -347,20 +353,6 @@ export function AppearancePage() {
         <div className="py-12 text-center text-sm text-gray-500">
           <Loader2 className="animate-spin inline-block mr-2" /> Đang tải cấu hình giao diện...
         </div>
-      ) : preview ? (
-        <section className="appearance-preview space-y-4">
-          <span className="eyebrow">BẢN XEM TRƯỚC TỔNG QUAN</span>
-          <p className="text-sm text-gray-600">
-            Banner: <strong>{heroSlides.filter((s) => s.enabled).length} slide</strong> (Autoplay:{' '}
-            {heroAutoplay ? `${heroInterval}s` : 'Bấm tay'}) · Danh mục Phong cách:{' '}
-            <strong>{showcaseItems.filter((i) => i.enabled).length} mục</strong> · Block trang chủ:{' '}
-            <strong>{homeBlocks.filter((b) => b.enabled).length} block</strong> · Cột Footer:{' '}
-            <strong>{footerColumns.filter((c) => c.enabled).length} cột</strong>.
-          </p>
-          {heroSlides[0]?.media_url && heroSlides[0].media_type === 'image' && (
-            <img src={heroSlides[0].media_url} alt="Slide 1 preview" />
-          )}
-        </section>
       ) : (
         <section className="appearance-form w-full max-w-full">
           {tab === 'Banner trang chủ' && (
@@ -440,6 +432,156 @@ export function AppearancePage() {
           )}
         </section>
       )}
+
+      {/* Modal Xem trước trực tiếp toàn bộ Trang chủ & Footer với cấu hình vừa nhập */}
+      <AdminModal
+        open={preview}
+        onClose={() => setPreview(false)}
+        size="xl"
+        className="max-w-6xl"
+        bodyClassName="p-0"
+        title="Xem trước giao diện Trang chủ & Footer"
+        description="Hiển thị trực tiếp bố cục và nội dung theo thông số bạn đang chỉnh sửa (chưa lưu sẽ vẫn thấy tại đây)."
+        footer={
+          <>
+            <AdminButton variant="outline" onClick={() => setPreview(false)}>
+              Đóng xem trước
+            </AdminButton>
+            <AdminButton
+              onClick={() => {
+                setPreview(false)
+                void handleSave()
+              }}
+              disabled={saving || loading}
+            >
+              <Globe size={15} /> Xuất bản cấu hình này
+            </AdminButton>
+          </>
+        }
+      >
+        <div className="bg-white overflow-x-hidden">
+          <HeroSection
+            config={{
+              enabled: heroEnabled,
+              autoplay: heroAutoplay,
+              interval_seconds: Math.max(30, heroInterval),
+              slides: heroSlides,
+            }}
+          />
+
+          <div className="bg-[#7f0019] py-2.5 overflow-hidden select-none">
+            <div className="flex whitespace-nowrap">
+              {MARQUEE_ITEMS.slice(0, 6).map((item, i) => (
+                <span
+                  key={`${item}-${i}`}
+                  className="inline-flex items-center gap-3 mx-5 text-[10px] font-semibold tracking-[0.2em] uppercase text-white/85"
+                >
+                  {item}
+                  <span className="w-1 h-1 rounded-full bg-white/40 inline-block" />
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <CategoriesGridSection
+            config={{
+              enabled: showcaseEnabled,
+              eyebrow: showcaseEyebrow,
+              heading: showcaseHeading,
+              items: showcaseItems,
+            }}
+          />
+
+          {/* Xem trước thứ tự các Block Sản phẩm */}
+          <div className="divide-y divide-gray-100">
+            {homeBlocks
+              .filter((b) => b.enabled)
+              .map((blk, idx) => (
+                <section
+                  key={blk.id}
+                  className={`${idx % 2 === 0 ? 'bg-gray-50' : 'bg-white'} px-6 md:px-10 py-10`}
+                >
+                  <div className="flex items-end justify-between gap-4 mb-5">
+                    <div>
+                      {blk.eyebrow && <p className="eyebrow mb-1">{blk.eyebrow}</p>}
+                      <h2 className="text-xl font-light text-gray-900">{blk.title || blk.kind}</h2>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        Loại: {blk.kind}
+                        {blk.category_slug ? ` · Danh mục: /${blk.category_slug}` : ''}
+                        {blk.collection_slug ? ` · Bộ sưu tập: /${blk.collection_slug}` : ''}
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-700 border border-gray-300 px-3 py-1.5 bg-white">
+                      {blk.cta_text || 'Xem thêm'} <ArrowRight size={13} />
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {[1, 2, 3, 4].map((slot) => (
+                      <div key={slot} className="bg-white border border-gray-200 p-3 space-y-2">
+                        <div className="aspect-[3/4] bg-neutral-100 flex items-center justify-center text-[11px] text-gray-400 uppercase tracking-widest">
+                          Sản phẩm #{slot}
+                        </div>
+                        <div className="h-3 w-3/4 bg-gray-200 rounded" />
+                        <div className="h-2.5 w-1/3 bg-[#7f0019]/20 rounded" />
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+          </div>
+
+          {sectionEnabled && (
+            <section className="px-6 md:px-10 py-12 bg-white border-t border-gray-100">
+              <div className="max-w-3xl">
+                <p className="eyebrow mb-2">TRIẾT LÝ THƯƠNG HIỆU</p>
+                <h2 className="text-2xl font-light text-gray-900 mb-3">
+                  {sectionTitle || 'Thiết kế từ sự tối giản'}
+                </h2>
+                <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">
+                  {sectionContent}
+                </p>
+              </div>
+            </section>
+          )}
+
+          <LookbookVideoSection onOpenVideo={() => {}} config={lookbook} />
+          <TechPromoSection config={techPromo} />
+
+          {/* Preview Footer */}
+          <footer className="bg-[#1c1917] text-stone-300 px-6 md:px-10 py-10">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+              <div>
+                <p className="text-white font-semibold tracking-[0.2em] uppercase text-sm mb-3">
+                  MUJI
+                </p>
+                <p className="text-xs text-stone-400 leading-relaxed mb-3">{footerNote}</p>
+                <p className="text-xs text-stone-400">
+                  {contactEmail} · {contactPhone}
+                </p>
+                <p className="text-xs text-stone-500 mt-1">{address}</p>
+              </div>
+              {footerColumns
+                .filter((c) => c.enabled)
+                .map((col) => (
+                  <div key={col.id}>
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-white mb-3">
+                      {col.title}
+                    </h4>
+                    <ul className="space-y-1.5 text-xs text-stone-400">
+                      {col.links
+                        .filter((lk) => lk.enabled)
+                        .map((lk) => (
+                          <li key={lk.id}>
+                            {lk.label} <span className="text-stone-600 font-mono">({lk.href})</span>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                ))}
+            </div>
+          </footer>
+        </div>
+      </AdminModal>
     </main>
   )
 }

@@ -4,7 +4,10 @@ import { Check } from 'lucide-react'
 import { AdminModal } from './AdminModal'
 import { AdminButton } from './AdminButton'
 import { FormField } from './FormField'
+import { CustomSelect } from '@/components/ui/CustomSelect'
+import { CustomDateInput } from '@/components/ui/CustomDateInput'
 import { useUIStore } from '@/stores/uiStore'
+import { formatVnd } from '@/utils/format'
 import { ProductImageUploader } from './ProductImageUploader'
 import type { ProductImageItem } from './ProductImageUploader'
 import { VariantEditorSection } from './VariantEditorSection'
@@ -14,6 +17,18 @@ import {
   ProductSizeChartTab,
   ProductVariantTagsTab,
 } from './ProductAiTabs'
+import {
+  buildPresetSizeChartRows,
+  extractSizeChartDisplaySizes,
+  getPresetRowForSize,
+  isApparelCategoryRequiringSize,
+  isFreesizeValue,
+  isOutsideMenOrWomenCategory,
+  isStandardClothingSize,
+  isWithinMenOrWomenCategory,
+  resolveSizeChartMode,
+  type CategoryHierarchyMeta,
+} from '../utils/productHelpers'
 import {
   adminApi,
   type SizeChartRow,
@@ -54,6 +69,27 @@ const toSlug = (text: string) => {
   return `${clean || 'san-pham'}-${Date.now()}`
 }
 
+function resolveCategoryMetaById(
+  flatCats: any[],
+  idStr: string
+): CategoryHierarchyMeta | null {
+  if (!idStr) return null
+  const idNum = Number(idStr)
+  const byId = new Map<number, any>(flatCats.map((c) => [c.id, c]))
+  const cat = byId.get(idNum)
+  if (!cat) return null
+  const parent = cat.parent_id ? byId.get(cat.parent_id) : undefined
+  const grandParent = parent?.parent_id ? byId.get(parent.parent_id) : undefined
+  return {
+    name: cat.name,
+    slug: cat.slug,
+    parentName: parent?.name,
+    parentSlug: parent?.slug,
+    grandParentName: grandParent?.name,
+    grandParentSlug: grandParent?.slug,
+  }
+}
+
 export function ProductModalEditor(props: ProductModalEditorProps) {
   if (!props.open) return null
   return <ProductModalEditorContent key={props.editData?.id ?? 'new'} {...props} />
@@ -88,6 +124,7 @@ function ProductModalEditorContent({
       : [{ color: '', size: '', sku: '', stock: 0 }]
   )
   const [categories, setCategories] = useState<any[]>([])
+  const [flatCategories, setFlatCategories] = useState<any[]>([])
 
   // State cho New / Sale / Thời gian
   const [isNew, setIsNew] = useState(() => (editData?.is_new !== undefined ? editData.is_new : true))
@@ -110,9 +147,54 @@ function ProductModalEditorContent({
   const [newTagModalOpen, setNewTagModalOpen] = useState(false)
   const [newTagName, setNewTagName] = useState('')
   const [newTagGroup, setNewTagGroup] = useState<'Phong cách' | 'Bối cảnh'>('Phong cách')
-  const [newTagTargetSku, setNewTagTargetSku] = useState('')
+  const [newTagTargetSkus, setNewTagTargetSkus] = useState<string[]>([])
   const [newTagSaving, setNewTagSaving] = useState(false)
   const [newTagError, setNewTagError] = useState('')
+
+  const selectedCategoryMeta = resolveCategoryMetaById(flatCategories, categoryId)
+
+  const sizeChartMode = resolveSizeChartMode(selectedCategoryMeta)
+  const shouldForceNoneSize = isOutsideMenOrWomenCategory(selectedCategoryMeta)
+  const isApparelSizeRequired = isApparelCategoryRequiringSize(selectedCategoryMeta)
+  const categoryLabel = selectedCategoryMeta
+    ? [
+        selectedCategoryMeta.grandParentName,
+        selectedCategoryMeta.parentName,
+        selectedCategoryMeta.name,
+      ]
+        .filter(Boolean)
+        .join(' - ')
+    : undefined
+
+  const handleCategoryChange = (nextCategoryId: string) => {
+    setCategoryId(nextCategoryId)
+    const nextMeta = resolveCategoryMetaById(flatCategories, nextCategoryId)
+    const nextMode = resolveSizeChartMode(nextMeta)
+    let nextVariants = variants
+    if (isOutsideMenOrWomenCategory(nextMeta)) {
+      nextVariants = variants.map((v) => ({ ...v, size: 'None' }))
+      setVariants(nextVariants)
+    } else if (isWithinMenOrWomenCategory(nextMeta)) {
+      nextVariants = variants.map((v) =>
+        v.size.trim().toLowerCase() === 'none' ? { ...v, size: '' } : v
+      )
+      setVariants(nextVariants)
+    }
+    if (nextMode === 'none') {
+      setSizeChart([])
+    } else {
+      // Mặc định nạp sẵn bảng size chuẩn MUJI tương ứng với danh mục vừa chọn
+      setSizeChart(buildPresetSizeChartRows(nextMode, nextVariants))
+    }
+  }
+
+  const displaySizes = extractSizeChartDisplaySizes(variants, sizeChart)
+  const syncedSizeChart: SizeChartRow[] = (() => {
+    const bySize = new Map(sizeChart.map((r) => [r.size.trim().toLowerCase(), r]))
+    return displaySizes.map(
+      (sz) => bySize.get(sz.toLowerCase()) || getPresetRowForSize(sizeChartMode, sz)
+    )
+  })()
 
   const tabs = [
     'Thông tin chung',
@@ -125,30 +207,54 @@ function ProductModalEditorContent({
 
   useEffect(() => {
     if (!open) return
+    let cancelled = false
 
-    apiClient
-      .get('/categories/')
-      .then((res) => {
-        const cats = res.data || []
+    const initialCatId = editData?.category_id?.toString() || ''
+    const initialVariants: VariantItem[] =
+      editData?.variants?.length > 0 ? editData.variants : []
+
+    Promise.all([
+      apiClient.get('/categories/'),
+      editData?.id ? adminApi.getProductAiInfo(editData.id) : Promise.resolve(null),
+    ])
+      .then(([catRes, info]) => {
+        if (cancelled) return
+        const cats = catRes.data || []
+        setFlatCategories(cats)
         const roots = cats.filter((c: any) => !c.parent_id)
-        const children = cats.filter((c: any) => c.parent_id)
-        const mapped = roots.map((r: any) => ({
-          ...r,
-          isRoot: true,
-          children: children.filter((c: any) => c.parent_id === r.id),
-        }))
+        const mapped = roots.map((r: any) => {
+          const directChildren = cats.filter((c: any) => c.parent_id === r.id)
+          const flatDescendants: any[] = []
+          for (const child of directChildren) {
+            flatDescendants.push({ ...child, displayName: `${r.name} - ${child.name}` })
+            const grandChildren = cats.filter((gc: any) => gc.parent_id === child.id)
+            for (const gc of grandChildren) {
+              flatDescendants.push({
+                ...gc,
+                displayName: `${r.name} - ${child.name} - ${gc.name}`,
+              })
+            }
+          }
+          return {
+            ...r,
+            isRoot: true,
+            children: flatDescendants,
+          }
+        })
         setCategories(mapped)
-      })
-      .catch(console.error)
 
-    adminApi.getStyleTags().then(setStyleTags).catch(console.error)
-
-    if (editData?.id) {
-      adminApi
-        .getProductAiInfo(editData.id)
-        .then((info) => {
+        if (info) {
           setAiContext(info.ai_context || '')
-          setSizeChart(info.size_chart || [])
+          const loadedChart = info.size_chart || []
+          const initMeta = resolveCategoryMetaById(cats, initialCatId)
+          const initMode = resolveSizeChartMode(initMeta)
+          if (loadedChart.length > 0) {
+            setSizeChart(loadedChart)
+          } else if (initialCatId && initMode !== 'none') {
+            setSizeChart(buildPresetSizeChartRows(initMode, initialVariants))
+          } else {
+            setSizeChart([])
+          }
           setEmbeddingCount(info.embedding_count || 0)
           const map: Record<string, number[]> = {}
           for (const v of info.variants || []) {
@@ -156,12 +262,20 @@ function ProductModalEditorContent({
           }
           setVariantTagsBySku(map)
           setAiDataLoaded(true)
-        })
-        .catch((err) => {
-          console.error('Lỗi tải AI info:', err)
-        })
+        }
+      })
+      .catch((err) => {
+        console.error('Lỗi tải dữ liệu sản phẩm:', err)
+      })
+
+    adminApi.getStyleTags().then((tags) => {
+      if (!cancelled) setStyleTags(tags)
+    }).catch(console.error)
+
+    return () => {
+      cancelled = true
     }
-  }, [open, editData?.id])
+  }, [open, editData?.id, editData?.category_id, editData?.variants])
 
   async function handleCreateCustomTag() {
     const trimmed = newTagName.trim()
@@ -177,11 +291,14 @@ function ProductModalEditorContent({
         tag_group: newTagGroup,
       })
       setStyleTags((prev) => [...prev, created])
-      if (newTagTargetSku) {
-        setVariantTagsBySku((prev) => ({
-          ...prev,
-          [newTagTargetSku]: [...(prev[newTagTargetSku] || []), created.id],
-        }))
+      if (newTagTargetSkus.length > 0) {
+        setVariantTagsBySku((prev) => {
+          const next = { ...prev }
+          for (const sku of newTagTargetSkus) {
+            next[sku] = Array.from(new Set([...(next[sku] || []), created.id]))
+          }
+          return next
+        })
       }
       setNewTagName('')
       setNewTagModalOpen(false)
@@ -264,7 +381,16 @@ function ProductModalEditorContent({
       return
     }
     if (!price || Number(price) <= 0) {
+      setTab('Thông tin chung')
       showError('Vui lòng nhập giá bán hợp lệ!', 'Dữ liệu chưa hợp lệ')
+      return
+    }
+    if (isSale && (Number(discountPercent) < 1 || Number(discountPercent) > 100)) {
+      setTab('Thông tin chung')
+      showError(
+        'Khi bật tag Sale, phần trăm giảm giá phải từ 1% đến 100% để giá Sale nhỏ hơn giá gốc!',
+        'Dữ liệu Sale chưa hợp lệ'
+      )
       return
     }
     if (images.length === 0) {
@@ -273,37 +399,86 @@ function ProductModalEditorContent({
       return
     }
 
-    let hasVariantError = false
-    for (let i = 0; i < variants.length; i++) {
-      const v = variants[i]
-      if (!v.color.trim() || !v.size.trim() || !v.sku.trim()) {
+    const normalizedVariants = variants.map((v) => ({
+      ...v,
+      color: v.color.trim(),
+      size: shouldForceNoneSize ? 'None' : v.size.trim(),
+      sku: v.sku.trim(),
+    }))
+
+    const hasF = normalizedVariants.some((v) => isFreesizeValue(v.size))
+    const hasStd = normalizedVariants.some((v) => isStandardClothingSize(v.size))
+    if (hasF && hasStd) {
+      setTab('Biến thể')
+      showError(
+        'Sản phẩm đã chọn size F (Freesize) thì không được chọn kèm các size từ XS đến XXXL (và ngược lại)!',
+        'Xung đột Size Freesize'
+      )
+      return
+    }
+
+    const seenColorSize = new Set<string>()
+    const seenSkus = new Set<string>()
+    for (let i = 0; i < normalizedVariants.length; i++) {
+      const v = normalizedVariants[i]
+      const cleanColor = v.color
+      const cleanSize = v.size
+      const cleanSku = v.sku
+      if (!cleanColor || !cleanSize || !cleanSku) {
         setTab('Biến thể')
         showError(
           `Biến thể dòng ${i + 1} đang thiếu thông tin (Màu, Size hoặc SKU)! Vui lòng bổ sung.`,
           'Thiếu thông tin biến thể'
         )
-        hasVariantError = true
-        break
+        return
       }
-    }
-    if (hasVariantError) return
+      if (isApparelSizeRequired && cleanSize.toLowerCase() === 'none') {
+        setTab('Biến thể')
+        showError(
+          `Sản phẩm thuộc danh mục Nam / Nữ (${categoryLabel || 'Thời trang'}) bắt buộc chọn Size cụ thể (XS–XXXL hoặc F), không được chọn None!`,
+          'Size không hợp lệ'
+        )
+        return
+      }
+      const pairKey = `${cleanColor.toLowerCase()}::${cleanSize.toLowerCase()}`
+      if (seenColorSize.has(pairKey)) {
+        setTab('Biến thể')
+        showError(
+          `Biến thể dòng ${i + 1} bị trùng (Màu "${cleanColor}", Size "${cleanSize}")!`,
+          'Trùng biến thể'
+        )
+        return
+      }
+      seenColorSize.add(pairKey)
 
-    const nonBlankSizeRows = sizeChart.filter(
-      (r) =>
-        r.size.trim() ||
-        r.height_min != null ||
-        r.height_max != null ||
-        r.weight_min != null ||
-        r.weight_max != null ||
-        r.chest_min != null ||
-        r.chest_max != null ||
-        (r.note && r.note.trim())
-    )
-    if (nonBlankSizeRows.some((r) => !r.size.trim())) {
-      setTab('Bảng Size')
-      showError('Có dòng trong Bảng Size chưa nhập tên Size (VD: S, M, L)!', 'Thiếu thông tin Bảng Size')
-      return
+      const skuKey = cleanSku.toLowerCase()
+      if (seenSkus.has(skuKey)) {
+        setTab('Biến thể')
+        showError(
+          `Mã SKU "${cleanSku}" ở dòng ${i + 1} bị trùng lặp!`,
+          'Trùng mã SKU'
+        )
+        return
+      }
+      seenSkus.add(skuKey)
     }
+
+    const effectiveSizeRows =
+      sizeChartMode === 'none' || displaySizes.length === 0
+        ? []
+        : syncedSizeChart.filter(
+            (r) =>
+              r.height_min != null ||
+              r.height_max != null ||
+              r.weight_min != null ||
+              r.weight_max != null ||
+              r.chest_min != null ||
+              r.chest_max != null ||
+              r.waist_min != null ||
+              r.waist_max != null ||
+              r.hip_min != null ||
+              r.hip_max != null
+          )
 
     try {
       setLoading(true)
@@ -320,13 +495,13 @@ function ProductModalEditorContent({
         status: status,
         is_new: isNew,
         is_sale: isSale,
-        discount_percent: isSale ? discountPercent : 0,
+        discount_percent: isSale ? Number(discountPercent) : 0,
         new_from: toIsoOrNull(newFrom),
         new_to: toIsoOrNull(newTo),
         sale_from: toIsoOrNull(saleFrom),
         sale_to: toIsoOrNull(saleTo),
         image_urls: images.map((img) => img.url),
-        variants: variants.map((v: any) => ({
+        variants: normalizedVariants.map((v) => ({
           color: v.color,
           size: v.size,
           sku: v.sku,
@@ -343,21 +518,34 @@ function ProductModalEditorContent({
         aiDataLoaded &&
         (Boolean(editData?.id) ||
           Boolean(aiContext.trim()) ||
-          nonBlankSizeRows.length > 0 ||
+          effectiveSizeRows.length > 0 ||
           Object.values(variantTagsBySku).some((ids) => ids.length > 0))
 
       if (shouldSyncAi && savedProduct?.id) {
-        const savedVariants: { id: number; sku: string }[] = savedProduct.variants || []
-        const variantTagsPayload = savedVariants.map((sv) => ({
-          variant_id: sv.id,
-          tag_ids: variantTagsBySku[sv.sku] || [],
-        }))
+        const savedVariants: { id: number; sku: string; color: string }[] = savedProduct.variants || []
+        // Đảm bảo mọi size cùng màu dùng chung danh sách tag trước khi gửi lên backend
+        const tagsByColor = new Map<string, number[]>()
+        for (const v of variants) {
+          const ck = v.color.trim().toLowerCase()
+          const skuTags = variantTagsBySku[v.sku.trim()] || []
+          if (ck && skuTags.length > 0 && !tagsByColor.has(ck)) {
+            tagsByColor.set(ck, skuTags)
+          }
+        }
+        const variantTagsPayload = savedVariants.map((sv) => {
+          const ck = (sv.color || '').trim().toLowerCase()
+          const tags = variantTagsBySku[sv.sku] || tagsByColor.get(ck) || []
+          return {
+            variant_id: sv.id,
+            tag_ids: tags,
+          }
+        })
         await adminApi.updateProductAiInfo(savedProduct.id, {
           ai_context: aiContext.trim(),
-          size_chart: nonBlankSizeRows.map((r) => ({
+          size_chart: effectiveSizeRows.map((r) => ({
             ...r,
             size: r.size.trim(),
-            note: r.note?.trim() || null,
+            note: null,
           })),
           variant_tags: variantTagsPayload,
         })
@@ -426,9 +614,10 @@ function ProductModalEditorContent({
                 </FormField>
 
                 <FormField label="Danh mục *">
-                  <select
+                  <CustomSelect
+                    aria-label="Danh mục sản phẩm"
                     value={categoryId}
-                    onChange={(e) => setCategoryId(e.target.value)}
+                    onChange={(e) => handleCategoryChange(e.target.value)}
                   >
                     <option value="">-- Chọn danh mục --</option>
                     {categories.map((root: any) =>
@@ -436,7 +625,7 @@ function ProductModalEditorContent({
                         <optgroup key={root.id} label={root.name}>
                           {root.children.map((child: any) => (
                             <option key={child.id} value={child.id}>
-                              {root.name} - {child.name}
+                              {child.displayName || `${root.name} - ${child.name}`}
                             </option>
                           ))}
                         </optgroup>
@@ -446,7 +635,7 @@ function ProductModalEditorContent({
                         </option>
                       )
                     )}
-                  </select>
+                  </CustomSelect>
                 </FormField>
 
                 <FormField label="Giá bán (VNĐ) *">
@@ -510,13 +699,14 @@ function ProductModalEditorContent({
 
                 {/* === PHẦN LÊN LỊCH NEW === */}
                 <FormField label="Bật nhãn Hàng Mới (NEW)">
-                  <select
+                  <CustomSelect
+                    aria-label="Bật nhãn Hàng Mới"
                     value={isNew ? 'true' : 'false'}
                     onChange={(e) => setIsNew(e.target.value === 'true')}
                   >
                     <option value="true">Có</option>
                     <option value="false">Không</option>
-                  </select>
+                  </CustomSelect>
                 </FormField>
                 {isNew && (
                   <div
@@ -528,17 +718,23 @@ function ProductModalEditorContent({
                     }}
                   >
                     <FormField label="Từ ngày">
-                      <input
-                        type="datetime-local"
+                      <CustomDateInput
+                        showTime
+                        aria-label="Hàng mới từ ngày"
                         value={newFrom}
-                        onChange={(e) => setNewFrom(e.target.value)}
+                        max={newTo || undefined}
+                        onChange={setNewFrom}
+                        className="w-full px-3 py-[9px] text-[13px] rounded-[6px]"
                       />
                     </FormField>
                     <FormField label="Đến ngày">
-                      <input
-                        type="datetime-local"
+                      <CustomDateInput
+                        showTime
+                        aria-label="Hàng mới đến ngày"
                         value={newTo}
-                        onChange={(e) => setNewTo(e.target.value)}
+                        min={newFrom || undefined}
+                        onChange={setNewTo}
+                        className="w-full px-3 py-[9px] text-[13px] rounded-[6px]"
                       />
                     </FormField>
                   </div>
@@ -546,13 +742,20 @@ function ProductModalEditorContent({
 
                 {/* === PHẦN LÊN LỊCH SALE === */}
                 <FormField label="Bật khuyến mãi (SALE)">
-                  <select
+                  <CustomSelect
+                    aria-label="Bật khuyến mãi"
                     value={isSale ? 'true' : 'false'}
-                    onChange={(e) => setIsSale(e.target.value === 'true')}
+                    onChange={(e) => {
+                      const nextSale = e.target.value === 'true'
+                      setIsSale(nextSale)
+                      if (nextSale && Number(discountPercent) < 1) {
+                        setDiscountPercent(10)
+                      }
+                    }}
                   >
                     <option value="false">Không</option>
                     <option value="true">Có</option>
-                  </select>
+                  </CustomSelect>
                 </FormField>
                 {isSale && (
                   <div
@@ -563,10 +766,12 @@ function ProductModalEditorContent({
                       gridColumn: '1 / -1',
                     }}
                   >
-                    <FormField label="Giảm giá (%)">
+                    <FormField
+                      label={`Giảm giá (%) * ${Number(price) > 0 && Number(discountPercent) >= 1 ? `· Giá Sale: ${formatVnd(Math.round(Number(price) * (1 - Number(discountPercent) / 100)))}` : ''}`}
+                    >
                       <input
                         type="number"
-                        min={0}
+                        min={1}
                         max={100}
                         value={discountPercent}
                         onChange={(e) =>
@@ -575,17 +780,23 @@ function ProductModalEditorContent({
                       />
                     </FormField>
                     <FormField label="Từ ngày">
-                      <input
-                        type="datetime-local"
+                      <CustomDateInput
+                        showTime
+                        aria-label="Khuyến mãi từ ngày"
                         value={saleFrom}
-                        onChange={(e) => setSaleFrom(e.target.value)}
+                        max={saleTo || undefined}
+                        onChange={setSaleFrom}
+                        className="w-full px-3 py-[9px] text-[13px] rounded-[6px]"
                       />
                     </FormField>
                     <FormField label="Đến ngày">
-                      <input
-                        type="datetime-local"
+                      <CustomDateInput
+                        showTime
+                        aria-label="Khuyến mãi đến ngày"
                         value={saleTo}
-                        onChange={(e) => setSaleTo(e.target.value)}
+                        min={saleFrom || undefined}
+                        onChange={setSaleTo}
+                        className="w-full px-3 py-[9px] text-[13px] rounded-[6px]"
                       />
                     </FormField>
                   </div>
@@ -617,6 +828,8 @@ function ProductModalEditorContent({
               <VariantEditorSection
                 variants={variants}
                 setVariants={setVariants}
+                disallowNone={isApparelSizeRequired}
+                forceNoneSize={shouldForceNoneSize}
               />
             )}
 
@@ -631,8 +844,11 @@ function ProductModalEditorContent({
 
             {tab === 'Bảng Size' && (
               <ProductSizeChartTab
-                sizeChart={sizeChart}
+                sizeChart={syncedSizeChart}
                 setSizeChart={setSizeChart}
+                variants={variants}
+                sizeChartMode={sizeChartMode}
+                categoryLabel={categoryLabel}
               />
             )}
 
@@ -642,8 +858,8 @@ function ProductModalEditorContent({
                 styleTags={styleTags}
                 variantTagsBySku={variantTagsBySku}
                 setVariantTagsBySku={setVariantTagsBySku}
-                onOpenNewTagModal={(targetSku) => {
-                  setNewTagTargetSku(targetSku)
+                onOpenNewTagModal={(targetSkus) => {
+                  setNewTagTargetSkus(targetSkus)
                   setNewTagName('')
                   setNewTagError('')
                   setNewTagModalOpen(true)
@@ -692,7 +908,8 @@ function ProductModalEditorContent({
           </FormField>
 
           <FormField label="Nhóm Tag *" wide>
-            <select
+            <CustomSelect
+              aria-label="Nhóm Tag"
               value={newTagGroup}
               onChange={(e) =>
                 setNewTagGroup(e.target.value as 'Phong cách' | 'Bối cảnh')
@@ -700,11 +917,11 @@ function ProductModalEditorContent({
             >
               <option value="Phong cách">Phong cách</option>
               <option value="Bối cảnh">Bối cảnh</option>
-            </select>
+            </CustomSelect>
           </FormField>
 
           {newTagError && (
-            <p className="m-0 text-xs text-red-600">{newTagError}</p>
+            <p className="m-0 text-xs text-[#7f0019]">{newTagError}</p>
           )}
         </div>
       </AdminModal>

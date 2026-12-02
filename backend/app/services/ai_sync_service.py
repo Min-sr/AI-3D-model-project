@@ -21,9 +21,13 @@ def _build_variant_source_text(
     category_name: str,
     ai_context: str,
     tag_names: list[str],
+    style_tags: list[str] | None = None,
+    occasion_tags: list[str] | None = None,
+    size_summary: str = "",
 ) -> str:
-    """Ghép toàn bộ ngữ nghĩa của sản phẩm (gồm tên, chất liệu, mô tả 1000 ký tự, AI context) thành văn bản embedding."""
-    tags_text = ", ".join(tag_names) if tag_names else "Chưa gắn tag"
+    """Ghép toàn bộ ngữ nghĩa của sản phẩm (tên, chất liệu, mô tả, phong cách, bối cảnh, AI context, size) thành văn bản embedding."""
+    style_text = ", ".join(style_tags) if style_tags else (", ".join(tag_names) if tag_names else "Chưa gắn")
+    occasion_text = ", ".join(occasion_tags) if occasion_tags else "Đa dụng"
     material_text = (product.material or "").strip() or "Chưa cập nhật"
     desc_text = (product.description or "").strip()
     if len(desc_text) > 1000:
@@ -34,12 +38,15 @@ def _build_variant_source_text(
         f"Danh mục: {category_name or 'Chưa phân loại'}.",
         f"Chất liệu: {material_text}.",
         f"Màu sắc: {variant.color}. Size: {variant.size}.",
-        f"Phong cách/Bối cảnh: {tags_text}.",
+        f"Phong cách: {style_text}.",
+        f"Bối cảnh: {occasion_text}.",
     ]
-    if desc_text:
+    if desc_text and desc_text.lower() != "đang cập nhật":
         parts.append(f"Mô tả sản phẩm: {desc_text}.")
     if ai_context:
-        parts.append(f"Thông tin thêm cho AI: {ai_context}")
+        parts.append(f"AI Context: {ai_context}.")
+    if size_summary:
+        parts.append(f"Bảng size: {size_summary}.")
     return " ".join(parts)
 
 
@@ -65,6 +72,12 @@ async def sync_embeddings_for_product(db: AsyncSession, product_id: int) -> int:
         raw_meta if isinstance(raw_meta, ProductAiMetadata) else None
     )
     ai_context = (ai_meta.ai_context or "").strip() if ai_meta else ""
+    size_chart_rows = (ai_meta.size_chart or []) if ai_meta else []
+    size_summary = ", ".join(
+        str(r.get("size") or "").strip()
+        for r in size_chart_rows
+        if isinstance(r, dict) and str(r.get("size") or "").strip()
+    )
     category_name = product.category.name if product.category else ""
 
     variant_ids = [v.id for v in product.variants]
@@ -81,13 +94,19 @@ async def sync_embeddings_for_product(db: AsyncSession, product_id: int) -> int:
 
     synced_count = 0
     for variant in product.variants:
-        tag_names = [vt.tag.name for vt in variant.variant_tags if vt.tag]
+        all_tags = [vt.tag for vt in variant.variant_tags if vt.tag]
+        tag_names = [t.name for t in all_tags]
+        style_tags = [t.name for t in all_tags if t.tag_group != "Bối cảnh"]
+        occasion_tags = [t.name for t in all_tags if t.tag_group == "Bối cảnh"]
         source_text = _build_variant_source_text(
             product=product,
             variant=variant,
             category_name=category_name,
             ai_context=ai_context,
             tag_names=tag_names,
+            style_tags=style_tags,
+            occasion_tags=occasion_tags,
+            size_summary=size_summary,
         )
 
         vector = await get_embedding_async(source_text)

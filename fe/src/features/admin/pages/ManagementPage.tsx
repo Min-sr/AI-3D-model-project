@@ -9,8 +9,8 @@ import { AdminButton } from '../components/AdminButton'
 import { AdminModal } from '../components/AdminModal'
 import { FormField } from '../components/FormField'
 import { EntityEditor } from '../components/EntityEditor'
-import { Button } from '../../../components/ui/Button'
 import { Modal } from '../../../components/ui/Modal'
+import { CustomSelect } from '@/components/ui/CustomSelect'
 import { useUIStore } from '@/stores/uiStore'
 import { adminApi, type CmsPageItem } from '../services/adminApi'
 
@@ -32,6 +32,7 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
 
   const config = MANAGEMENT_CONFIGS[kind]
   const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PUBLISHED' | 'DRAFT'>('ALL')
   const [open, setOpen] = useState(false)
   const [data, setData] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -142,6 +143,9 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
   }
 
   const filteredData = data.filter((item: any) => {
+    if (kind === 'pages' && statusFilter !== 'ALL' && item.status !== statusFilter) {
+      return false
+    }
     const q = query.toLowerCase()
     return (
       item.name?.toLowerCase().includes(q) ||
@@ -185,9 +189,35 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
       <section className="management-panel">
         <div className="management-toolbar">
           <div className="filter-tabs">
-            <AdminButton variant="ghost" className="selected">
-              Tất cả <span>—</span> {data.length}
-            </AdminButton>
+            {kind === 'pages' ? (
+              <>
+                <AdminButton
+                  variant="ghost"
+                  className={statusFilter === 'ALL' ? 'selected' : ''}
+                  onClick={() => setStatusFilter('ALL')}
+                >
+                  Tất cả ({data.length})
+                </AdminButton>
+                <AdminButton
+                  variant="ghost"
+                  className={statusFilter === 'PUBLISHED' ? 'selected' : ''}
+                  onClick={() => setStatusFilter('PUBLISHED')}
+                >
+                  Đã xuất bản ({data.filter((p) => p.status === 'PUBLISHED').length})
+                </AdminButton>
+                <AdminButton
+                  variant="ghost"
+                  className={statusFilter === 'DRAFT' ? 'selected' : ''}
+                  onClick={() => setStatusFilter('DRAFT')}
+                >
+                  Bản nháp ({data.filter((p) => p.status === 'DRAFT').length})
+                </AdminButton>
+              </>
+            ) : (
+              <AdminButton variant="ghost" className="selected">
+                Tất cả <span>—</span> {data.length}
+              </AdminButton>
+            )}
           </div>
           <div className="filter-tools">
             <div className="table-search">
@@ -206,9 +236,14 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
             <thead>
               <tr>
                 {config.columns.map((c) => (
-                  <th key={c}>{c}</th>
+                  <th
+                    key={c}
+                    style={c === 'THAO TÁC' ? { textAlign: 'right' } : undefined}
+                  >
+                    {c}
+                  </th>
                 ))}
-                {kind === 'products' && <th>THAO TÁC</th>}
+                {kind === 'products' && <th style={{ textAlign: 'right' }}>THAO TÁC</th>}
               </tr>
             </thead>
             <tbody>
@@ -236,20 +271,28 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
                       <td className="text-xs text-gray-500">
                         {new Date(page.updated_at).toLocaleString('vi-VN')}
                       </td>
-                      <td style={{ display: 'flex', gap: '8px' }}>
-                        <Button variant="primary" size="sm" onClick={() => openEditModal(page)}>
-                          <Edit3 size={13} /> Sửa
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setDeleteId(page.id)
-                            setIsDeleteModalOpen(true)
-                          }}
-                        >
-                          <Trash2 size={14} />
-                        </Button>
+                      <td className="text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <AdminButton
+                            size="icon"
+                            variant="ghost"
+                            title="Sửa trang nội dung"
+                            onClick={() => openEditModal(page)}
+                          >
+                            <Edit3 size={15} />
+                          </AdminButton>
+                          <AdminButton
+                            size="icon"
+                            variant="ghost"
+                            title="Xóa trang nội dung"
+                            onClick={() => {
+                              setDeleteId(page.id)
+                              setIsDeleteModalOpen(true)
+                            }}
+                          >
+                            <Trash2 size={15} className="text-gray-500 hover:text-gray-900" />
+                          </AdminButton>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -276,20 +319,28 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
                           {item.status === 'ACTIVE' ? 'Đang hiển thị' : 'Đã ẩn'}
                         </span>
                       </td>
-                      <td style={{ display: 'flex', gap: '8px' }}>
-                        <Button variant="primary" size="sm" onClick={() => openEditModal(item)}>
-                          Sửa
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setDeleteId(item.id)
-                            setIsDeleteModalOpen(true)
-                          }}
-                        >
-                          <Trash2 size={14} />
-                        </Button>
+                      <td className="text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <AdminButton
+                            size="icon"
+                            variant="ghost"
+                            title="Sửa"
+                            onClick={() => openEditModal(item)}
+                          >
+                            <Edit3 size={15} />
+                          </AdminButton>
+                          <AdminButton
+                            size="icon"
+                            variant="ghost"
+                            title="Xóa"
+                            onClick={() => {
+                              setDeleteId(item.id)
+                              setIsDeleteModalOpen(true)
+                            }}
+                          >
+                            <Trash2 size={15} className="text-gray-500 hover:text-gray-900" />
+                          </AdminButton>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -353,13 +404,14 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
               />
             </FormField>
             <FormField label="Trạng thái">
-              <select
+              <CustomSelect
+                aria-label="Trạng thái trang"
                 value={pageStatus}
                 onChange={(e) => setPageStatus(e.target.value as 'PUBLISHED' | 'DRAFT')}
               >
                 <option value="PUBLISHED">Đã xuất bản</option>
                 <option value="DRAFT">Bản nháp</option>
-              </select>
+              </CustomSelect>
             </FormField>
             <FormField label="Nội dung trang" wide>
               <textarea

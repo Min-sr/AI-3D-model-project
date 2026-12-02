@@ -3,6 +3,11 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --primary: #7f0019;
+    --primary-hover: #5c0013;
+  }
+
   *,
   *::before,
   *::after {
@@ -19,6 +24,41 @@
     @apply bg-white text-gray-900;
     margin: 0;
     padding: 0;
+  }
+
+  select {
+    accent-color: #374151;
+  }
+
+  input[type='checkbox'],
+  input[type='radio'],
+  input[type='date'],
+  input[type='datetime-local'],
+  input[type='time'],
+  input[type='month'] {
+    accent-color: #7f0019;
+    color-scheme: light;
+  }
+
+  input[type='date']::-webkit-datetime-edit-year-field:focus,
+  input[type='date']::-webkit-datetime-edit-month-field:focus,
+  input[type='date']::-webkit-datetime-edit-day-field:focus,
+  input[type='datetime-local']::-webkit-datetime-edit-year-field:focus,
+  input[type='datetime-local']::-webkit-datetime-edit-month-field:focus,
+  input[type='datetime-local']::-webkit-datetime-edit-day-field:focus,
+  input[type='datetime-local']::-webkit-datetime-edit-hour-field:focus,
+  input[type='datetime-local']::-webkit-datetime-edit-minute-field:focus,
+  input[type='datetime-local']::-webkit-datetime-edit-ampm-field:focus {
+    background-color: #e5e7eb;
+    color: #111827;
+    border-radius: 2px;
+  }
+
+  select option:checked,
+  select option:hover,
+  select option:focus {
+    background: #e5e7eb linear-gradient(0deg, #e5e7eb 0%, #e5e7eb 100%);
+    color: #111827;
   }
 
   ::selection {

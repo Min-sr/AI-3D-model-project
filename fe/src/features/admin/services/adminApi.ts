@@ -258,6 +258,10 @@ export interface SizeChartRow {
   weight_max?: number | null
   chest_min?: number | null
   chest_max?: number | null
+  waist_min?: number | null
+  waist_max?: number | null
+  hip_min?: number | null
+  hip_max?: number | null
   note?: string | null
 }
 

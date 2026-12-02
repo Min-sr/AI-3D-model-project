@@ -151,6 +151,14 @@ async def admin_update_user(
         user.role = update_data.role
     if update_data.is_active is not None:
         user.is_active = update_data.is_active
+        if update_data.is_active is False:
+            # Đánh dấu đã xác thực & thu hồi các token kích hoạt/đặt lại mật khẩu
+            # để tài khoản bị khóa không thể tự kích hoạt lại qua /register hoặc /verify-email.
+            user.is_verified = True
+            user.verification_token = None
+            user.token_expires_at = None
+            user.reset_password_token = None
+            user.reset_password_expires_at = None
     if "dob" in update_data.model_fields_set:
         user.dob = update_data.dob
     if "gender" in update_data.model_fields_set:

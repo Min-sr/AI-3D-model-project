@@ -301,16 +301,27 @@ async def _resolve_home_block_products(
 
     if kind == "best_sellers_30d":
         cutoff = now - timedelta(days=30)
+        cat_slug = (block.get("category_slug") or "").strip()
+        conditions = [
+            Order.status == "COMPLETED",
+            Order.created_at >= cutoff,
+            OrderItem.product_id.is_not(None),
+            Product.status == "ACTIVE",
+        ]
+        default_cta_link = "/products"
+        if cat_slug:
+            target_cat = next((c for c in all_categories if c.slug == cat_slug), None)
+            if not target_cat:
+                return [], {"cta_link": block.get("cta_link") or f"/category/{cat_slug}"}
+            cat_ids = _collect_descendants(all_categories, target_cat.id)
+            conditions.append(Product.category_id.in_(cat_ids))
+            default_cta_link = f"/category/{cat_slug}"
+
         stmt = (
             select(OrderItem.product_id, func.sum(OrderItem.quantity).label("sold_qty"))
             .join(Order, Order.id == OrderItem.order_id)
             .join(Product, Product.id == OrderItem.product_id)
-            .where(
-                Order.status == "COMPLETED",
-                Order.created_at >= cutoff,
-                OrderItem.product_id.is_not(None),
-                Product.status == "ACTIVE",
-            )
+            .where(*conditions)
             .group_by(OrderItem.product_id)
             .order_by(desc("sold_qty"))
             .limit(limit)
@@ -318,7 +329,7 @@ async def _resolve_home_block_products(
         rows = (await db.execute(stmt)).fetchall()
         ordered_ids = [int(r.product_id) for r in rows if r.product_id is not None]
         prods = await _load_products_by_ids_ordered(db, ordered_ids)
-        return _format_product_list(prods), {"cta_link": block.get("cta_link") or "/products"}
+        return _format_product_list(prods), {"cta_link": block.get("cta_link") or default_cta_link}
 
     if kind == "new_arrivals":
         stmt = (
@@ -464,15 +475,50 @@ async def get_home_feed(db: Annotated[AsyncSession, Depends(get_db)]):
     blocks_cfg = (settings_payload.appearance_home_blocks or {}).get("blocks") or []
 
     resolved_blocks: list[dict[str, Any]] = []
+    explicit_collection_slugs: set[str] = set()
     for raw_block in blocks_cfg:
         if not isinstance(raw_block, dict) or not raw_block.get("enabled", True):
             continue
+        if raw_block.get("kind") == "collection" and raw_block.get("collection_slug"):
+            explicit_collection_slugs.add(str(raw_block.get("collection_slug")).strip())
         products, meta_patch = await _resolve_home_block_products(db, raw_block, all_categories, now)
         resolved_blocks.append(
             {
                 **raw_block,
                 **meta_patch,
                 "products": products,
+            }
+        )
+
+    # Mặc định các Bộ sưu tập ACTIVE (nếu Admin chưa kéo thả lên trên trong Block sản phẩm) sẽ nằm dưới các block sản phẩm
+    active_collections = (
+        await db.execute(
+            select(Collection)
+            .where(Collection.status == "ACTIVE")
+            .options(selectinload(Collection.items))
+            .order_by(Collection.sort_order.asc(), Collection.id.desc())
+        )
+    ).scalars().all()
+    for col in active_collections:
+        if col.slug in explicit_collection_slugs:
+            continue
+        ordered_ids = [
+            it.product_id for it in sorted(col.items, key=lambda item: item.sort_order)
+        ][:10]
+        prods = await _load_products_by_ids_ordered(db, ordered_ids)
+        if not prods:
+            continue
+        resolved_blocks.append(
+            {
+                "id": f"auto-col-{col.id}",
+                "enabled": True,
+                "kind": "collection",
+                "eyebrow": col.eyebrow,
+                "title": col.title,
+                "collection_slug": col.slug,
+                "cta_text": "Xem tất cả",
+                "cta_link": f"/collections/{col.slug}",
+                "products": _format_product_list(prods),
             }
         )
 

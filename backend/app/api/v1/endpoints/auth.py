@@ -14,6 +14,16 @@ from app.schemas.user import TokenResponse, UserLogin, UserRegister, UserRespons
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
+LOCKED_ACCOUNT_MESSAGE = (
+    "Tài khoản của bạn đã bị khóa do phát hiện hoạt động bất thường. "
+    "Vui lòng liên hệ quản trị viên để được hỗ trợ!"
+)
+
+
+def _is_account_locked(user: User) -> bool:
+    """Phân biệt tài khoản bị Admin khóa với tài khoản mới đăng ký chờ xác thực email."""
+    return (not user.is_active) and (user.is_verified or user.verification_token is None)
+
 
 @router.post(
     "/register",
@@ -32,7 +42,13 @@ async def register(
     result = await db.execute(stmt)
     existing_user = result.scalar_one_or_none()
 
-    # 2. Nếu email đã tồn tại VÀ ĐÃ ĐƯỢC KÍCH HOẠT -> Chặn
+    # 2. Chặn đăng ký lại nếu email đang bị khóa hoặc đã kích hoạt
+    if existing_user and _is_account_locked(existing_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email này thuộc tài khoản đã bị khóa do phát hiện hoạt động bất thường, không thể đăng ký mới!"
+        )
+
     if existing_user and existing_user.is_active:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -101,6 +117,12 @@ async def verify_email(
 
     if not user:
         raise HTTPException(status_code=400, detail="Token không hợp lệ hoặc đã được sử dụng!")
+
+    if _is_account_locked(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=LOCKED_ACCOUNT_MESSAGE,
+        )
     
     # So sánh thời gian (Đồng bộ múi giờ)
     if user.token_expires_at and user.token_expires_at < datetime.now(timezone.utc):
@@ -139,8 +161,13 @@ async def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Chặn đăng nhập nếu chưa xác thực mail
+    # Chặn đăng nhập nếu tài khoản bị khóa hoặc chưa xác thực mail
     if not user.is_active:
+        if _is_account_locked(user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=LOCKED_ACCOUNT_MESSAGE,
+            )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tài khoản chưa được xác thực. Vui lòng kiểm tra email để kích hoạt!"
@@ -181,6 +208,12 @@ async def forgot_password(
             "message": "Nếu email tồn tại trong hệ thống, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu!"
         }
 
+    if _is_account_locked(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=LOCKED_ACCOUNT_MESSAGE,
+        )
+
     # Sinh token reset (hạn 1 giờ)
     reset_token = secrets.token_urlsafe(32)
     reset_expires = datetime.now(timezone.utc) + timedelta(hours=1)
@@ -210,6 +243,12 @@ async def reset_password(
 
     if not user:
         raise HTTPException(status_code=400, detail="Token không hợp lệ hoặc đã được sử dụng!")
+
+    if _is_account_locked(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=LOCKED_ACCOUNT_MESSAGE,
+        )
 
     if user.reset_password_expires_at and user.reset_password_expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="Link đặt lại mật khẩu đã hết hạn!")

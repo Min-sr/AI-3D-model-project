@@ -287,6 +287,62 @@ async def upload_glb(
     )
 
 
+def _validate_product_input(product_in: ProductCreate) -> None:
+    if product_in.is_sale and int(product_in.discount_percent or 0) < 1:
+        raise HTTPException(
+            status_code=400,
+            detail="Khi bật tag Sale, phần trăm giảm giá phải từ 1% đến 100%.",
+        )
+    if not product_in.variants or len(product_in.variants) == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Sản phẩm bắt buộc phải có ít nhất 1 biến thể (Màu, Size, Tồn kho).",
+        )
+    seen_pairs: set[tuple[str, str]] = set()
+    for variant in product_in.variants:
+        if not variant.color or not variant.size or not variant.sku:
+            raise HTTPException(
+                status_code=400,
+                detail="Vui lòng điền đầy đủ thông tin cho tất cả các biến thể (Màu, Size, Mã SKU).",
+            )
+        pair_key = (variant.color.strip().lower(), variant.size.strip().lower())
+        if pair_key in seen_pairs:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Biến thể bị trùng lặp (Màu '{variant.color}', Size '{variant.size}').",
+            )
+        seen_pairs.add(pair_key)
+
+
+async def _validate_product_category(db: AsyncSession, product_in: ProductCreate) -> None:
+    if product_in.category_id is None:
+        return
+    cat_obj = (
+        await db.execute(
+            select(Category)
+            .where(Category.id == product_in.category_id)
+            .options(selectinload(Category.parent))
+        )
+    ).scalar_one_or_none()
+    if not cat_obj:
+        raise HTTPException(status_code=400, detail="Danh mục được chọn không tồn tại.")
+    cat_text = " ".join(
+        [
+            cat_obj.name or "",
+            cat_obj.slug or "",
+            cat_obj.parent.name if cat_obj.parent else "",
+            cat_obj.parent.slug if cat_obj.parent else "",
+        ]
+    ).lower()
+    is_accessory = any(k in cat_text for k in ("phu-kien", "phụ kiện", "túi", "mũ", "nón", "thắt lưng", "tất", "vớ", "khăn", "ví"))
+    is_apparel = not is_accessory and any(k in cat_text for k in ("nam", "nữ", "nu", "áo", "ao", "quần", "quan", "váy", "vay", "set"))
+    if is_apparel and any(v.size.strip().lower() == "none" for v in product_in.variants):
+        raise HTTPException(
+            status_code=400,
+            detail="Sản phẩm thuộc danh mục Nam / Nữ bắt buộc phải chọn Size cụ thể, không được chọn None.",
+        )
+
+
 # ============================================================
 # 5. TẠO SẢN PHẨM — ADMIN
 # ============================================================
@@ -298,28 +354,8 @@ async def create_product(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(get_current_active_admin),
 ):
-    # 1. KIỂM TRA BIẾN THỂ (Chặn sản phẩm không có biến thể)
-    if not product_in.variants or len(product_in.variants) == 0:
-        raise HTTPException(
-            status_code=400, 
-            detail="Sản phẩm bắt buộc phải có ít nhất 1 biến thể (Màu, Size, Tồn kho)."
-        )
-    
-    # 2. KIỂM TRA DỮ LIỆU BIẾN THỂ KHÔNG ĐƯỢC ĐỂ TRỐNG
-    for variant in product_in.variants:
-        if not variant.color or not variant.size or not variant.sku:
-            raise HTTPException(
-                status_code=400,
-                detail="Vui lòng điền đầy đủ thông tin cho tất cả các biến thể (Màu, Size, Mã SKU)."
-            )
-
-    # Kiểm tra danh mục tồn tại nếu có category_id
-    if product_in.category_id is not None:
-        cat_exists = (
-            await db.execute(select(Category.id).where(Category.id == product_in.category_id))
-        ).scalar_one_or_none()
-        if not cat_exists:
-            raise HTTPException(status_code=400, detail="Danh mục được chọn không tồn tại.")
+    _validate_product_input(product_in)
+    await _validate_product_category(db, product_in)
 
     # 3. Tạo sản phẩm (bọc cả flush và commit trong try/except để bắt trùng slug/SKU ngay lúc flush)
     new_product = Product(
@@ -403,27 +439,8 @@ async def update_product(
     if not product:
         raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
 
-    # 1. KIỂM TRA BIẾN THỂ (Chặn sản phẩm không có biến thể)
-    if not product_in.variants or len(product_in.variants) == 0:
-        raise HTTPException(
-            status_code=400, 
-            detail="Sản phẩm bắt buộc phải có ít nhất 1 biến thể (Màu, Size, Tồn kho)."
-        )
-    
-    # 2. KIỂM TRA DỮ LIỆU BIẾN THỂ KHÔNG ĐƯỢC ĐỂ TRỐNG
-    for variant in product_in.variants:
-        if not variant.color or not variant.size or not variant.sku:
-            raise HTTPException(
-                status_code=400,
-                detail="Vui lòng điền đầy đủ thông tin cho tất cả các biến thể (Màu, Size, Mã SKU)."
-            )
-
-    if product_in.category_id is not None:
-        cat_exists = (
-            await db.execute(select(Category.id).where(Category.id == product_in.category_id))
-        ).scalar_one_or_none()
-        if not cat_exists:
-            raise HTTPException(status_code=400, detail="Danh mục được chọn không tồn tại.")
+    _validate_product_input(product_in)
+    await _validate_product_category(db, product_in)
 
     # Theo dõi thay đổi ngữ nghĩa (tên, chất liệu, mô tả, danh mục, biến thể) để tự sync AI embedding
     existing_variants = (

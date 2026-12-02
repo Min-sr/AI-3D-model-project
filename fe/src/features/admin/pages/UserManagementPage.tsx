@@ -5,6 +5,7 @@ import apiClient from '@/services/apiClient'
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
 import { exportToCsv } from '@/utils/csv'
+import { CustomSelect } from '@/components/ui/CustomSelect'
 import { AdminButton } from '../components/AdminButton'
 
 export function UserManagementPage() {
@@ -137,7 +138,7 @@ export function UserManagementPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <span className="text-xs uppercase tracking-wider text-gray-400 font-semibold">Hệ thống</span>
+          <span className="text-xs uppercase tracking-wider text-[#7f0019] font-bold">Hệ thống</span>
           <h1 className="text-2xl font-bold text-gray-900 mt-1">Quản Lý Khách Hàng & Tài Khoản</h1>
           <p className="text-xs text-gray-500 mt-0.5">
             Tổng cộng: {users.length} tài khoản thành viên trong hệ thống
@@ -176,7 +177,8 @@ export function UserManagementPage() {
             className="w-full pl-9 pr-4 py-2 bg-white border border-gray-300 rounded text-sm outline-none focus:border-gray-900"
           />
         </div>
-        <select
+        <CustomSelect
+          aria-label="Lọc trạng thái người dùng"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'LOCKED')}
           className="px-3 py-2 text-sm bg-white border border-gray-300 rounded focus:outline-none focus:border-gray-900"
@@ -184,7 +186,7 @@ export function UserManagementPage() {
           <option value="ALL">Tất cả trạng thái</option>
           <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
           <option value="LOCKED">Đã khóa (LOCKED)</option>
-        </select>
+        </CustomSelect>
       </div>
 
       {/* Table */}
@@ -209,7 +211,7 @@ export function UserManagementPage() {
                   <th className="py-3 px-4">Số điện thoại</th>
                   <th className="py-3 px-4">Vai trò</th>
                   <th className="py-3 px-4">Trạng thái</th>
-                  <th className="py-3 px-4 text-right">Thao tác</th>
+                  <th className="py-3 px-4" style={{ textAlign: 'right' }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -253,8 +255,8 @@ export function UserManagementPage() {
                         {user.is_active ? 'Hoạt động' : 'Đã khóa'}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center gap-2">
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           disabled={updatingId === user.id || isSelf}
@@ -267,17 +269,11 @@ export function UserManagementPage() {
                           Đổi quyền
                         </button>
 
-                        <button
-                          type="button"
+                        <AdminButton
+                          size="icon"
+                          variant="ghost"
                           disabled={updatingId === user.id || isSelf}
                           onClick={() => handleToggleStatus(user)}
-                          className={`p-1.5 rounded transition-colors ${
-                            isSelf
-                              ? 'text-gray-400 opacity-40 cursor-not-allowed'
-                              : user.is_active
-                                ? 'text-red-500 hover:bg-red-50 hover:text-red-700'
-                                : 'text-green-600 hover:bg-green-50 hover:text-green-800'
-                          }`}
                           title={
                             isSelf
                               ? 'Không thể tự khóa tài khoản đang đăng nhập'
@@ -286,8 +282,12 @@ export function UserManagementPage() {
                                 : 'Mở khóa tài khoản'
                           }
                         >
-                          {user.is_active ? <UserX size={16} /> : <UserCheck size={16} />}
-                        </button>
+                          {user.is_active ? (
+                            <UserX size={15} className="text-gray-500 hover:text-gray-900" />
+                          ) : (
+                            <UserCheck size={15} className="text-gray-700 hover:text-gray-900" />
+                          )}
+                        </AdminButton>
                       </div>
                     </td>
                   </tr>

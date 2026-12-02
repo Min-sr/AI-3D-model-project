@@ -31,7 +31,11 @@ async def get_admin_dashboard(
     db: Annotated[AsyncSession, Depends(get_db)],
     days: int = Query(30, ge=1, le=365),
 ):
-    since = datetime.now(timezone.utc) - timedelta(days=days)
+    vn_tz = timezone(timedelta(hours=7))
+    now_vn = datetime.now(vn_tz)
+    since = (
+        now_vn.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days - 1)
+    ).astimezone(timezone.utc)
 
     orders_in_period = (
         await db.execute(
@@ -99,11 +103,12 @@ async def get_admin_dashboard(
         for v in sorted(bestseller_map.values(), key=lambda x: x["units_sold"], reverse=True)[:5]
     ]
 
-    # Chuỗi biểu đồ theo ngày (tối đa 7 mốc gần nhất)
+    # Chuỗi biểu đồ theo giờ (Hôm nay) hoặc theo ngày
     buckets: dict[str, dict] = {}
     for o in orders_in_period:
-        day_label = o.created_at.astimezone(timezone(timedelta(hours=7))).strftime("%d/%m")
-        b = buckets.setdefault(day_label, {"label": day_label, "revenue": 0.0, "orders_count": 0})
+        dt_vn = o.created_at.astimezone(vn_tz)
+        bucket_label = dt_vn.strftime("%H:00") if days == 1 else dt_vn.strftime("%d/%m")
+        b = buckets.setdefault(bucket_label, {"label": bucket_label, "revenue": 0.0, "orders_count": 0})
         b["orders_count"] += 1
         if o.status != "CANCELLED":
             b["revenue"] += float(o.total_amount)

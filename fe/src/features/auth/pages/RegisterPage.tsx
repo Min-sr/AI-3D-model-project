@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { useUIStore } from '@/stores/uiStore';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export const RegisterPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
@@ -154,15 +155,17 @@ export const RegisterPage: React.FC = () => {
             <label htmlFor="gender" className="block text-sm font-medium text-gray-900 mb-2">
               Giới tính
             </label>
-            <select 
+            <CustomSelect 
               id="gender" 
-              name="gender" 
+              name="gender"
+              defaultValue="other"
+              aria-label="Giới tính"
               className="w-full px-4 py-3 text-sm border border-gray-300 rounded outline-none transition-colors focus:border-gray-900 text-gray-700 bg-white"
             >
               <option value="other">Khác</option>
               <option value="male">Nam</option>
               <option value="female">Nữ</option>
-            </select>
+            </CustomSelect>
           </div>
 
           {/* Checkboxes */}

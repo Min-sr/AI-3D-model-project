@@ -5,6 +5,7 @@ import { AdminButton } from '../components/AdminButton'
 import { AdminModal } from '../components/AdminModal'
 import { FormField } from '../components/FormField'
 import { Modal } from '@/components/ui/Modal'
+import { CustomSelect } from '@/components/ui/CustomSelect'
 import { useUIStore } from '@/stores/uiStore'
 import { exportToCsv } from '@/utils/csv'
 import { adminApi, type CategoryItem, type CategoryPayload } from '../services/adminApi'
@@ -291,7 +292,7 @@ export function CategoryManagementPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center justify-end gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => openCreateModal(cat.id)}
@@ -301,22 +302,22 @@ export function CategoryManagementPage() {
               <FolderPlus size={13} />
               <span className="hidden md:inline">Thêm con</span>
             </button>
-            <button
-              type="button"
+            <AdminButton
+              size="icon"
+              variant="ghost"
               onClick={() => openEditModal(cat)}
               title="Chỉnh sửa danh mục"
-              className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
             >
               <Edit3 size={15} />
-            </button>
-            <button
-              type="button"
+            </AdminButton>
+            <AdminButton
+              size="icon"
+              variant="ghost"
               onClick={() => setDeleteTarget(cat)}
               title="Xóa danh mục"
-              className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
             >
-              <Trash2 size={15} />
-            </button>
+              <Trash2 size={15} className="text-gray-500 hover:text-gray-900" />
+            </AdminButton>
           </div>
         </div>
 
@@ -334,14 +335,18 @@ export function CategoryManagementPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <span className="text-xs uppercase tracking-wider text-gray-400 font-semibold">Cửa hàng</span>
+          <span className="text-xs uppercase tracking-wider text-[#7f0019] font-bold">Cửa hàng</span>
           <h1 className="text-2xl font-bold text-gray-900 mt-1">Quản Lý Danh Mục</h1>
           <p className="text-xs text-gray-500 mt-0.5">
             Tổng {categories.length} danh mục ({roots.length} cấp 1, {inactiveCount} đang ẩn)
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <AdminButton onClick={() => openCreateModal(null)}>
+            <Plus size={16} />
+            <span>Thêm danh mục</span>
+          </AdminButton>
           <AdminButton
             variant="outline"
             onClick={handleExportCsv}
@@ -359,10 +364,6 @@ export function CategoryManagementPage() {
           >
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           </button>
-          <AdminButton onClick={() => openCreateModal(null)}>
-            <Plus size={16} />
-            <span>Thêm danh mục</span>
-          </AdminButton>
         </div>
       </div>
 
@@ -378,7 +379,8 @@ export function CategoryManagementPage() {
             className="w-full pl-9 pr-4 py-2 text-sm bg-white border border-gray-300 rounded focus:outline-none focus:border-gray-900"
           />
         </div>
-        <select
+        <CustomSelect
+          aria-label="Lọc trạng thái danh mục"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
           className="px-3 py-2 text-sm bg-white border border-gray-300 rounded focus:outline-none focus:border-gray-900"
@@ -386,7 +388,7 @@ export function CategoryManagementPage() {
           <option value="ALL">Tất cả trạng thái</option>
           <option value="ACTIVE">Đang hiển thị (ACTIVE)</option>
           <option value="INACTIVE">Đang ẩn (INACTIVE)</option>
-        </select>
+        </CustomSelect>
       </div>
 
       {/* Content */}
@@ -444,7 +446,7 @@ export function CategoryManagementPage() {
                         <p className="text-xs text-gray-400 font-mono">/{cat.slug}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center justify-end gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => openCreateModal(cat.id)}
@@ -453,20 +455,22 @@ export function CategoryManagementPage() {
                         <FolderPlus size={13} />
                         <span>Thêm con</span>
                       </button>
-                      <button
-                        type="button"
+                      <AdminButton
+                        size="icon"
+                        variant="ghost"
                         onClick={() => openEditModal(cat)}
-                        className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"
+                        title="Chỉnh sửa danh mục"
                       >
                         <Edit3 size={15} />
-                      </button>
-                      <button
-                        type="button"
+                      </AdminButton>
+                      <AdminButton
+                        size="icon"
+                        variant="ghost"
                         onClick={() => setDeleteTarget(cat)}
-                        className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded"
+                        title="Xóa danh mục"
                       >
-                        <Trash2 size={15} />
-                      </button>
+                        <Trash2 size={15} className="text-gray-500 hover:text-gray-900" />
+                      </AdminButton>
                     </div>
                   </div>
                 )
@@ -536,7 +540,8 @@ export function CategoryManagementPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField label="Danh mục cha">
-              <select
+              <CustomSelect
+                aria-label="Danh mục cha"
                 value={formParentId}
                 onChange={(e) => setFormParentId(e.target.value)}
               >
@@ -548,17 +553,18 @@ export function CategoryManagementPage() {
                     {opt.status === 'INACTIVE' ? ' [Đang ẩn]' : ''}
                   </option>
                 ))}
-              </select>
+              </CustomSelect>
             </FormField>
 
             <FormField label="Trạng thái">
-              <select
+              <CustomSelect
+                aria-label="Trạng thái danh mục"
                 value={formStatus}
                 onChange={(e) => setFormStatus(e.target.value as 'ACTIVE' | 'INACTIVE')}
               >
                 <option value="ACTIVE">Hiển thị (ACTIVE)</option>
                 <option value="INACTIVE">Đang ẩn (INACTIVE)</option>
-              </select>
+              </CustomSelect>
             </FormField>
           </div>
 

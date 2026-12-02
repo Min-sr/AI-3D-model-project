@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2, Video } from 'lucide-react'
 import { AdminButton } from './AdminButton'
 import { FormField } from './FormField'
+import { CustomSelect } from '@/components/ui/CustomSelect'
 import {
   type CategoryItem,
   type CategoryShowcaseItem,
@@ -134,14 +135,15 @@ export function HeroSlidesTab({
                   disabled={slides.length <= 1}
                   onClick={() => setSlides(slides.filter((_, i) => i !== idx))}
                 >
-                  <Trash2 size={14} color="#b91c1c" />
+                  <Trash2 size={14} className="text-gray-500 hover:text-gray-900" />
                 </AdminButton>
               </div>
             </div>
 
             <div className="form-grid">
               <FormField label="Loại media">
-                <select
+                <CustomSelect
+                  aria-label="Loại media"
                   value={slide.media_type}
                   onChange={(e) =>
                     updateSlide(idx, { media_type: e.target.value as 'image' | 'video' })
@@ -149,7 +151,7 @@ export function HeroSlidesTab({
                 >
                   <option value="image">Ảnh (tối đa 5MB)</option>
                   <option value="video">Video MP4/WebM (tối đa 50MB)</option>
-                </select>
+                </CustomSelect>
               </FormField>
 
               <FormField label="Nhãn nhỏ (Eyebrow)">
@@ -339,14 +341,15 @@ export function CategoryShowcaseTab({
                   variant="ghost"
                   onClick={() => setItems(items.filter((_, i) => i !== idx))}
                 >
-                  <Trash2 size={14} color="#b91c1c" />
+                  <Trash2 size={14} className="text-gray-500 hover:text-gray-900" />
                 </AdminButton>
               </div>
             </div>
 
             <div className="form-grid">
               <FormField label="Chọn danh mục từ DB">
-                <select
+                <CustomSelect
+                  aria-label="Chọn danh mục từ DB"
                   value={item.category_slug}
                   onChange={(e) => {
                     const slug = e.target.value
@@ -363,7 +366,7 @@ export function CategoryShowcaseTab({
                       {cat.name} (/{cat.slug})
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
               </FormField>
 
               <FormField label="Nhãn phụ (VD: Thanh lịch)">
@@ -566,14 +569,15 @@ export function HomeBlocksTab({
                   disabled={blocks.length <= 3}
                   onClick={() => setBlocks(blocks.filter((_, i) => i !== idx))}
                 >
-                  <Trash2 size={14} color="#b91c1c" />
+                  <Trash2 size={14} className="text-gray-500 hover:text-gray-900" />
                 </AdminButton>
               </div>
             </div>
 
             <div className="form-grid">
               <FormField label="Loại khối hiển thị" wide>
-                <select
+                <CustomSelect
+                  aria-label="Loại khối hiển thị"
                   value={blk.kind}
                   onChange={(e) => {
                     const kind = e.target.value as HomeBlockKind
@@ -590,7 +594,7 @@ export function HomeBlocksTab({
                       {o.label}
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
               </FormField>
 
               <FormField label="Nhãn nhỏ (Eyebrow)">
@@ -607,33 +611,54 @@ export function HomeBlocksTab({
                 />
               </FormField>
 
-              {blk.kind === 'subcategory_best' && (
-                <FormField label="Chọn danh mục con" wide>
-                  <select
+              {(blk.kind === 'subcategory_best' || blk.kind === 'best_sellers_30d') && (
+                <FormField
+                  label={
+                    blk.kind === 'best_sellers_30d'
+                      ? 'Lọc theo danh mục (tùy chọn — bỏ trống = toàn cửa hàng)'
+                      : 'Chọn danh mục con'
+                  }
+                  wide
+                >
+                  <CustomSelect
+                    aria-label="Danh mục lọc cho khối"
                     value={blk.category_slug || ''}
                     onChange={(e) => {
                       const slug = e.target.value
                       const cat = categories.find((c) => c.slug === slug)
-                      updateBlock(idx, {
-                        category_slug: slug,
-                        title: cat ? `${cat.name} nổi bật` : blk.title,
-                        cta_link: `/category/${slug}`,
-                      })
+                      if (blk.kind === 'best_sellers_30d') {
+                        updateBlock(idx, {
+                          category_slug: slug || undefined,
+                          title: cat ? `Bán chạy nhất · ${cat.name}` : 'Bán chạy nhất (30 ngày)',
+                          cta_link: slug ? `/category/${slug}` : '/products',
+                        })
+                      } else {
+                        updateBlock(idx, {
+                          category_slug: slug,
+                          title: cat ? `${cat.name} nổi bật` : blk.title,
+                          cta_link: slug ? `/category/${slug}` : '/products',
+                        })
+                      }
                     }}
                   >
-                    <option value="">-- Chọn danh mục --</option>
+                    <option value="">
+                      {blk.kind === 'best_sellers_30d'
+                        ? '-- Tất cả danh mục --'
+                        : '-- Chọn danh mục --'}
+                    </option>
                     {categories.map((cat) => (
                       <option key={cat.id} value={cat.slug}>
                         {cat.name} (/{cat.slug})
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </FormField>
               )}
 
               {blk.kind === 'collection' && (
                 <FormField label="Chọn Bộ sưu tập" wide>
-                  <select
+                  <CustomSelect
+                    aria-label="Chọn Bộ sưu tập"
                     value={blk.collection_slug || ''}
                     onChange={(e) => {
                       const slug = e.target.value
@@ -652,7 +677,7 @@ export function HomeBlocksTab({
                         {c.title} ({c.product_count} SP)
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </FormField>
               )}
 
@@ -1101,7 +1126,7 @@ export function FooterEditorTab({
                   variant="ghost"
                   onClick={() => setColumns(columns.filter((_, i) => i !== cIdx))}
                 >
-                  <Trash2 size={14} color="#b91c1c" />
+                  <Trash2 size={14} className="text-gray-500 hover:text-gray-900" />
                 </AdminButton>
               </div>
             </div>
@@ -1124,32 +1149,48 @@ export function FooterEditorTab({
                     placeholder="Tên mục"
                     className="md:col-span-3 px-2 py-1 border border-gray-300 rounded text-xs bg-white"
                   />
-                  <select
-                    value=""
+                  <CustomSelect
+                    aria-label="Chọn trang CMS hoặc đường dẫn hệ thống"
+                    value={
+                      cmsPages.some((p) => `/${p.slug.replace(/^\/+/, '')}` === lk.href) ||
+                      SYSTEM_ROUTES.some((r) => r.value === lk.href)
+                        ? lk.href
+                        : ''
+                    }
                     onChange={(e) => {
                       if (!e.target.value) return
-                      const chosenSlug = e.target.value
-                      const pageMatch = cmsPages.find((p) => `/${p.slug}` === chosenSlug)
+                      const chosenHref = e.target.value
+                      const pageMatch = cmsPages.find(
+                        (p) => `/${p.slug.replace(/^\/+/, '')}` === chosenHref
+                      )
+                      const sysMatch = SYSTEM_ROUTES.find((r) => r.value === chosenHref)
+                      const cleanSysLabel = sysMatch
+                        ? sysMatch.label.replace(/\s*\([^)]*\)$/, '').trim()
+                        : ''
+                      const resolvedTitle = pageMatch?.title || cleanSysLabel || lk.label
                       const nextLinks = col.links.map((item, j) =>
                         j === lIdx
                           ? {
                               ...item,
-                              href: chosenSlug,
-                              label: item.label || pageMatch?.title || item.label,
+                              href: chosenHref,
+                              label: resolvedTitle,
                             }
                           : item
                       )
                       updateCol(cIdx, { links: nextLinks })
                     }}
-                    className="md:col-span-4 px-2 py-1 border border-gray-300 rounded text-xs bg-white"
+                    className="md:col-span-4 px-2 py-1 border border-gray-300 rounded text-xs bg-white focus:border-gray-900"
                   >
-                    <option value="">-- Chọn nhanh trang CMS / hệ thống --</option>
+                    <option value="">-- Chọn trang CMS / hệ thống --</option>
                     <optgroup label="Trang nội dung CMS">
-                      {cmsPages.map((p) => (
-                        <option key={p.id} value={`/${p.slug}`}>
-                          {p.title} (/{p.slug})
-                        </option>
-                      ))}
+                      {cmsPages.map((p) => {
+                        const normalizedPath = `/${p.slug.replace(/^\/+/, '')}`
+                        return (
+                          <option key={p.id} value={normalizedPath}>
+                            {p.title} ({normalizedPath})
+                          </option>
+                        )
+                      })}
                     </optgroup>
                     <optgroup label="Đường dẫn hệ thống">
                       {SYSTEM_ROUTES.map((r) => (
@@ -1158,7 +1199,7 @@ export function FooterEditorTab({
                         </option>
                       ))}
                     </optgroup>
-                  </select>
+                  </CustomSelect>
                   <input
                     type="text"
                     value={lk.href}
@@ -1204,7 +1245,7 @@ export function FooterEditorTab({
                       onClick={() =>
                         updateCol(cIdx, { links: col.links.filter((_, j) => j !== lIdx) })
                       }
-                      className="p-1 text-red-600"
+                      className="p-1 text-gray-500 hover:text-gray-900"
                     >
                       <Trash2 size={12} />
                     </button>

@@ -12,6 +12,10 @@ class SizeChartRow(BaseModel):
     weight_max: Optional[float] = None
     chest_min: Optional[float] = None
     chest_max: Optional[float] = None
+    waist_min: Optional[float] = None
+    waist_max: Optional[float] = None
+    hip_min: Optional[float] = None
+    hip_max: Optional[float] = None
     note: Optional[str] = None
 
 

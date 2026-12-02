@@ -4,11 +4,11 @@ import {
   ArrowUpRight,
   Bell,
   ChevronDown,
+  ChevronRight,
   Search,
   Menu,
   X,
   CircleHelp,
-  ChevronsUpDown,
   User,
   LogOut,
   Store,
@@ -168,7 +168,6 @@ export function AdminLayout() {
             <strong>Cửa hàng MUJI</strong>
             <small>Không gian quản trị</small>
           </span>
-          <ChevronsUpDown size={15} />
         </div>
 
         <nav>
@@ -205,11 +204,11 @@ export function AdminLayout() {
             title="Mở hồ sơ cá nhân"
           >
             <span className="account-avatar">{initials}</span>
-            <span>
-              <strong>{user?.fullname || 'Quản trị viên'}</strong>
-              <small>{user?.email || 'Administrator'}</small>
+            <span className="min-w-0 flex-1">
+              <strong className="truncate">{user?.fullname || 'Quản trị viên'}</strong>
+              <small className="truncate">{user?.email || 'Administrator'}</small>
             </span>
-            <ChevronDown size={15} />
+            <ChevronRight size={15} className="ml-auto shrink-0 text-gray-400" />
           </button>
         </div>
       </aside>
@@ -370,9 +369,9 @@ export function AdminLayout() {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="w-full px-4 py-2 text-left text-red-600 hover:bg-red-50 flex items-center gap-2.5 font-medium transition-colors"
+                    className="w-full px-4 py-2 text-left text-gray-700 hover:bg-gray-100 hover:text-gray-900 flex items-center gap-2.5 font-medium transition-colors"
                   >
-                    <LogOut size={15} />
+                    <LogOut size={15} className="text-gray-500" />
                     <span>Đăng xuất</span>
                   </button>
                 </div>

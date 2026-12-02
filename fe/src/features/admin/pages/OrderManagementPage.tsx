@@ -4,6 +4,8 @@ import { Download, Eye, Loader2, RefreshCw, RotateCcw, Search, ShoppingBag } fro
 import { formatVnd } from '@/utils/format'
 import { exportToCsv } from '@/utils/csv'
 import { useUIStore } from '@/stores/uiStore'
+import { CustomSelect } from '@/components/ui/CustomSelect'
+import { CustomDateInput } from '@/components/ui/CustomDateInput'
 import {
   RETURN_STATUS_META,
   type Order,
@@ -30,6 +32,8 @@ export function OrderManagementPage() {
   const [updatingId, setUpdatingId] = useState<number | null>(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
 
   // Modals thao tác Hoàn hàng / Hoàn tiền
@@ -187,6 +191,14 @@ export function OrderManagementPage() {
   }
 
   const filtered = orders.filter((o) => {
+    if (dateFrom) {
+      const fromMs = new Date(`${dateFrom}T00:00:00`).getTime()
+      if (new Date(o.created_at).getTime() < fromMs) return false
+    }
+    if (dateTo) {
+      const toMs = new Date(`${dateTo}T23:59:59.999`).getTime()
+      if (new Date(o.created_at).getTime() > toMs) return false
+    }
     const q = search.trim().toLowerCase()
     if (!q) return true
     return (
@@ -250,19 +262,50 @@ export function OrderManagementPage() {
   return (
     <div className="p-6 md:p-8 w-full max-w-full">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
         <div>
-          <span className="text-xs uppercase tracking-wider text-gray-400 font-semibold">Bán hàng</span>
+          <span className="text-xs uppercase tracking-wider text-[#7f0019] font-bold">Bán hàng</span>
           <h1 className="text-2xl font-bold text-gray-900 mt-1">Quản Lý Đơn Hàng</h1>
           <p className="text-xs text-gray-500 mt-0.5">
             Tổng cộng: {orders.length} đơn hàng · Kết nối dữ liệu thực
           </p>
         </div>
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-end gap-2 self-start lg:self-auto">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+            <span className="text-xs text-gray-500 font-medium whitespace-nowrap">Từ:</span>
+            <CustomDateInput
+              aria-label="Lọc từ ngày"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={setDateFrom}
+            />
+            <span className="text-xs text-gray-500 font-medium whitespace-nowrap">Đến:</span>
+            <CustomDateInput
+              aria-label="Lọc đến ngày"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={setDateTo}
+            />
+            {(dateFrom || dateTo) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDateFrom('')
+                  setDateTo('')
+                }}
+                className="text-xs text-gray-600 hover:text-gray-900 underline px-1 whitespace-nowrap"
+              >
+                Xóa
+              </button>
+            )}
+          </div>
+
           <AdminButton
             variant="outline"
             onClick={handleExportCsv}
             disabled={loading || filtered.length === 0}
+            className="whitespace-nowrap"
           >
             <Download size={15} />
             <span>Xuất báo cáo</span>
@@ -271,7 +314,7 @@ export function OrderManagementPage() {
             type="button"
             onClick={() => fetchOrders()}
             disabled={loading}
-            className="p-2 border border-gray-300 rounded hover:bg-gray-50 text-gray-600 transition-colors"
+            className="h-[34px] w-[34px] inline-flex items-center justify-center bg-white border border-gray-300 rounded hover:bg-gray-50 text-gray-600 transition-colors shrink-0"
             title="Tải lại đơn hàng"
           >
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
@@ -280,8 +323,8 @@ export function OrderManagementPage() {
       </div>
 
       {/* Toolbar */}
-      <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6 flex flex-col md:flex-row gap-4 justify-between items-center">
-        <div className="flex flex-wrap gap-2 w-full md:w-auto">
+      <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6 flex flex-col lg:flex-row gap-4 justify-between items-center">
+        <div className="flex flex-wrap gap-2 w-full lg:w-auto">
           {['ALL', 'PENDING', 'SHIPPING', 'COMPLETED', 'RETURN', 'CANCELLED'].map((st) => (
             <button
               key={st}
@@ -306,7 +349,7 @@ export function OrderManagementPage() {
           ))}
         </div>
 
-        <div className="relative w-full md:w-80">
+        <div className="relative w-full lg:w-80">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
@@ -341,7 +384,7 @@ export function OrderManagementPage() {
                   <th className="py-3 px-4">Thanh toán</th>
                   <th className="py-3 px-4">Trạng thái</th>
                   <th className="py-3 px-4">Hoàn hàng</th>
-                  <th className="py-3 px-4 text-right">Thao tác</th>
+                  <th className="py-3 px-4" style={{ textAlign: 'right' }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -398,8 +441,8 @@ export function OrderManagementPage() {
                           <span className="text-xs text-gray-300">—</span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-2">
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => setSelectedOrder(order)}
@@ -408,7 +451,8 @@ export function OrderManagementPage() {
                           >
                             <Eye size={15} />
                           </button>
-                          <select
+                          <CustomSelect
+                            aria-label={`Trạng thái đơn ${order.order_code}`}
                             value={order.status}
                             disabled={
                               updatingId === order.id ||
@@ -422,7 +466,7 @@ export function OrderManagementPage() {
                             <option value="SHIPPING">Đang giao</option>
                             <option value="COMPLETED">Hoàn thành</option>
                             <option value="CANCELLED">Hủy đơn</option>
-                          </select>
+                          </CustomSelect>
                         </div>
                       </td>
                     </tr>

@@ -21,9 +21,9 @@ import {
 import { formatVnd } from '@/utils/format'
 import { exportToCsv } from '@/utils/csv'
 import { useUIStore } from '@/stores/uiStore'
+import { CustomSelect } from '@/components/ui/CustomSelect'
 import { PageHeading } from '../components/PageHeading'
 import { AdminButton } from '../components/AdminButton'
-import { INSPIRATION_IMAGE } from '../types/admin.types'
 import { adminApi, type DashboardStats } from '../services/adminApi'
 
 const PERIOD_DAYS: Record<string, number> = {
@@ -149,7 +149,9 @@ export function DashboardPage() {
           <>
             <div className="select-wrap">
               <CalendarDays size={16} />
-              <select
+              <CustomSelect
+                variant="inline"
+                hideChevron
                 aria-label="Khoảng thời gian"
                 value={period}
                 onChange={(e) => {
@@ -158,9 +160,9 @@ export function DashboardPage() {
                 }}
               >
                 {Object.keys(PERIOD_DAYS).map((x) => (
-                  <option key={x}>{x}</option>
+                  <option key={x} value={x}>{x}</option>
                 ))}
-              </select>
+              </CustomSelect>
               <ChevronDown size={14} />
             </div>
             <AdminButton variant="outline" onClick={handleExportCsv} disabled={!stats}>
@@ -193,7 +195,11 @@ export function DashboardPage() {
           <div className="panel-heading">
             <div>
               <h2>Hiệu quả kinh doanh</h2>
-              <p>Doanh thu và đơn hàng theo ngày</p>
+              <p>
+                {days === 1
+                  ? 'Doanh thu và đơn hàng hôm nay theo giờ'
+                  : `Doanh thu và đơn hàng trong ${period.toLowerCase()}`}
+              </p>
             </div>
             <div className="segmented">
               {(['Doanh thu', 'Đơn hàng'] as const).map((x) => (
@@ -382,13 +388,22 @@ export function DashboardPage() {
         </section>
       </div>
 
-      <section className="collection-banner">
-        <img
-          src={INSPIRATION_IMAGE}
-          alt="Bộ sưu tập thời trang MUJI"
-          width={1536}
-          height={768}
-          loading="lazy"
+      <section
+        className="collection-banner"
+        style={{
+          background:
+            'linear-gradient(135deg, #27221f 0%, #3a312c 48%, #7f0019 100%)',
+        }}
+      >
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundImage:
+              'radial-gradient(circle at 82% 28%, rgba(255,255,255,0.12) 0%, transparent 45%), linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px)',
+            backgroundSize: '100% 100%, 48px 48px, 48px 48px',
+          }}
         />
         <div className="collection-copy">
           <span>MUJI · YOUR BRAND, YOUR STORY</span>
@@ -402,7 +417,7 @@ export function DashboardPage() {
           </AdminButton>
         </div>
         <div className="banner-caption">
-          <Circle size={7} /> KHÔNG GIAN SÁNG TẠO
+          <Circle size={7} /> KHÔNG GIAN SÁNG TẠO MUJI
         </div>
       </section>
     </main>

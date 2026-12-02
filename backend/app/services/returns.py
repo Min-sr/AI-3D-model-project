@@ -93,12 +93,12 @@ async def lazy_expire_returns(
     *,
     auto_commit: bool = True,
 ) -> bool:
-    """Tự động chuyển các yêu cầu APPROVED quá hạn 168 giờ sang EXPIRED."""
+    """Tự động chuyển các yêu cầu quá hạn 168 giờ (chưa hẹn hoặc chưa giao shipper) sang EXPIRED."""
     now = datetime.now(timezone.utc)
     changed = False
     for ret in returns:
         if (
-            ret.return_status == "APPROVED"
+            ret.return_status in ("APPROVED", "PICKUP_SCHEDULED")
             and ret.pickup_deadline_at is not None
             and now > ret.pickup_deadline_at
         ):
@@ -110,14 +110,21 @@ async def lazy_expire_returns(
     return changed
 
 
-def _parse_slot_start_time(slot_text: str) -> time:
-    """Trích giờ bắt đầu (VD '08:00 - 12:00' -> 08:00) để kiểm tra chính xác hạn 168h."""
-    match = re.search(r"(\d{1,2})\s*[:hH]\s*(\d{2})", slot_text or "")
-    if not match:
-        return time(9, 0)
-    hour = min(23, max(0, int(match.group(1))))
-    minute = min(59, max(0, int(match.group(2))))
-    return time(hour, minute)
+def _parse_slot_times(slot_text: str) -> tuple[time, time]:
+    """Trích (giờ bắt đầu, giờ kết thúc) từ chuỗi khung giờ để kiểm tra hạn 168h."""
+    matches = re.findall(r"(\d{1,2})\s*[:hH]\s*(\d{2})", slot_text or "")
+    if not matches:
+        return time(9, 0), time(17, 30)
+    h1 = min(23, max(0, int(matches[0][0])))
+    m1 = min(59, max(0, int(matches[0][1])))
+    start_t = time(h1, m1)
+    if len(matches) >= 2:
+        h2 = min(23, max(0, int(matches[1][0])))
+        m2 = min(59, max(0, int(matches[1][1])))
+        end_t = time(h2, m2)
+    else:
+        end_t = time(min(23, h1 + 4), m1)
+    return start_t, end_t
 
 
 async def create_return_request(
@@ -241,15 +248,15 @@ async def schedule_pickup(
 
     approved_local = approved_at.astimezone(VN_TZ)
     deadline_local = deadline.astimezone(VN_TZ)
-    slot_start = _parse_slot_start_time(payload.pickup_time_slot)
+    slot_start, slot_end = _parse_slot_times(payload.pickup_time_slot)
     scheduled_local = datetime.combine(payload.pickup_date, slot_start, tzinfo=VN_TZ)
-    scheduled_end_of_day = datetime.combine(payload.pickup_date, time(23, 59, 59), tzinfo=VN_TZ)
+    scheduled_slot_end = datetime.combine(payload.pickup_date, slot_end, tzinfo=VN_TZ)
 
     # Kiểm tra ngày/giờ lấy hàng nằm trong đúng cửa sổ 168 giờ kể từ khi duyệt
-    if payload.pickup_date < approved_local.date() or scheduled_end_of_day < approved_local:
+    if payload.pickup_date < approved_local.date() or scheduled_slot_end < approved_local:
         raise HTTPException(
             status_code=400,
-            detail="Ngày lấy hàng không thể trước thời điểm Admin duyệt hoàn hàng.",
+            detail="Ngày và khung giờ lấy hàng không thể trước thời điểm Admin duyệt hoàn hàng.",
         )
     if payload.pickup_date > deadline_local.date() or scheduled_local > deadline_local:
         raise HTTPException(
@@ -329,7 +336,7 @@ async def mark_received(db: AsyncSession, order_return: OrderReturn) -> OrderRet
             detail="Chỉ xác nhận Hoàn hàng thành công sau khi Shipper đã lấy hàng.",
         )
     order = order_return.order
-    if order is not None and not order_return.stock_restored:
+    if order is not None and not order_return.stock_restored and not order.stock_restored:
         for item in order.items:
             if item.product_id is not None:
                 variant = await find_variant_for_update(db, item.product_id, item.size, item.color)
@@ -337,6 +344,8 @@ async def mark_received(db: AsyncSession, order_return: OrderReturn) -> OrderRet
                     variant.stock += item.quantity
         order_return.stock_restored = True
         order.stock_restored = True
+    elif order is not None and order.stock_restored:
+        order_return.stock_restored = True
 
     order_return.return_status = "RECEIVED"
     order_return.received_at = datetime.now(timezone.utc)

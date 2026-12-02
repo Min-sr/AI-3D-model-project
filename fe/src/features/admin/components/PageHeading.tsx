@@ -16,12 +16,11 @@ export function PageHeading({
   return (
     <div className="page-heading">
       <div>
-        <div className="eyebrow">{eyebrow}</div>
-        <h1>
-          {title}
-          <span className="heading-dot">.</span>
-        </h1>
-        <p>{description}</p>
+        <span className="text-xs uppercase tracking-wider font-bold text-[#7f0019]">
+          {eyebrow}
+        </span>
+        <h1 className="text-2xl font-bold text-gray-900 mt-1">{title}</h1>
+        <p className="text-xs text-gray-500 mt-0.5">{description}</p>
       </div>
       {actions && <div className="heading-actions">{actions}</div>}
     </div>

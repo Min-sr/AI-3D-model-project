@@ -71,10 +71,10 @@ export const Modal: React.FC<ModalProps> = ({
               type === 'success'
                 ? 'border-emerald-500 bg-emerald-50 text-emerald-600'
                 : type === 'error'
-                  ? 'border-red-500 bg-red-50 text-red-600'
+                  ? 'border-[#7f0019]/30 bg-stone-100 text-[#7f0019]'
                   : type === 'confirm'
-                    ? 'border-[#7f0019] bg-red-50 text-[#7f0019]'
-                    : 'border-blue-500 bg-blue-50 text-blue-600'
+                    ? 'border-[#7f0019]/30 bg-stone-100 text-[#7f0019]'
+                    : 'border-gray-300 bg-gray-100 text-gray-700'
             }`}
           >
             {type === 'success' && <Check size={26} strokeWidth={2.2} />}
@@ -117,11 +117,9 @@ export const Modal: React.FC<ModalProps> = ({
               type="button"
               onClick={onClose}
               className={`w-full py-2.5 rounded-lg text-sm font-semibold text-white transition-colors duration-200 ${
-                type === 'success'
-                  ? 'bg-[#7f0019] hover:bg-[#5c0013]'
-                  : type === 'error'
-                    ? 'bg-red-600 hover:bg-red-700'
-                    : 'bg-gray-800 hover:bg-gray-900'
+                type === 'info'
+                  ? 'bg-gray-800 hover:bg-gray-900'
+                  : 'bg-[#7f0019] hover:bg-[#5c0013]'
               }`}
             >
               {type === 'success' ? actionText || 'Đóng' : actionText || 'Đã hiểu'}

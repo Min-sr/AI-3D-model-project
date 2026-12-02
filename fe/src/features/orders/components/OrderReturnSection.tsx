@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { AlertTriangle, Clock, RotateCcw, Truck, XCircle } from 'lucide-react'
 import { formatVnd } from '@/utils/format'
 import { useUIStore } from '@/stores/uiStore'
+import { CustomSelect } from '@/components/ui/CustomSelect'
+import { CustomDateInput } from '@/components/ui/CustomDateInput'
 import { orderApi } from '../services/orderApi'
 import { RETURN_STATUS_META, type Order, type OrderReturn } from '../types/order.types'
 
@@ -354,8 +356,8 @@ function OrderReturnSectionInner({ order, onReloadOrder }: OrderReturnSectionPro
             <div className="flex items-center gap-2 p-3 rounded border border-red-200 bg-red-50 text-red-700 text-xs">
               <AlertTriangle size={16} className="shrink-0" />
               <span>
-                Đã quá 168 giờ kể từ thời điểm được duyệt mà chưa hoàn tất hẹn lấy hàng. Yêu cầu trả
-                hàng đã hết hạn thất bại.
+                Đã quá 168 giờ kể từ thời điểm được duyệt mà chưa hoàn tất hẹn hoặc bàn giao hàng
+                cho shipper. Yêu cầu trả hàng đã hết hạn thất bại.
               </span>
             </div>
           )}
@@ -394,13 +396,12 @@ function OrderReturnSectionInner({ order, onReloadOrder }: OrderReturnSectionPro
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
                     Ngày lấy hàng (trong vòng 7 ngày / 168h) *
                   </label>
-                  <input
-                    type="date"
-                    required
+                  <CustomDateInput
+                    aria-label="Ngày lấy hàng"
                     min={minDate}
                     max={maxDate}
                     value={pickupDate}
-                    onChange={(e) => setPickupDate(e.target.value)}
+                    onChange={setPickupDate}
                     className="w-full px-3 py-2 border border-gray-300 rounded text-sm bg-white outline-none focus:border-gray-900"
                   />
                 </div>
@@ -409,7 +410,8 @@ function OrderReturnSectionInner({ order, onReloadOrder }: OrderReturnSectionPro
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
                     Khung giờ shipper lấy hàng *
                   </label>
-                  <select
+                  <CustomSelect
+                    aria-label="Khung giờ shipper lấy hàng"
                     value={pickupTimeSlot}
                     onChange={(e) => setPickupTimeSlot(e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 rounded text-sm bg-white outline-none focus:border-gray-900"
@@ -419,7 +421,7 @@ function OrderReturnSectionInner({ order, onReloadOrder }: OrderReturnSectionPro
                         {slot}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div>

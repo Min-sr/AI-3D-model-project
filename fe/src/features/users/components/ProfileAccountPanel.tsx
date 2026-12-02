@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
+import { CustomSelect } from '@/components/ui/CustomSelect'
 import { userApi } from '../services/userApi'
 
 const GENDER_LABELS: Record<string, string> = {
@@ -303,16 +304,17 @@ export const ProfileAccountPanel: React.FC<ProfileAccountPanelProps> = ({
 
                 <div>
                   <label className="block text-sm text-gray-700 mb-1">Giới Tính</label>
-                  <select
+                  <CustomSelect
+                    aria-label="Giới tính"
                     value={formData.gender}
                     onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded text-sm focus:border-gray-900 outline-none"
+                    className="w-full px-4 py-2.5 border border-gray-300 rounded text-sm bg-white focus:border-gray-900 outline-none"
                   >
                     <option value="">Chọn giới tính</option>
                     <option value="male">Nam</option>
                     <option value="female">Nữ</option>
                     <option value="other">Khác</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
             )}

@@ -66,11 +66,26 @@ apiClient.interceptors.response.use(
     const requestUrl = error.config?.url || ''
     const isAuthCheck = requestUrl.includes('/auth/me')
     const skipGlobalError = Boolean(error.config?.skipGlobalError)
+    const detailText = extractApiErrorMessage(error)
+    const isLockedAccountError = status === 403 && detailText.toLowerCase().includes('bị khóa')
 
     if (status === 401) {
       localStorage.removeItem('accessToken')
       localStorage.removeItem('fashion-auth')
 
+      if (!isAuthCheck && window.location.pathname !== '/login') {
+        window.location.href = '/login'
+      }
+      return Promise.reject(error)
+    }
+
+    if (isLockedAccountError && !requestUrl.includes('/auth/login') && !requestUrl.includes('/auth/register')) {
+      localStorage.removeItem('accessToken')
+      localStorage.removeItem('fashion-auth')
+      const ui = useUIStore.getState()
+      if (!(ui.isOpen && ui.type === 'error')) {
+        ui.showError(detailText, 'Tài khoản bị khóa')
+      }
       if (!isAuthCheck && window.location.pathname !== '/login') {
         window.location.href = '/login'
       }
@@ -88,7 +103,7 @@ apiClient.interceptors.response.use(
             : status === 422
               ? 'Dữ liệu chưa hợp lệ'
               : 'Không thể hoàn tất'
-        ui.showError(extractApiErrorMessage(error), title)
+        ui.showError(detailText, title)
       }
     }
 

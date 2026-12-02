@@ -72,7 +72,7 @@ export const useAuthStore = create<AuthState>()(
 
       login: async (email, password) => {
         try {
-          const response = await apiClient.post('/auth/login', { email, password })
+          const response = await apiClient.post('/auth/login', { email, password }, { skipGlobalError: true })
           const { access_token, user } = response.data
           if (access_token) {
             localStorage.setItem('accessToken', access_token)

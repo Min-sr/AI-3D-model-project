@@ -1,20 +1,27 @@
 //fe/src/features/admin/pages/ProductManagementPage.tsx
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Download, Plus, Search, Edit3, Trash2, Loader2, Package, RefreshCw } from 'lucide-react'
 import apiClient from '@/services/apiClient'
 import { formatVnd } from '@/utils/format'
 import { exportToCsv } from '@/utils/csv'
 import { Modal } from '@/components/ui/Modal'
+import { CustomSelect } from '@/components/ui/CustomSelect'
 import { useUIStore } from '@/stores/uiStore'
 import { AdminButton } from '../components/AdminButton'
 import { ProductModalEditor } from '../components/ProductModalEditor'
+import { adminApi, type CategoryItem } from '../services/adminApi'
 
 export function ProductManagementPage() {
   const showSuccess = useUIStore((s) => s.showSuccess)
 
   const [products, setProducts] = useState<any[]>([])
+  const [categories, setCategories] = useState<CategoryItem[]>([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('ALL')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'HIDDEN'>('ALL')
+  const [minPrice, setMinPrice] = useState('')
+  const [maxPrice, setMaxPrice] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [openEditor, setOpenEditor] = useState(false)
@@ -23,8 +30,12 @@ export function ProductManagementPage() {
   const fetchProducts = async () => {
     try {
       setLoading(true)
-      const res = await apiClient.get('/products/admin/all')
-      setProducts(res.data || [])
+      const [prodRes, catRes] = await Promise.all([
+        apiClient.get('/products/admin/all'),
+        adminApi.getCategories(true).catch(() => [] as CategoryItem[]),
+      ])
+      setProducts(prodRes.data || [])
+      if (catRes.length > 0) setCategories(catRes)
     } catch (err: any) {
       console.error("Lỗi lấy danh sách sản phẩm:", err)
     } finally {
@@ -34,10 +45,14 @@ export function ProductManagementPage() {
 
   useEffect(() => {
     let cancelled = false
-    apiClient
-      .get('/products/admin/all')
-      .then((res) => {
-        if (!cancelled) setProducts(res.data || [])
+    Promise.all([
+      apiClient.get('/products/admin/all'),
+      adminApi.getCategories(true).catch(() => [] as CategoryItem[]),
+    ])
+      .then(([prodRes, catRes]) => {
+        if (cancelled) return
+        setProducts(prodRes.data || [])
+        setCategories(catRes || [])
       })
       .catch((err: any) => {
         console.error("Lỗi lấy danh sách sản phẩm:", err)
@@ -49,6 +64,35 @@ export function ProductManagementPage() {
       cancelled = true
     }
   }, [])
+
+  const categoryFilterIds = useMemo(() => {
+    if (categoryFilter === 'ALL') return null
+    const targetId = Number(categoryFilter)
+    if (!Number.isFinite(targetId)) return null
+    const set = new Set<number>([targetId])
+    const queue = [targetId]
+    while (queue.length > 0) {
+      const cur = queue.shift()!
+      for (const c of categories) {
+        if (c.parent_id === cur && !set.has(c.id)) {
+          set.add(c.id)
+          queue.push(c.id)
+        }
+      }
+    }
+    return set
+  }, [categoryFilter, categories])
+
+  const categoryOptions = useMemo(() => {
+    const byId = new Map(categories.map((c) => [c.id, c]))
+    return categories.map((c) => {
+      const parent = c.parent_id ? byId.get(c.parent_id) : null
+      return {
+        id: c.id,
+        label: parent ? `${parent.name} - ${c.name}` : c.name,
+      }
+    })
+  }, [categories])
 
   const handleDelete = async () => {
     if (!deleteId) return
@@ -65,10 +109,24 @@ export function ProductManagementPage() {
     }
   }
 
-  const filtered = products.filter(p =>
-    p.name?.toLowerCase().includes(search.toLowerCase()) ||
-    p.category_name?.toLowerCase().includes(search.toLowerCase())
-  )
+  const filtered = products.filter((p) => {
+    const q = search.trim().toLowerCase()
+    if (
+      q &&
+      !p.name?.toLowerCase().includes(q) &&
+      !p.category_name?.toLowerCase().includes(q) &&
+      !p.slug?.toLowerCase().includes(q)
+    ) {
+      return false
+    }
+    if (statusFilter !== 'ALL' && p.status !== statusFilter) return false
+    if (categoryFilterIds && !categoryFilterIds.has(Number(p.category_id))) return false
+
+    const priceNum = Number(p.price) || 0
+    if (minPrice.trim() !== '' && priceNum < Number(minPrice)) return false
+    if (maxPrice.trim() !== '' && priceNum > Number(maxPrice)) return false
+    return true
+  })
 
   const handleExportCsv = () => {
     const getTotalStock = (p: any) =>
@@ -104,14 +162,18 @@ export function ProductManagementPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <span className="text-xs uppercase tracking-wider text-gray-400 font-semibold">Cửa hàng</span>
+          <span className="text-xs uppercase tracking-wider text-[#7f0019] font-bold">Cửa hàng</span>
           <h1 className="text-2xl font-bold text-gray-900 mt-1">Quản Lý Sản Phẩm</h1>
           <p className="text-xs text-gray-500 mt-0.5">
-            Tổng cộng: {products.length} sản phẩm trong kho
+            Tổng cộng: {products.length} sản phẩm trong kho · Hiển thị {filtered.length} sản phẩm
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <AdminButton onClick={() => { setEditData(null); setOpenEditor(true); }}>
+            <Plus size={15} />
+            <span>Thêm Sản Phẩm Mới</span>
+          </AdminButton>
           <AdminButton
             variant="outline"
             onClick={handleExportCsv}
@@ -121,6 +183,7 @@ export function ProductManagementPage() {
             <span>Xuất báo cáo</span>
           </AdminButton>
           <button
+            type="button"
             onClick={fetchProducts}
             disabled={loading}
             className="p-2 border border-gray-300 rounded hover:bg-gray-50 text-gray-600 transition-colors"
@@ -128,27 +191,69 @@ export function ProductManagementPage() {
           >
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           </button>
-
-          <button 
-            onClick={() => { setEditData(null); setOpenEditor(true); }}
-            className="flex items-center gap-2 bg-[#7f0019] text-white px-4 py-2 rounded text-sm font-semibold hover:bg-[#660014] transition-colors"
-          >
-            <Plus size={16} /> Thêm Sản Phẩm Mới
-          </button>
         </div>
       </div>
 
       {/* Toolbar */}
-      <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6 flex flex-col sm:flex-row gap-4 justify-between items-center">
-        <div className="relative w-full sm:w-80">
+      <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
+        <div className="relative lg:col-span-4">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
-            placeholder="Tìm theo tên sản phẩm hoặc danh mục..."
+            placeholder="Tìm theo tên sản phẩm, slug hoặc danh mục..."
             value={search}
             onChange={e => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded text-sm outline-none focus:border-gray-900"
+            className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded text-sm outline-none focus:border-[#7f0019]"
           />
+        </div>
+
+        <div className="lg:col-span-3">
+          <CustomSelect
+            aria-label="Lọc theo danh mục"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded text-sm bg-white outline-none focus:border-gray-900"
+          >
+            <option value="ALL">Tất cả danh mục</option>
+            {categoryOptions.map((c) => (
+              <option key={c.id} value={String(c.id)}>
+                {c.label}
+              </option>
+            ))}
+          </CustomSelect>
+        </div>
+
+        <div className="lg:col-span-3 flex items-center gap-2">
+          <input
+            type="number"
+            min={0}
+            placeholder="Giá từ (đ)"
+            value={minPrice}
+            onChange={(e) => setMinPrice(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded text-sm outline-none focus:border-[#7f0019]"
+          />
+          <span className="text-gray-400 text-xs">-</span>
+          <input
+            type="number"
+            min={0}
+            placeholder="Đến (đ)"
+            value={maxPrice}
+            onChange={(e) => setMaxPrice(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded text-sm outline-none focus:border-[#7f0019]"
+          />
+        </div>
+
+        <div className="lg:col-span-2">
+          <CustomSelect
+            aria-label="Lọc theo trạng thái"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'HIDDEN')}
+            className="w-full px-3 py-2 border border-gray-300 rounded text-sm bg-white outline-none focus:border-gray-900"
+          >
+            <option value="ALL">Tất cả trạng thái</option>
+            <option value="ACTIVE">Đang bán</option>
+            <option value="HIDDEN">Đã ẩn</option>
+          </CustomSelect>
         </div>
       </div>
 
@@ -225,23 +330,23 @@ export function ProductManagementPage() {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <AdminButton
+                            size="icon"
+                            variant="ghost"
                             onClick={() => { setEditData(product); setOpenEditor(true); }}
-                            className="p-1.5 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded"
                             title="Sửa sản phẩm"
                           >
-                            <Edit3 size={16} />
-                          </button>
-                          <button
-                            type="button"
+                            <Edit3 size={15} />
+                          </AdminButton>
+                          <AdminButton
+                            size="icon"
+                            variant="ghost"
                             onClick={() => setDeleteId(product.id)}
-                            className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded"
                             title="Xóa sản phẩm"
                           >
-                            <Trash2 size={16} />
-                          </button>
+                            <Trash2 size={15} className="text-gray-500 hover:text-gray-900" />
+                          </AdminButton>
                         </div>
                       </td>
                     </tr>
