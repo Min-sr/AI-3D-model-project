@@ -8,7 +8,9 @@ import type {
 
 export const aiApi = {
   getStatus: async (): Promise<AiStatusResponse> => {
-    const res = await apiClient.get<AiStatusResponse>('/ai/status')
+    const res = await apiClient.get<AiStatusResponse>('/ai/status', {
+      skipGlobalError: true,
+    })
     return res.data
   },
 

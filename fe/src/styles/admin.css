@@ -599,19 +599,6 @@
   color: #9ca3af;
 }
 
-.admin-layout .inline-notice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding: 10px 14px;
-  background: #fff7ed;
-  border: 1px solid #fed7aa;
-  font-size: 13px;
-  color: #9a3412;
-}
-
 /* ── Metrics & panels ──────────────────────────────────────────── */
 
 .admin-layout .metrics-grid {
@@ -720,7 +707,7 @@
 .admin-layout .settings-section {
   background: #fff;
   border: 1px solid #e5e7eb;
-  padding: 18px;
+  padding: 24px;
 }
 
 .admin-layout .panel-heading {
@@ -1269,16 +1256,16 @@
 .admin-layout .form-field input,
 .admin-layout .form-field select,
 .admin-layout .form-field textarea,
-.admin-modal .form-field input,
-.admin-modal .form-field select,
-.admin-modal .form-field textarea {
+.admin-modal-shell .form-field input,
+.admin-modal-shell .form-field select,
+.admin-modal-shell .form-field textarea {
   width: 100%;
   padding: 9px 12px;
   font-size: 13px;
   color: #111827;
   background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 0;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
   outline: none;
   transition: border-color 0.15s;
 }
@@ -1286,10 +1273,40 @@
 .admin-layout .form-field input:focus,
 .admin-layout .form-field select:focus,
 .admin-layout .form-field textarea:focus,
-.admin-modal .form-field input:focus,
-.admin-modal .form-field select:focus,
-.admin-modal .form-field textarea:focus {
+.admin-modal-shell .form-field input:focus,
+.admin-modal-shell .form-field select:focus,
+.admin-modal-shell .form-field textarea:focus {
   border-color: #7f0019;
+}
+
+.admin-modal-shell .form-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+@media (min-width: 640px) {
+  .admin-modal-shell .form-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.admin-modal-shell .form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-modal-shell .form-field.field-wide {
+  grid-column: 1 / -1;
+}
+
+.admin-modal-shell .form-field > span {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6b7280;
 }
 
 .admin-layout .form-hint,
@@ -1313,7 +1330,7 @@
 }
 
 .admin-layout .upload-zone,
-.admin-modal .upload-zone {
+.admin-modal-shell .upload-zone {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1329,36 +1346,36 @@
 }
 
 .admin-layout .upload-zone:hover,
-.admin-modal .upload-zone:hover {
+.admin-modal-shell .upload-zone:hover {
   border-color: #7f0019;
   background: #fff;
 }
 
 .admin-layout .upload-zone strong,
-.admin-modal .upload-zone strong {
+.admin-modal-shell .upload-zone strong {
   font-size: 13px;
   font-weight: 500;
   color: #111827;
 }
 
 .admin-layout .upload-zone span,
-.admin-modal .upload-zone span {
+.admin-modal-shell .upload-zone span {
   font-size: 11px;
   color: #9ca3af;
 }
 
 .admin-layout .upload-zone input,
-.admin-modal .upload-zone input {
+.admin-modal-shell .upload-zone input {
   display: none;
 }
 
 .admin-layout .upload-zone.compact-upload,
-.admin-modal .upload-zone.compact-upload {
+.admin-modal-shell .upload-zone.compact-upload {
   padding: 20px 16px;
 }
 
 .admin-layout .image-previews,
-.admin-modal .image-previews {
+.admin-modal-shell .image-previews {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   gap: 10px;
@@ -1366,20 +1383,20 @@
 }
 
 .admin-layout .image-previews > div,
-.admin-modal .image-previews > div {
+.admin-modal-shell .image-previews > div {
   border: 1px solid #e5e7eb;
   background: #fff;
 }
 
 .admin-layout .image-previews img,
-.admin-modal .image-previews img {
+.admin-modal-shell .image-previews img {
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
 }
 
 .admin-layout .image-previews small,
-.admin-modal .image-previews small {
+.admin-modal-shell .image-previews small {
   display: block;
   padding: 6px 8px 0;
   font-size: 10px;
@@ -1387,7 +1404,7 @@
 }
 
 .admin-layout .image-previews > div > div,
-.admin-modal .image-previews > div > div {
+.admin-modal-shell .image-previews > div > div {
   display: flex;
   justify-content: center;
   gap: 2px;

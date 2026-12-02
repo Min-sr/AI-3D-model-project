@@ -40,6 +40,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
 ]
 
 export function getAdminPageTitle(pathname: string): string {
+  if (pathname.startsWith('/admin/profile')) return 'Hồ sơ cá nhân'
   const exact = ADMIN_NAV.find((n) => n.path === pathname)
   if (exact) return exact.label
   const prefix = ADMIN_NAV.find(

@@ -1,14 +1,18 @@
 // src/features/users/pages/AddressPage.tsx
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit2, Trash2, MapPin } from 'lucide-react';
+import { useUIStore } from '@/stores/uiStore';
 import { addressApi, type AddressData } from '../services/addressApi';
 
 export const AddressPage: React.FC = () => {
+  const showError = useUIStore((s) => s.showError);
+  const showSuccess = useUIStore((s) => s.showSuccess);
+  const showConfirm = useUIStore((s) => s.showConfirm);
+
   const [addresses, setAddresses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [currentId, setCurrentId] = useState<number | null>(null);
-  const [errorMsg, setErrorMsg] = useState('');
 
   const [formData, setFormData] = useState<AddressData>({
     receiver_name: '',
@@ -54,7 +58,6 @@ export const AddressPage: React.FC = () => {
     setFormData({ receiver_name: '', phone: '', province: '', district: '', ward: '', detail_address: '', is_default: false });
     setCurrentId(null);
     setIsEditing(true);
-    setErrorMsg('');
   };
 
   const handleOpenEdit = (address: any) => {
@@ -69,7 +72,6 @@ export const AddressPage: React.FC = () => {
     });
     setCurrentId(address.id);
     setIsEditing(true);
-    setErrorMsg('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -82,20 +84,27 @@ export const AddressPage: React.FC = () => {
       }
       await fetchAddresses();
       setIsEditing(false);
+      showSuccess(currentId ? 'Đã cập nhật địa chỉ!' : 'Đã thêm địa chỉ mới!');
     } catch (err: any) {
-      setErrorMsg(err.response?.data?.detail || 'Có lỗi xảy ra, vui lòng kiểm tra lại thông tin.');
+      showError(err?.response?.data?.detail || 'Có lỗi xảy ra, vui lòng kiểm tra lại thông tin.');
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa địa chỉ này?')) return;
-    try {
-      await addressApi.delete(id);
-      await fetchAddresses();
-    } catch (err) {
-      console.error(err);
-      alert('Lỗi khi xóa địa chỉ');
-    }
+  const handleDelete = (id: number) => {
+    showConfirm({
+      title: 'Xác nhận xóa địa chỉ',
+      message: 'Bạn có chắc chắn muốn xóa địa chỉ này?',
+      actionText: 'Xóa địa chỉ',
+      onConfirm: async () => {
+        try {
+          await addressApi.delete(id);
+          await fetchAddresses();
+          showSuccess('Đã xóa địa chỉ thành công!');
+        } catch (err) {
+          console.error(err);
+        }
+      },
+    });
   };
 
   if (loading) return <div className="text-center py-10">Đang tải...</div>;
@@ -118,10 +127,6 @@ export const AddressPage: React.FC = () => {
       {isEditing && (
         <div className="mb-8 bg-white border border-gray-200 rounded-lg p-6">
           <h3 className="font-bold text-lg text-gray-900 mb-4">{currentId ? 'Cập Nhật Địa Chỉ' : 'Thêm Địa Chỉ Mới'}</h3>
-          
-          {errorMsg && (
-             <div className="mb-4 p-3 bg-red-50 text-red-700 border border-red-200 rounded text-sm">{errorMsg}</div>
-          )}
 
           <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>

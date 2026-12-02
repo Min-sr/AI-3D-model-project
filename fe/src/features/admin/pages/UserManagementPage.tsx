@@ -1,21 +1,27 @@
 //fe/src/features/admin/pages/UserManagementPage.tsx
 import { useState, useEffect } from 'react'
-import { Users, Search, Loader2, Shield, UserX, UserCheck, RefreshCw } from 'lucide-react'
+import { Download, Users, Search, Loader2, Shield, UserX, UserCheck, RefreshCw } from 'lucide-react'
 import apiClient from '@/services/apiClient'
 import { useAuthStore } from '@/stores/authStore'
+import { useUIStore } from '@/stores/uiStore'
+import { exportToCsv } from '@/utils/csv'
+import { AdminButton } from '../components/AdminButton'
 
 export function UserManagementPage() {
   const currentUser = useAuthStore((s) => s.user)
+  const showError = useUIStore((s) => s.showError)
+  const showSuccess = useUIStore((s) => s.showSuccess)
+  const showConfirm = useUIStore((s) => s.showConfirm)
+
   const [users, setUsers] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'LOCKED'>('ALL')
   const [updatingId, setUpdatingId] = useState<number | null>(null)
-  const [actionError, setActionError] = useState('')
 
   const fetchUsers = async () => {
     try {
       setLoading(true)
-      setActionError('')
       const res = await apiClient.get('/users/', { params: { limit: 100 } })
       setUsers(res.data || [])
     } catch (err: any) {
@@ -45,47 +51,86 @@ export function UserManagementPage() {
 
   const handleToggleStatus = async (user: any) => {
     if (currentUser?.id === user.id) {
-      setActionError('Không thể tự khóa tài khoản Quản trị viên đang đăng nhập.')
+      showError('Không thể tự khóa tài khoản Quản trị viên đang đăng nhập.')
       return
     }
     try {
-      setActionError('')
       setUpdatingId(user.id)
       const newStatus = !user.is_active
       await apiClient.patch(`/users/${user.id}`, { is_active: newStatus })
       setUsers(prev => prev.map(u => u.id === user.id ? { ...u, is_active: newStatus } : u))
-    } catch (err: any) {
-      setActionError("Lỗi cập nhật trạng thái: " + (err.response?.data?.detail || err.message))
+      showSuccess(
+        newStatus
+          ? `Đã mở khóa tài khoản ${user.email}.`
+          : `Đã khóa tài khoản ${user.email}.`
+      )
+    } catch {
+      // Lỗi API được xử lý qua interceptor toàn cục
     } finally {
       setUpdatingId(null)
     }
   }
 
-  const handleToggleRole = async (user: any) => {
+  const handleToggleRole = (user: any) => {
     if (currentUser?.id === user.id) {
-      setActionError('Không thể tự hạ quyền Quản trị viên của chính bạn.')
+      showError('Không thể tự hạ quyền Quản trị viên của chính bạn.')
       return
     }
     const newRole = user.role === 'admin' ? 'customer' : 'admin'
-    if (!window.confirm(`Bạn có chắc muốn đổi vai trò của ${user.email} thành ${newRole.toUpperCase()}?`)) return
-
-    try {
-      setActionError('')
-      setUpdatingId(user.id)
-      await apiClient.patch(`/users/${user.id}`, { role: newRole })
-      setUsers(prev => prev.map(u => u.id === user.id ? { ...u, role: newRole } : u))
-    } catch (err: any) {
-      setActionError("Lỗi cập nhật vai trò: " + (err.response?.data?.detail || err.message))
-    } finally {
-      setUpdatingId(null)
-    }
+    showConfirm({
+      title: 'Xác nhận đổi vai trò',
+      message: `Bạn có chắc muốn đổi vai trò của ${user.email} thành ${newRole.toUpperCase()}?`,
+      actionText: 'Đổi vai trò',
+      onConfirm: async () => {
+        try {
+          setUpdatingId(user.id)
+          await apiClient.patch(`/users/${user.id}`, { role: newRole })
+          setUsers(prev => prev.map(u => u.id === user.id ? { ...u, role: newRole } : u))
+          showSuccess(`Đã đổi vai trò ${user.email} thành ${newRole.toUpperCase()}.`)
+        } catch {
+          // Lỗi API được xử lý qua interceptor toàn cục
+        } finally {
+          setUpdatingId(null)
+        }
+      },
+    })
   }
 
-  const filtered = users.filter(u =>
-    u.email?.toLowerCase().includes(search.toLowerCase()) ||
-    u.fullname?.toLowerCase().includes(search.toLowerCase()) ||
-    u.phone?.includes(search)
-  )
+  const filtered = users.filter((u) => {
+    if (statusFilter === 'ACTIVE' && !u.is_active) return false
+    if (statusFilter === 'LOCKED' && u.is_active) return false
+
+    const q = search.trim().toLowerCase()
+    if (!q) return true
+    return (
+      u.email?.toLowerCase().includes(q) ||
+      u.fullname?.toLowerCase().includes(q) ||
+      u.phone?.includes(search.trim())
+    )
+  })
+
+  const handleExportCsv = () => {
+    exportToCsv(
+      `muji_khach_hang_${new Date().toISOString().slice(0, 10)}.csv`,
+      ['ID', 'Ho va ten', 'Email', 'So dien thoai', 'Vai tro', 'Trang thai'],
+      filtered.map((u) => [
+        u.id,
+        u.fullname,
+        u.email,
+        u.phone || '',
+        u.role?.toUpperCase(),
+        u.is_active ? 'Hoat dong' : 'Da khoa',
+      ]),
+      [
+        ['Khoang thoi gian (ngay)', 'Toan thoi gian'],
+        ['Bo loc trang thai', statusFilter],
+        ['Tong so tai khoan', filtered.length],
+        ['Tai khoan hoat dong', filtered.filter((u) => u.is_active).length],
+        ['Tai khoan da khoa', filtered.filter((u) => !u.is_active).length],
+      ]
+    )
+    showSuccess(`Đã xuất ${filtered.length} tài khoản ra file CSV!`)
+  }
 
   return (
     <div className="p-6 md:p-8 w-full max-w-full">
@@ -99,32 +144,47 @@ export function UserManagementPage() {
           </p>
         </div>
 
-        <button
-          onClick={fetchUsers}
-          disabled={loading}
-          className="p-2 border border-gray-300 rounded hover:bg-gray-50 text-gray-600 transition-colors self-start sm:self-auto"
-        >
-          <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-        </button>
+        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+          <AdminButton
+            variant="outline"
+            onClick={handleExportCsv}
+            disabled={loading || filtered.length === 0}
+          >
+            <Download size={15} />
+            <span>Xuất báo cáo</span>
+          </AdminButton>
+          <button
+            onClick={fetchUsers}
+            disabled={loading}
+            className="p-2 border border-gray-300 rounded hover:bg-gray-50 text-gray-600 transition-colors"
+            title="Tải lại"
+          >
+            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+          </button>
+        </div>
       </div>
 
       {/* Toolbar */}
-      <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6 space-y-3">
-        <div className="relative w-full sm:w-80">
+      <div className="flex flex-col sm:flex-row gap-3 mb-6">
+        <div className="relative flex-1">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
             placeholder="Tìm theo họ tên, email hoặc số điện thoại..."
             value={search}
             onChange={e => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded text-sm outline-none focus:border-gray-900"
+            className="w-full pl-9 pr-4 py-2 bg-white border border-gray-300 rounded text-sm outline-none focus:border-gray-900"
           />
         </div>
-        {actionError && (
-          <div className="px-3 py-2 text-xs bg-red-50 border border-red-200 text-red-700 rounded">
-            {actionError}
-          </div>
-        )}
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'LOCKED')}
+          className="px-3 py-2 text-sm bg-white border border-gray-300 rounded focus:outline-none focus:border-gray-900"
+        >
+          <option value="ALL">Tất cả trạng thái</option>
+          <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
+          <option value="LOCKED">Đã khóa (LOCKED)</option>
+        </select>
       </div>
 
       {/* Table */}

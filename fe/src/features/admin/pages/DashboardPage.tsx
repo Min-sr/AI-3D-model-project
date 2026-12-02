@@ -19,6 +19,8 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { formatVnd } from '@/utils/format'
+import { exportToCsv } from '@/utils/csv'
+import { useUIStore } from '@/stores/uiStore'
 import { PageHeading } from '../components/PageHeading'
 import { AdminButton } from '../components/AdminButton'
 import { INSPIRATION_IMAGE } from '../types/admin.types'
@@ -40,11 +42,12 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 export function DashboardPage() {
+  const showSuccess = useUIStore((s) => s.showSuccess)
+
   const [period, setPeriod] = useState('30 ngày qua')
   const [metric, setMetric] = useState<'Doanh thu' | 'Đơn hàng'>('Doanh thu')
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [loading, setLoading] = useState(true)
-  const [notice, setNotice] = useState('')
 
   const days = PERIOD_DAYS[period] ?? 30
 
@@ -57,7 +60,6 @@ export function DashboardPage() {
       })
       .catch((err) => {
         console.error('Lỗi tải dashboard:', err)
-        if (!cancelled) setNotice('Không thể tải số liệu tổng quan.')
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -69,22 +71,18 @@ export function DashboardPage() {
 
   const handleExportCsv = () => {
     if (!stats) return
-    const rows = [
+    exportToCsv(
+      `dashboard-${stats.days}ngay.csv`,
       ['Chi so', 'Gia tri'],
-      ['Khoang thoi gian (ngay)', String(stats.days)],
-      ['Tong doanh thu (VND)', String(stats.total_revenue)],
-      ['Tong don hang', String(stats.total_orders)],
-      ['San pham dang ban', String(stats.active_products)],
-      ['Khach hang', String(stats.total_customers)],
-    ]
-    const csv = rows.map((r) => r.join(',')).join('\n')
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `dashboard-${stats.days}ngay.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+      [
+        ['Khoang thoi gian (ngay)', stats.days],
+        ['Tong doanh thu (VND)', stats.total_revenue],
+        ['Tong don hang', stats.total_orders],
+        ['San pham dang ban', stats.active_products],
+        ['Khach hang', stats.total_customers],
+      ]
+    )
+    showSuccess(`Đã xuất báo cáo tổng quan (${stats.days} ngày) ra file CSV!`)
   }
 
   const metricCards = [
@@ -171,20 +169,6 @@ export function DashboardPage() {
           </>
         }
       />
-
-      {notice && (
-        <div role="status" className="inline-notice">
-          {notice}
-          <AdminButton
-            size="icon"
-            variant="ghost"
-            aria-label="Đóng thông báo"
-            onClick={() => setNotice('')}
-          >
-            ×
-          </AdminButton>
-        </div>
-      )}
 
       <div className="metrics-grid">
         {metricCards.map((m) => (

@@ -11,6 +11,7 @@ import { FormField } from '../components/FormField'
 import { EntityEditor } from '../components/EntityEditor'
 import { Button } from '../../../components/ui/Button'
 import { Modal } from '../../../components/ui/Modal'
+import { useUIStore } from '@/stores/uiStore'
 import { adminApi, type CmsPageItem } from '../services/adminApi'
 
 const toPageSlug = (text: string) =>
@@ -26,6 +27,9 @@ const toPageSlug = (text: string) =>
     .replace(/^-|-$/g, '')
 
 export function ManagementPage({ kind }: { kind: ManagementKind }) {
+  const showError = useUIStore((s) => s.showError)
+  const showSuccess = useUIStore((s) => s.showSuccess)
+
   const config = MANAGEMENT_CONFIGS[kind]
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -41,7 +45,6 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
   const [pageSlug, setPageSlug] = useState('')
   const [pageContent, setPageContent] = useState('')
   const [pageStatus, setPageStatus] = useState<'PUBLISHED' | 'DRAFT'>('PUBLISHED')
-  const [pageError, setPageError] = useState('')
   const [savingPage, setSavingPage] = useState(false)
 
   const canCreate = ['products', 'pages'].includes(kind)
@@ -93,7 +96,6 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
       setPageSlug('')
       setPageContent('')
       setPageStatus('PUBLISHED')
-      setPageError('')
     }
     setOpen(true)
   }
@@ -106,7 +108,6 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
       setPageSlug(p.slug)
       setPageContent(p.content)
       setPageStatus(p.status)
-      setPageError('')
     }
     setOpen(true)
   }
@@ -114,11 +115,10 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
   const handleSavePage = async (e: FormEvent) => {
     e.preventDefault()
     if (!pageTitle.trim() || !pageSlug.trim()) {
-      setPageError('Vui lòng nhập đầy đủ tiêu đề và đường dẫn (slug).')
+      showError('Vui lòng nhập đầy đủ tiêu đề và đường dẫn (slug).')
       return
     }
     setSavingPage(true)
-    setPageError('')
     try {
       const payload = {
         title: pageTitle.trim(),
@@ -133,8 +133,9 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
       }
       setOpen(false)
       await fetchData()
-    } catch (err: any) {
-      setPageError(err?.response?.data?.detail || 'Không thể lưu trang nội dung.')
+      showSuccess(editData?.id ? 'Đã cập nhật trang nội dung!' : 'Đã tạo trang nội dung mới!')
+    } catch {
+      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setSavingPage(false)
     }
@@ -159,9 +160,10 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
       }
       setIsDeleteModalOpen(false)
       await fetchData()
+      showSuccess('Đã xóa mục đã chọn thành công!')
     } catch (err) {
       console.error(err)
-      alert('Lỗi khi xóa mục đã chọn!')
+      setIsDeleteModalOpen(false)
     }
   }
 
@@ -309,62 +311,65 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
       {kind === 'pages' && (
         <AdminModal
           open={open}
-          onClose={() => setOpen(false)}
+          onClose={() => !savingPage && setOpen(false)}
+          disableClose={savingPage}
+          size="lg"
           title={editData ? 'Chỉnh sửa trang nội dung' : 'Thêm trang nội dung'}
           description="Ví dụ slug: about, philosophy, returns, support, privacy, terms..."
-        >
-          <form onSubmit={handleSavePage} className="space-y-4">
-            {pageError && (
-              <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded">
-                {pageError}
-              </div>
-            )}
-            <div className="form-grid">
-              <FormField label="Tiêu đề trang *" wide>
-                <input
-                  value={pageTitle}
-                  onChange={(e) => {
-                    const val = e.target.value
-                    setPageTitle(val)
-                    if (!editData) setPageSlug(toPageSlug(val))
-                  }}
-                  placeholder="VD: Câu chuyện thương hiệu"
-                />
-              </FormField>
-              <FormField label="Đường dẫn (slug) *">
-                <input
-                  value={pageSlug}
-                  onChange={(e) => setPageSlug(e.target.value)}
-                  placeholder="about"
-                />
-              </FormField>
-              <FormField label="Trạng thái">
-                <select
-                  value={pageStatus}
-                  onChange={(e) => setPageStatus(e.target.value as 'PUBLISHED' | 'DRAFT')}
-                >
-                  <option value="PUBLISHED">Đã xuất bản</option>
-                  <option value="DRAFT">Bản nháp</option>
-                </select>
-              </FormField>
-              <FormField label="Nội dung trang" wide>
-                <textarea
-                  rows={8}
-                  value={pageContent}
-                  onChange={(e) => setPageContent(e.target.value)}
-                  placeholder="Nhập nội dung hiển thị cho khách hàng..."
-                />
-              </FormField>
-            </div>
-            <div className="editor-footer">
-              <AdminButton variant="ghost" type="button" onClick={() => setOpen(false)}>
+          onSubmit={handleSavePage}
+          footer={
+            <>
+              <AdminButton
+                variant="ghost"
+                type="button"
+                disabled={savingPage}
+                onClick={() => setOpen(false)}
+              >
                 Hủy
               </AdminButton>
               <AdminButton type="submit" disabled={savingPage}>
                 <Check /> {savingPage ? 'Đang lưu...' : 'Lưu trang'}
               </AdminButton>
-            </div>
-          </form>
+            </>
+          }
+        >
+          <div className="form-grid">
+            <FormField label="Tiêu đề trang *" wide>
+              <input
+                value={pageTitle}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setPageTitle(val)
+                  if (!editData) setPageSlug(toPageSlug(val))
+                }}
+                placeholder="VD: Câu chuyện thương hiệu"
+              />
+            </FormField>
+            <FormField label="Đường dẫn (slug) *">
+              <input
+                value={pageSlug}
+                onChange={(e) => setPageSlug(e.target.value)}
+                placeholder="about"
+              />
+            </FormField>
+            <FormField label="Trạng thái">
+              <select
+                value={pageStatus}
+                onChange={(e) => setPageStatus(e.target.value as 'PUBLISHED' | 'DRAFT')}
+              >
+                <option value="PUBLISHED">Đã xuất bản</option>
+                <option value="DRAFT">Bản nháp</option>
+              </select>
+            </FormField>
+            <FormField label="Nội dung trang" wide>
+              <textarea
+                rows={8}
+                value={pageContent}
+                onChange={(e) => setPageContent(e.target.value)}
+                placeholder="Nhập nội dung hiển thị cho khách hàng..."
+              />
+            </FormField>
+          </div>
         </AdminModal>
       )}
 
@@ -372,18 +377,11 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
         title="Xác nhận xóa"
-        type="error"
+        type="confirm"
         actionText="Xóa ngay"
+        onConfirm={confirmDelete}
       >
         <p>Bạn có chắc chắn muốn xóa mục này? Hành động này không thể hoàn tác.</p>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => setIsDeleteModalOpen(false)}>
-            Hủy
-          </Button>
-          <Button variant="primary" size="sm" onClick={confirmDelete}>
-            Xóa ngay
-          </Button>
-        </div>
       </Modal>
     </main>
   )

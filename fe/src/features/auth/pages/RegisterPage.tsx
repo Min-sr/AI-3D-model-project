@@ -2,11 +2,14 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
+import { useUIStore } from '@/stores/uiStore';
 
 export const RegisterPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
   const register = useAuthStore((state) => state.register);
+  const showError = useUIStore((state) => state.showError);
+  const showSuccess = useUIStore((state) => state.showSuccess);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -21,39 +24,37 @@ export const RegisterPage: React.FC = () => {
     const gender = formData.get('gender') as string;
 
     // Kiểm tra xem có ô nào bị bỏ trống không (để tránh lỗi null)
-    if (!email ) {
-      alert('Vui lòng điền email!');
+    if (!email) {
+      showError('Vui lòng điền email!');
       return;
     }
-     if (!password ) {
-      alert('Vui lòng điền mật khẩu!');
+    if (!password) {
+      showError('Vui lòng điền mật khẩu!');
       return;
     }
-     if (!phone ) {
-      alert('Vui lòng điền số điện thoại!');
+    if (!phone) {
+      showError('Vui lòng điền số điện thoại!');
       return;
     }
-     if (!fullname ) {
-      alert('Vui lòng điền họ và tên!');
+    if (!fullname) {
+      showError('Vui lòng điền họ và tên!');
       return;
     }
-     if (!email || !password || !phone || !fullname || !dob) {
-      alert('Vui lòng điền đầy đủ các thông tin bắt buộc!');
+    if (!dob) {
+      showError('Vui lòng chọn ngày sinh!');
       return;
     }
 
-   try {
+    try {
       // Truyền đủ 6 trường lên Backend
       await register({ email, password, phone, fullname, dob, gender });
-      
+
       // Nếu thành công (vì backend trả về is_active = false, nên không chuyển hướng ngay)
-      alert('Đăng ký thành công! Vui lòng kiểm tra email để xác thực tài khoản.');
-      navigate('/login'); // Chuyển về trang đăng nhập chứ không phải trang tài khoản
-      
+      showSuccess('Đăng ký thành công! Vui lòng kiểm tra email để xác thực tài khoản.');
+      navigate('/login');
     } catch (error: any) {
-      // Bắt lỗi chuẩn xác từ Backend trả về
       const errorMsg = error.response?.data?.detail || error.message || 'Có lỗi xảy ra';
-      alert(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
+      showError(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg), 'Đăng ký thất bại');
     }
   };
 

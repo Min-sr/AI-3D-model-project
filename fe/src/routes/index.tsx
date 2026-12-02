@@ -34,6 +34,7 @@ import {
   AppearancePage,
   NotificationsPage,
   SettingsPage,
+  AdminProfilePage,
 } from '@/features/admin'
 import { ResetPasswordPage } from '@/features/auth/pages/ResetPasswordPage'
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage'
@@ -112,6 +113,7 @@ export const router = createBrowserRouter([
           { path: 'pages', element: <ManagementPage kind="pages" /> },
           { path: 'notifications', element: <NotificationsPage /> },
           { path: 'settings', element: <SettingsPage /> },
+          { path: 'profile', element: <AdminProfilePage /> },
           { path: '*', element: <Navigate to="/admin" replace /> },
         ]
       }

@@ -14,6 +14,7 @@ import {
 import { AdminButton } from '../components/AdminButton'
 import { FormField } from '../components/FormField'
 import { PageHeading } from '../components/PageHeading'
+import { useUIStore } from '@/stores/uiStore'
 import {
   adminApi,
   type AdminNotificationItem,
@@ -59,6 +60,9 @@ function formatDateTime(value?: string | null): string {
 }
 
 export function NotificationsPage() {
+  const showError = useUIStore((s) => s.showError)
+  const showSuccess = useUIStore((s) => s.showSuccess)
+
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const initialTab = searchParams.get('tab') === 'newsletter' ? 'newsletter' : 'notifications'
@@ -69,7 +73,6 @@ export function NotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0)
   const [onlyUnread, setOnlyUnread] = useState(false)
   const [loadingNotif, setLoadingNotif] = useState(true)
-  const [notifNotice, setNotifNotice] = useState('')
 
   // Newsletter state
   const [subscribers, setSubscribers] = useState<NewsletterSubscriberItem[]>([])
@@ -81,7 +84,6 @@ export function NotificationsPage() {
   const [subject, setSubject] = useState('')
   const [content, setContent] = useState('')
   const [sending, setSending] = useState(false)
-  const [newsNotice, setNewsNotice] = useState('')
 
   const loadNotifications = useCallback(async (unreadFlag: boolean) => {
     setLoadingNotif(true)
@@ -90,7 +92,7 @@ export function NotificationsPage() {
       setNotifications(res.items)
       setUnreadCount(res.unread_count)
     } catch {
-      setNotifNotice('Không thể tải danh sách thông báo.')
+      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setLoadingNotif(false)
     }
@@ -106,7 +108,7 @@ export function NotificationsPage() {
       setSubscribers(subs)
       setCampaigns(camp)
     } catch {
-      setNewsNotice('Không thể tải dữ liệu người đăng ký bản tin.')
+      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setLoadingNews(false)
     }
@@ -122,7 +124,7 @@ export function NotificationsPage() {
         setUnreadCount(res.unread_count)
       })
       .catch(() => {
-        if (!cancelled) setNotifNotice('Không thể tải danh sách thông báo.')
+        // Lỗi đã được xử lý bởi Global Error Modal
       })
       .finally(() => {
         if (!cancelled) setLoadingNotif(false)
@@ -145,7 +147,7 @@ export function NotificationsPage() {
         setCampaigns(camp)
       })
       .catch(() => {
-        if (!cancelled) setNewsNotice('Không thể tải dữ liệu người đăng ký bản tin.')
+        // Lỗi đã được xử lý bởi Global Error Modal
       })
       .finally(() => {
         if (!cancelled) setLoadingNews(false)
@@ -171,7 +173,6 @@ export function NotificationsPage() {
         )
         setUnreadCount((c) => Math.max(0, c - 1))
       } catch {
-        setNotifNotice('Không thể cập nhật trạng thái đã đọc.')
         return
       }
     }
@@ -187,9 +188,9 @@ export function NotificationsPage() {
         onlyUnread ? [] : prev.map((n) => ({ ...n, is_read: true })),
       )
       setUnreadCount(0)
-      setNotifNotice('Đã đánh dấu toàn bộ thông báo là đã đọc.')
+      showSuccess('Đã đánh dấu toàn bộ thông báo là đã đọc.')
     } catch {
-      setNotifNotice('Lỗi khi đánh dấu tất cả đã đọc.')
+      // Lỗi đã được xử lý bởi Global Error Modal
     }
   }
 
@@ -225,9 +226,8 @@ export function NotificationsPage() {
 
   const handleSendNewsletter = async (e: FormEvent) => {
     e.preventDefault()
-    setNewsNotice('')
     if (targetCount === 0) {
-      setNewsNotice('Không có người nhận phù hợp. Vui lòng kiểm tra lại chế độ chọn.')
+      showError('Không có người nhận phù hợp. Vui lòng kiểm tra lại chế độ chọn.')
       return
     }
     setSending(true)
@@ -238,12 +238,12 @@ export function NotificationsPage() {
         mode,
         subscriber_ids: selectedIds,
       })
-      setNewsNotice(res.message)
+      showSuccess(res.message)
       setSubject('')
       setContent('')
       setCampaigns((prev) => [res.campaign, ...prev])
-    } catch (err: any) {
-      setNewsNotice(err?.response?.data?.detail || 'Không thể gửi email bản tin.')
+    } catch {
+      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setSending(false)
     }
@@ -309,12 +309,6 @@ export function NotificationsPage() {
               </AdminButton>
             </div>
           </div>
-
-          {notifNotice && (
-            <div className="inline-notice mb-4" role="status">
-              {notifNotice}
-            </div>
-          )}
 
           {loadingNotif ? (
             <div className="py-10 text-center text-sm text-neutral-500">
@@ -389,12 +383,6 @@ export function NotificationsPage() {
         </section>
       ) : (
         <div className="space-y-6">
-          {newsNotice && (
-            <div className="inline-notice" role="status">
-              {newsNotice}
-            </div>
-          )}
-
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Danh sách Subscriber & Chế độ chọn lọc */}
             <section className="settings-section lg:col-span-5">

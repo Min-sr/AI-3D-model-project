@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Eye, Globe, Loader2 } from 'lucide-react'
+import { useUIStore } from '@/stores/uiStore'
 import { PageHeading } from '../components/PageHeading'
 import { AdminButton } from '../components/AdminButton'
 import {
@@ -41,11 +42,13 @@ const DEFAULT_TECH_CARD: TechPromoCardConfig = {
 }
 
 export function AppearancePage() {
+  const showError = useUIStore((s) => s.showError)
+  const showSuccess = useUIStore((s) => s.showSuccess)
+
   const [tab, setTab] = useState<(typeof TABS)[number]>('Banner trang chủ')
   const [preview, setPreview] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [notice, setNotice] = useState('')
 
   const [categories, setCategories] = useState<CategoryItem[]>([])
   const [collections, setCollections] = useState<CollectionSummaryItem[]>([])
@@ -187,7 +190,6 @@ export function AppearancePage() {
       })
       .catch((err) => {
         console.error('Lỗi tải cấu hình giao diện:', err)
-        if (!cancelled) setNotice('Không thể tải cấu hình giao diện.')
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -203,7 +205,7 @@ export function AppearancePage() {
   ): Promise<string | null> => {
     const maxBytes = kind === 'video' ? 50 * 1024 * 1024 : 5 * 1024 * 1024
     if (file.size > maxBytes) {
-      setNotice(
+      showError(
         kind === 'video'
           ? 'Video vượt quá giới hạn tối đa 50 MB.'
           : 'Ảnh vượt quá giới hạn tối đa 5 MB.'
@@ -211,32 +213,26 @@ export function AppearancePage() {
       return null
     }
     try {
-      setNotice(`Đang upload ${kind === 'video' ? 'video' : 'ảnh'} lên Cloudinary...`)
       const url =
         kind === 'video'
           ? await adminApi.uploadVideo(file)
           : await adminApi.uploadImage(file)
-      setNotice('Upload thành công!')
+      showSuccess(`Đã upload ${kind === 'video' ? 'video' : 'ảnh'} thành công!`)
       return url
-    } catch (err: any) {
-      setNotice(
-        err?.response?.data?.detail ||
-          'Lỗi upload file (kiểm tra cấu hình Cloudinary trong backend/.env).'
-      )
+    } catch {
       return null
     }
   }
 
   const handleSave = async () => {
-    setNotice('')
     if (heroAutoplay && heroInterval < 30) {
-      setNotice('Thời gian tự động chuyển slide Banner tối thiểu phải từ 30 giây trở lên.')
+      showError('Thời gian tự động chuyển slide Banner tối thiểu phải từ 30 giây trở lên.')
       setTab('Banner trang chủ')
       return
     }
     for (let i = 0; i < showcaseItems.length; i++) {
       if (showcaseItems[i].autoplay && showcaseItems[i].interval_seconds < 30) {
-        setNotice(
+        showError(
           `Thời gian tự chuyển ảnh ở danh mục "${showcaseItems[i].title}" tối thiểu phải từ 30 giây.`
         )
         setTab('Danh mục Phong cách')
@@ -244,7 +240,7 @@ export function AppearancePage() {
       }
     }
     if (homeBlocks.length < 3 || homeBlocks.length > 10) {
-      setNotice('Block sản phẩm trang chủ phải có tối thiểu 3 và tối đa 10 mục.')
+      showError('Block sản phẩm trang chủ phải có tối thiểu 3 và tối đa 10 mục.')
       setTab('Block Sản phẩm (3–10)')
       return
     }
@@ -306,16 +302,9 @@ export function AppearancePage() {
           })),
         },
       })
-      setNotice('Đã lưu và xuất bản toàn bộ cấu hình giao diện trang chủ & footer!')
-    } catch (err: any) {
-      const detail = err?.response?.data?.detail
-      setNotice(
-        typeof detail === 'string'
-          ? detail
-          : Array.isArray(detail)
-            ? detail.map((d: any) => d.msg).join(' · ')
-            : 'Lỗi khi lưu cấu hình giao diện.'
-      )
+      showSuccess('Đã lưu và xuất bản toàn bộ cấu hình giao diện trang chủ & footer!')
+    } catch {
+      // Lỗi API được xử lý qua interceptor toàn cục
     } finally {
       setSaving(false)
     }
@@ -340,12 +329,6 @@ export function AppearancePage() {
           </>
         }
       />
-
-      {notice && (
-        <div className="inline-notice" role="status">
-          {notice}
-        </div>
-      )}
 
       <div className="appearance-tabs">
         {TABS.map((t) => (
@@ -379,7 +362,7 @@ export function AppearancePage() {
           )}
         </section>
       ) : (
-        <section className="appearance-form" style={{ maxWidth: '960px' }}>
+        <section className="appearance-form w-full max-w-full">
           {tab === 'Banner trang chủ' && (
             <HeroSlidesTab
               enabled={heroEnabled}

@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import apiClient from '@/services/apiClient'
+import { useUIStore } from '@/stores/uiStore'
 import { PageHeading } from '../components/PageHeading'
 import { AdminButton } from '../components/AdminButton'
 import { AdminModal } from '../components/AdminModal'
@@ -29,10 +30,13 @@ const toCollectionSlug = (text: string) =>
     .replace(/^-|-$/g, '')
 
 export function CollectionManagementPage() {
+  const showError = useUIStore((s) => s.showError)
+  const showSuccess = useUIStore((s) => s.showSuccess)
+  const showConfirm = useUIStore((s) => s.showConfirm)
+
   const [collections, setCollections] = useState<CollectionSummaryItem[]>([])
   const [allProducts, setAllProducts] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [errorMsg, setErrorMsg] = useState('')
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<CollectionSummaryItem | null>(null)
@@ -47,7 +51,6 @@ export function CollectionManagementPage() {
 
   const loadAll = async () => {
     setLoading(true)
-    setErrorMsg('')
     try {
       const [cols, prodRes] = await Promise.all([
         adminApi.getCollections(),
@@ -55,8 +58,8 @@ export function CollectionManagementPage() {
       ])
       setCollections(cols)
       setAllProducts(prodRes.data || [])
-    } catch (err: any) {
-      setErrorMsg(err?.response?.data?.detail || 'Không thể tải danh sách bộ sưu tập.')
+    } catch {
+      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setLoading(false)
     }
@@ -71,10 +74,8 @@ export function CollectionManagementPage() {
           setAllProducts(prodRes.data || [])
         }
       })
-      .catch((err: any) => {
-        if (!cancelled) {
-          setErrorMsg(err?.response?.data?.detail || 'Không thể tải danh sách bộ sưu tập.')
-        }
+      .catch(() => {
+        // Lỗi đã được xử lý bởi Global Error Modal
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -134,7 +135,7 @@ export function CollectionManagementPage() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
     if (!title.trim() || !slug.trim()) {
-      alert('Vui lòng nhập đầy đủ Tên bộ sưu tập và Đường dẫn (slug).')
+      showError('Vui lòng nhập đầy đủ Tên bộ sưu tập và Đường dẫn (slug).')
       return
     }
     setSaving(true)
@@ -161,21 +162,29 @@ export function CollectionManagementPage() {
       }
       setModalOpen(false)
       await loadAll()
-    } catch (err: any) {
-      alert(err?.response?.data?.detail || 'Không thể lưu bộ sưu tập.')
+      showSuccess(editing ? 'Đã cập nhật bộ sưu tập thành công!' : 'Đã tạo bộ sưu tập mới thành công!')
+    } catch {
+      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setSaving(false)
     }
   }
 
-  const handleDelete = async (col: CollectionSummaryItem) => {
-    if (!window.confirm(`Xóa bộ sưu tập "${col.title}"?`)) return
-    try {
-      await adminApi.deleteCollection(col.id)
-      await loadAll()
-    } catch (err: any) {
-      alert(err?.response?.data?.detail || 'Không thể xóa bộ sưu tập.')
-    }
+  const handleDelete = (col: CollectionSummaryItem) => {
+    showConfirm({
+      title: 'Xác nhận xóa bộ sưu tập',
+      message: `Xóa bộ sưu tập "${col.title}"?`,
+      actionText: 'Xóa bộ sưu tập',
+      onConfirm: async () => {
+        try {
+          await adminApi.deleteCollection(col.id)
+          await loadAll()
+          showSuccess(`Đã xóa bộ sưu tập "${col.title}".`)
+        } catch {
+          // Lỗi đã được xử lý bởi Global Error Modal
+        }
+      },
+    })
   }
 
   const filteredCatalog = allProducts.filter((p) => {
@@ -196,8 +205,6 @@ export function CollectionManagementPage() {
           </AdminButton>
         }
       />
-
-      {errorMsg && <div className="inline-notice">{errorMsg}</div>}
 
       <div className="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm">
         {loading ? (
@@ -271,10 +278,28 @@ export function CollectionManagementPage() {
       <AdminModal
         open={modalOpen}
         onClose={() => !saving && setModalOpen(false)}
+        disableClose={saving}
+        size="lg"
         title={editing ? `Sửa Bộ sưu tập: ${editing.title}` : 'Tạo Bộ sưu tập mới'}
         description="Thiết lập tiêu đề và sắp xếp thứ tự sản phẩm hiển thị từ 1 đến hết."
+        onSubmit={handleSave}
+        footer={
+          <>
+            <AdminButton
+              type="button"
+              variant="ghost"
+              disabled={saving}
+              onClick={() => setModalOpen(false)}
+            >
+              Hủy
+            </AdminButton>
+            <AdminButton type="submit" disabled={saving}>
+              {saving ? 'Đang lưu...' : 'Lưu bộ sưu tập'}
+            </AdminButton>
+          </>
+        }
       >
-        <form onSubmit={handleSave} className="space-y-4 max-h-[72vh] overflow-y-auto p-1">
+        <div className="space-y-4">
           <div className="form-grid">
             <FormField label="Nhãn nhỏ (Eyebrow)">
               <input
@@ -417,21 +442,7 @@ export function CollectionManagementPage() {
               </div>
             </div>
           </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <AdminButton
-              type="button"
-              variant="ghost"
-              disabled={saving}
-              onClick={() => setModalOpen(false)}
-            >
-              Hủy
-            </AdminButton>
-            <AdminButton type="submit" disabled={saving}>
-              {saving ? 'Đang lưu...' : 'Lưu bộ sưu tập'}
-            </AdminButton>
-          </div>
-        </form>
+        </div>
       </AdminModal>
     </main>
   )

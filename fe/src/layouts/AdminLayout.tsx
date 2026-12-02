@@ -9,21 +9,38 @@ import {
   X,
   CircleHelp,
   ChevronsUpDown,
+  User,
+  LogOut,
+  Store,
 } from 'lucide-react'
 import { ADMIN_NAV, getAdminPageTitle } from '@/features/admin/navigation'
 import { AdminButton } from '@/features/admin/components/AdminButton'
 import { adminApi, type AdminNotificationItem } from '@/features/admin/services/adminApi'
+import { useAuthStore } from '@/stores/authStore'
+
+function getInitials(fullname?: string | null): string {
+  if (!fullname) return 'AD'
+  const parts = fullname.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'AD'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
 
 export function AdminLayout() {
   const location = useLocation()
   const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const logout = useAuthStore((s) => s.logout)
   const [open, setOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false)
   const [notificationsList, setNotificationsList] = useState<AdminNotificationItem[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [query, setQuery] = useState('')
   const notifRef = useRef<HTMLDivElement | null>(null)
+  const avatarRef = useRef<HTMLDivElement | null>(null)
   const title = getAdminPageTitle(location.pathname)
+  const initials = getInitials(user?.fullname)
 
   const filteredNav = ADMIN_NAV.filter((n) =>
     n.label.toLowerCase().includes(query.toLowerCase()),
@@ -31,7 +48,7 @@ export function AdminLayout() {
 
   const fetchNotifications = useCallback(async () => {
     try {
-      const res = await adminApi.getNotifications({ limit: 8 })
+      const res = await adminApi.getNotifications({ limit: 8, silent: true })
       setNotificationsList(res.items)
       setUnreadCount(res.unread_count)
     } catch {
@@ -42,7 +59,7 @@ export function AdminLayout() {
   useEffect(() => {
     let cancelled = false
     adminApi
-      .getNotifications({ limit: 8 })
+      .getNotifications({ limit: 8, silent: true })
       .then((res) => {
         if (cancelled) return
         setNotificationsList(res.items)
@@ -65,12 +82,31 @@ export function AdminLayout() {
       if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
         setNotificationsOpen(false)
       }
+      if (avatarRef.current && !avatarRef.current.contains(event.target as Node)) {
+        setAvatarMenuOpen(false)
+      }
     }
-    if (notificationsOpen) {
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setNotificationsOpen(false)
+        setAvatarMenuOpen(false)
+      }
+    }
+    if (notificationsOpen || avatarMenuOpen) {
       document.addEventListener('mousedown', handleOutside)
+      window.addEventListener('keydown', handleKey)
     }
-    return () => document.removeEventListener('mousedown', handleOutside)
-  }, [notificationsOpen])
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      window.removeEventListener('keydown', handleKey)
+    }
+  }, [notificationsOpen, avatarMenuOpen])
+
+  const handleLogout = () => {
+    setAvatarMenuOpen(false)
+    logout()
+    navigate('/login')
+  }
 
   const handleToggleNotifications = () => {
     const next = !notificationsOpen
@@ -159,14 +195,22 @@ export function AdminLayout() {
           <a href="mailto:support@muji.vn">
             Liên hệ hỗ trợ <ArrowUpRight size={14} />
           </a>
-          <div className="sidebar-account">
-            <span className="account-avatar">AD</span>
+          <button
+            type="button"
+            className="sidebar-account w-full text-left"
+            onClick={() => {
+              navigate('/admin/profile')
+              setOpen(false)
+            }}
+            title="Mở hồ sơ cá nhân"
+          >
+            <span className="account-avatar">{initials}</span>
             <span>
-              <strong>Quản trị viên</strong>
-              <small>Administrator</small>
+              <strong>{user?.fullname || 'Quản trị viên'}</strong>
+              <small>{user?.email || 'Administrator'}</small>
             </span>
             <ChevronDown size={15} />
-          </div>
+          </button>
         </div>
       </aside>
 
@@ -273,7 +317,67 @@ export function AdminLayout() {
             </div>
 
             <span className="topbar-divider" />
-            <span className="account-avatar compact">AD</span>
+            <div className="relative" ref={avatarRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setAvatarMenuOpen((prev) => !prev)
+                  setNotificationsOpen(false)
+                }}
+                aria-label="Tài khoản quản trị"
+                aria-expanded={avatarMenuOpen}
+                className="inline-flex items-center gap-1.5 rounded-full focus:outline-none hover:opacity-90 transition-opacity"
+              >
+                <span className="account-avatar compact">{initials}</span>
+                <ChevronDown size={14} className="text-gray-500 hidden sm:inline-block" />
+              </button>
+
+              {avatarMenuOpen && (
+                <div className="absolute right-0 mt-2 w-60 rounded-xl bg-white border border-gray-200 shadow-lg py-1.5 z-50 text-sm">
+                  <div className="px-4 py-2.5 border-b border-gray-100">
+                    <p className="font-semibold text-gray-900 truncate">
+                      {user?.fullname || 'Quản trị viên'}
+                    </p>
+                    <p className="text-xs text-gray-500 truncate">{user?.email || 'admin'}</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarMenuOpen(false)
+                      navigate('/admin/profile')
+                    }}
+                    className="w-full px-4 py-2 text-left text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+                  >
+                    <User size={15} className="text-gray-500" />
+                    <span>Hồ sơ cá nhân</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarMenuOpen(false)
+                      navigate('/')
+                    }}
+                    className="w-full px-4 py-2 text-left text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+                  >
+                    <Store size={15} className="text-gray-500" />
+                    <span>Xem trang cửa hàng</span>
+                  </button>
+
+                  <div className="my-1 border-t border-gray-100" />
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full px-4 py-2 text-left text-red-600 hover:bg-red-50 flex items-center gap-2.5 font-medium transition-colors"
+                  >
+                    <LogOut size={15} />
+                    <span>Đăng xuất</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

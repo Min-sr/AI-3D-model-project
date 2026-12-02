@@ -177,7 +177,9 @@ async def forgot_password(
     user = result.scalar_one_or_none()
 
     if not user:
-        raise HTTPException(status_code=404, detail="Tài khoản với email này không tồn tại")
+        return {
+            "message": "Nếu email tồn tại trong hệ thống, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu!"
+        }
 
     # Sinh token reset (hạn 1 giờ)
     reset_token = secrets.token_urlsafe(32)

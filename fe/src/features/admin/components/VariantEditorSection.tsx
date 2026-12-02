@@ -1,5 +1,6 @@
 import React from 'react'
 import { Plus, Trash2 } from 'lucide-react'
+import { useUIStore } from '@/stores/uiStore'
 import { AdminButton } from './AdminButton'
 import { FormField } from './FormField'
 
@@ -20,19 +21,20 @@ export function VariantEditorSection({
   variants,
   setVariants,
 }: VariantEditorSectionProps) {
+  const showError = useUIStore((s) => s.showError)
+
   const handleAddRow = () => {
     setVariants([...variants, { color: '', size: '', sku: '', stock: 0 }])
   }
 
   const handleRemoveRow = (index: number) => {
     if (variants.length <= 1) {
-      alert("Sản phẩm phải có ít nhất 1 biến thể. Không thể xóa dòng cuối cùng!");
-      return;
+      showError('Sản phẩm phải có ít nhất 1 biến thể. Không thể xóa dòng cuối cùng!', 'Không thể xóa')
+      return
     }
-    
-    // Còn lại thì cho phép xóa bình thường
-    const newVariants = variants.filter((_, i) => i !== index);
-    setVariants(newVariants);
+
+    const newVariants = variants.filter((_, i) => i !== index)
+    setVariants(newVariants)
   }
 
   const handleFieldChange = (

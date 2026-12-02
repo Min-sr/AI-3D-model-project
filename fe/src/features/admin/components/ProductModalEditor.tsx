@@ -1,10 +1,10 @@
 // fe/src/features/admin/components/ProductModalEditor.tsx
 import { useState, useEffect } from 'react'
-import { Check, X } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { AdminModal } from './AdminModal'
 import { AdminButton } from './AdminButton'
 import { FormField } from './FormField'
-import { Modal } from '../../../components/ui/Modal'
+import { useUIStore } from '@/stores/uiStore'
 import { ProductImageUploader } from './ProductImageUploader'
 import type { ProductImageItem } from './ProductImageUploader'
 import { VariantEditorSection } from './VariantEditorSection'
@@ -72,9 +72,8 @@ function ProductModalEditorContent({
   )
   const [glb, setGlb] = useState(() => editData?.glb_url || '')
   const [loading, setLoading] = useState(false)
-
-  const [errorMsg, setErrorMsg] = useState('')
-  const [isErrorModalOpen, setIsErrorModalOpen] = useState(false)
+  const showError = useUIStore((s) => s.showError)
+  const showSuccess = useUIStore((s) => s.showSuccess)
 
   const [name, setName] = useState(() => editData?.name || '')
   const [price, setPrice] = useState(() => editData?.price?.toString() || '')
@@ -205,8 +204,7 @@ function ProductModalEditorContent({
         return next
       })
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.detail || 'Không thể xóa tag này.')
-      setIsErrorModalOpen(true)
+      showError(err?.response?.data?.detail || 'Không thể xóa tag này.', 'Không thể hoàn tất')
     }
   }
 
@@ -214,8 +212,7 @@ function ProductModalEditorContent({
     if (!files) return
     for (const f of Array.from(files)) {
       if (f.size > 5 * 1024 * 1024) {
-        setErrorMsg('Ảnh vượt quá 5MB. Vui lòng chọn ảnh nhỏ hơn!')
-        setIsErrorModalOpen(true)
+        showError('Ảnh vượt quá 5MB. Vui lòng chọn ảnh nhỏ hơn!', 'Ảnh quá dung lượng')
         continue
       }
       try {
@@ -228,8 +225,6 @@ function ProductModalEditorContent({
         setImages((old) => [...old, { name: f.name, url: res.data.image_url }])
       } catch (err) {
         console.error(err)
-        setErrorMsg('Lỗi upload ảnh lên Cloudinary!')
-        setIsErrorModalOpen(true)
       } finally {
         setLoading(false)
       }
@@ -239,13 +234,11 @@ function ProductModalEditorContent({
   async function uploadGlbFile(file: File | null) {
     if (!file) return
     if (!file.name.toLowerCase().endsWith('.glb')) {
-      setErrorMsg('Chỉ hỗ trợ tệp mô hình 3D định dạng .glb!')
-      setIsErrorModalOpen(true)
+      showError('Chỉ hỗ trợ tệp mô hình 3D định dạng .glb!', 'Định dạng không hỗ trợ')
       return
     }
     if (file.size > 25 * 1024 * 1024) {
-      setErrorMsg('Tệp .glb vượt quá giới hạn tối đa 25MB!')
-      setIsErrorModalOpen(true)
+      showError('Tệp .glb vượt quá giới hạn tối đa 25MB!', 'File quá dung lượng')
       return
     }
     try {
@@ -254,8 +247,6 @@ function ProductModalEditorContent({
       setGlb(url)
     } catch (err: any) {
       console.error(err)
-      setErrorMsg(err?.response?.data?.detail || 'Lỗi upload mô hình .glb lên Cloudinary!')
-      setIsErrorModalOpen(true)
     } finally {
       setLoading(false)
     }
@@ -265,24 +256,20 @@ function ProductModalEditorContent({
     e.preventDefault()
 
     if (!name.trim()) {
-      setErrorMsg('Vui lòng nhập tên sản phẩm!')
-      setIsErrorModalOpen(true)
+      showError('Vui lòng nhập tên sản phẩm!', 'Thiếu thông tin')
       return
     }
     if (!categoryId) {
-      setErrorMsg('Vui lòng chọn danh mục sản phẩm!')
-      setIsErrorModalOpen(true)
+      showError('Vui lòng chọn danh mục sản phẩm!', 'Thiếu thông tin')
       return
     }
     if (!price || Number(price) <= 0) {
-      setErrorMsg('Vui lòng nhập giá bán hợp lệ!')
-      setIsErrorModalOpen(true)
+      showError('Vui lòng nhập giá bán hợp lệ!', 'Dữ liệu chưa hợp lệ')
       return
     }
     if (images.length === 0) {
-      setErrorMsg('Vui lòng chọn ít nhất 1 ảnh sản phẩm!')
       setTab('Hình ảnh & 3D')
-      setIsErrorModalOpen(true)
+      showError('Vui lòng chọn ít nhất 1 ảnh sản phẩm!', 'Thiếu hình ảnh')
       return
     }
 
@@ -290,11 +277,11 @@ function ProductModalEditorContent({
     for (let i = 0; i < variants.length; i++) {
       const v = variants[i]
       if (!v.color.trim() || !v.size.trim() || !v.sku.trim()) {
-        setErrorMsg(
-          `Biến thể dòng ${i + 1} đang thiếu thông tin (Màu, Size hoặc SKU)! Vui lòng bổ sung.`
-        )
         setTab('Biến thể')
-        setIsErrorModalOpen(true)
+        showError(
+          `Biến thể dòng ${i + 1} đang thiếu thông tin (Màu, Size hoặc SKU)! Vui lòng bổ sung.`,
+          'Thiếu thông tin biến thể'
+        )
         hasVariantError = true
         break
       }
@@ -313,9 +300,8 @@ function ProductModalEditorContent({
         (r.note && r.note.trim())
     )
     if (nonBlankSizeRows.some((r) => !r.size.trim())) {
-      setErrorMsg('Có dòng trong Bảng Size chưa nhập tên Size (VD: S, M, L)!')
       setTab('Bảng Size')
-      setIsErrorModalOpen(true)
+      showError('Có dòng trong Bảng Size chưa nhập tên Size (VD: S, M, L)!', 'Thiếu thông tin Bảng Size')
       return
     }
 
@@ -379,20 +365,9 @@ function ProductModalEditorContent({
 
       if (onSuccess) onSuccess()
       onOpenChange(false)
+      showSuccess(editData ? 'Đã cập nhật sản phẩm thành công!' : 'Đã thêm sản phẩm mới thành công!')
     } catch (err: any) {
       console.error('Lỗi API:', err)
-      let msg = 'Lỗi khi lưu sản phẩm. Vui lòng kiểm tra lại!'
-      if (err.response && err.response.data && err.response.data.detail) {
-        if (typeof err.response.data.detail === 'string') {
-          msg = err.response.data.detail
-        } else {
-          msg = 'Dữ liệu không hợp lệ: ' + JSON.stringify(err.response.data.detail)
-        }
-      } else if (err.message === 'Network Error') {
-        msg = 'Không thể kết nối đến máy chủ Backend!'
-      }
-      setErrorMsg(msg)
-      setIsErrorModalOpen(true)
     } finally {
       setLoading(false)
     }
@@ -405,33 +380,41 @@ function ProductModalEditorContent({
         onClose={() => onOpenChange(false)}
         title={editData ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}
         description="Thông tin sản phẩm"
-        className="editor-dialog"
-      >
-        <style>{`
-          .editor-tabs .admin-btn.selected {
-            background-color: #7f0019 !important;
-            color: #fff !important;
-          }
-        `}</style>
-
-        <div className="editor-tabs">
-          {tabs.map((t) => (
+        size="lg"
+        onSubmit={handleFormSubmit}
+        disableClose={loading}
+        tabs={
+          <div className="flex flex-wrap gap-1">
+            {tabs.map((t) => (
+              <AdminButton
+                key={t}
+                type="button"
+                variant={tab === t ? 'primary' : 'ghost'}
+                size="sm"
+                onClick={() => setTab(t)}
+              >
+                {t}
+              </AdminButton>
+            ))}
+          </div>
+        }
+        footer={
+          <>
             <AdminButton
-              key={t}
               variant="ghost"
-              className={tab === t ? 'selected' : ''}
-              onClick={() => setTab(t)}
+              type="button"
+              disabled={loading}
+              onClick={() => onOpenChange(false)}
             >
-              {t}
+              Hủy
             </AdminButton>
-          ))}
-        </div>
-
-        <form onSubmit={handleFormSubmit}>
-          <div
-            className="editor-body"
-            style={{ maxHeight: '60vh', overflowY: 'auto' }}
-          >
+            <AdminButton type="submit" disabled={loading}>
+              <Check /> {loading ? 'Đang lưu...' : 'Lưu sản phẩm'}
+            </AdminButton>
+          </>
+        }
+      >
+        <div className="space-y-4">
             {tab === 'Thông tin chung' && (
               <div className="form-grid">
                 <FormField label="Tên sản phẩm *" wide>
@@ -668,137 +651,63 @@ function ProductModalEditorContent({
                 onDeleteCustomTag={handleDeleteCustomTag}
               />
             )}
-          </div>
+        </div>
+      </AdminModal>
 
-          <div className="editor-footer">
+      <AdminModal
+        open={newTagModalOpen}
+        onClose={() => setNewTagModalOpen(false)}
+        title="Thêm Style Tag mới"
+        description="Tag mới sẽ được lưu vào hệ thống và tự động gắn cho biến thể đang chọn."
+        size="sm"
+        disableClose={newTagSaving}
+        footer={
+          <>
             <AdminButton
-              variant="ghost"
               type="button"
-              onClick={() => onOpenChange(false)}
+              variant="ghost"
+              disabled={newTagSaving}
+              onClick={() => setNewTagModalOpen(false)}
             >
               Hủy
             </AdminButton>
-            <AdminButton type="submit" disabled={loading}>
-              <Check /> {loading ? 'Đang lưu...' : 'Lưu sản phẩm'}
-            </AdminButton>
-          </div>
-        </form>
-      </AdminModal>
-
-      {newTagModalOpen && (
-        <div
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !newTagSaving) {
-              setNewTagModalOpen(false)
-            }
-          }}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(17, 24, 39, 0.5)',
-            zIndex: 1100,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            style={{
-              width: '100%',
-              maxWidth: '420px',
-              background: '#fff',
-              borderRadius: '10px',
-              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.25)',
-              padding: '20px',
-              position: 'relative',
-            }}
-          >
-            <button
+            <AdminButton
               type="button"
-              onClick={() => setNewTagModalOpen(false)}
               disabled={newTagSaving}
-              aria-label="Đóng"
-              style={{
-                position: 'absolute',
-                top: '14px',
-                right: '14px',
-                border: 'none',
-                background: 'transparent',
-                cursor: 'pointer',
-                color: '#6b7280',
-              }}
+              onClick={handleCreateCustomTag}
             >
-              <X size={18} />
-            </button>
-
-            <h3 style={{ margin: '0 0 6px', fontSize: '16px' }}>Thêm Style Tag mới</h3>
-            <p style={{ margin: '0 0 14px', fontSize: '12px', color: '#6b7280' }}>
-              Tag mới sẽ được lưu vào hệ thống và tự động gắn cho biến thể đang chọn.
-            </p>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <FormField label="Tên Tag *" wide>
-                <input
-                  value={newTagName}
-                  onChange={(e) => setNewTagName(e.target.value)}
-                  placeholder="VD: Minimalist, Đi đám cưới, Chống nắng..."
-                  autoFocus
-                />
-              </FormField>
-
-              <FormField label="Nhóm Tag *" wide>
-                <select
-                  value={newTagGroup}
-                  onChange={(e) =>
-                    setNewTagGroup(e.target.value as 'Phong cách' | 'Bối cảnh')
-                  }
-                >
-                  <option value="Phong cách">Phong cách</option>
-                  <option value="Bối cảnh">Bối cảnh</option>
-                </select>
-              </FormField>
-
-              {newTagError && (
-                <p style={{ margin: 0, fontSize: '12px', color: '#dc2626' }}>
-                  {newTagError}
-                </p>
-              )}
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
-                <AdminButton
-                  type="button"
-                  variant="ghost"
-                  disabled={newTagSaving}
-                  onClick={() => setNewTagModalOpen(false)}
-                >
-                  Hủy
-                </AdminButton>
-                <AdminButton
-                  type="button"
-                  disabled={newTagSaving}
-                  onClick={handleCreateCustomTag}
-                >
-                  {newTagSaving ? 'Đang thêm...' : 'Tạo Tag'}
-                </AdminButton>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <Modal
-        isOpen={isErrorModalOpen}
-        onClose={() => setIsErrorModalOpen(false)}
-        type="error"
-        title="Không thể hoàn tất"
-        actionText="Đã hiểu"
+              {newTagSaving ? 'Đang thêm...' : 'Tạo Tag'}
+            </AdminButton>
+          </>
+        }
       >
-        {errorMsg}
-      </Modal>
+        <div className="flex flex-col gap-3">
+          <FormField label="Tên Tag *" wide>
+            <input
+              value={newTagName}
+              onChange={(e) => setNewTagName(e.target.value)}
+              placeholder="VD: Minimalist, Đi đám cưới, Chống nắng..."
+              autoFocus
+            />
+          </FormField>
+
+          <FormField label="Nhóm Tag *" wide>
+            <select
+              value={newTagGroup}
+              onChange={(e) =>
+                setNewTagGroup(e.target.value as 'Phong cách' | 'Bối cảnh')
+              }
+            >
+              <option value="Phong cách">Phong cách</option>
+              <option value="Bối cảnh">Bối cảnh</option>
+            </select>
+          </FormField>
+
+          {newTagError && (
+            <p className="m-0 text-xs text-red-600">{newTagError}</p>
+          )}
+        </div>
+      </AdminModal>
     </>
   )
 }

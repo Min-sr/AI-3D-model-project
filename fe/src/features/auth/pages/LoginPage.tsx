@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
+import { useUIStore } from '@/stores/uiStore';
 
 export const LoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
@@ -9,6 +10,7 @@ export const LoginPage: React.FC = () => {
   
   // Lấy hàm login từ Zustand
   const login = useAuthStore((state) => state.login);
+  const showError = useUIStore((state) => state.showError);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -31,7 +33,7 @@ export const LoginPage: React.FC = () => {
       }
       
     } catch (error: any) {
-      alert(error.message);
+      showError(error?.message || 'Đăng nhập thất bại!', 'Đăng nhập thất bại');
     }
   };
 

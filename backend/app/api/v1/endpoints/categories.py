@@ -4,7 +4,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db, get_current_active_admin
+from app.api.deps import get_db, get_current_active_admin, get_optional_current_user
 from app.models.product import Category
 from app.models.user import User
 from app.schemas.product import CategoryCreate, CategoryResponse, CategoryUpdate
@@ -59,10 +59,16 @@ async def _validate_parent_category(
 @router.get("/", response_model=List[CategoryResponse], summary="Lấy danh sách danh mục")
 async def get_categories(
     db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
     is_root: bool = Query(False, description="Chỉ lấy danh mục cấp 1 (Nữ, Nam, Phụ kiện)"),
     parent_id: int | None = Query(None, description="Lấy danh mục con của một ID cụ thể"),
     include_inactive: bool = Query(False, description="Bao gồm cả danh mục đang ẩn (INACTIVE)"),
 ):
+    if include_inactive and (not current_user or current_user.role.lower() != "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chỉ Quản trị viên mới có quyền xem danh mục đang ẩn.",
+        )
     stmt = select(Category)
     if not include_inactive:
         stmt = stmt.where(Category.status == "ACTIVE")

@@ -465,7 +465,7 @@ export const adminApi = {
   getPublicSettings: async (forceRefresh = false): Promise<SiteSettingsPayload> => {
     if (forceRefresh || !publicSettingsPromise) {
       publicSettingsPromise = apiClient
-        .get<SiteSettingsPayload>('/settings/public')
+        .get<SiteSettingsPayload>('/settings/public', { skipGlobalError: true })
         .then((res) => res.data)
         .catch((err) => {
           publicSettingsPromise = null
@@ -587,7 +587,7 @@ export const adminApi = {
   },
 
   getPageBySlug: async (slug: string): Promise<CmsPageItem> => {
-    const res = await apiClient.get<CmsPageItem>(`/pages/${slug}`)
+    const res = await apiClient.get<CmsPageItem>(`/pages/${slug}`, { skipGlobalError: true })
     return res.data
   },
 
@@ -667,9 +667,12 @@ export const adminApi = {
   getNotifications: async (params?: {
     unread_only?: boolean
     limit?: number
+    silent?: boolean
   }): Promise<AdminNotificationListResponse> => {
+    const { silent, ...queryParams } = params || {}
     const res = await apiClient.get<AdminNotificationListResponse>('/admin/notifications', {
-      params,
+      params: queryParams,
+      skipGlobalError: silent,
     })
     return res.data
   },

@@ -1,12 +1,17 @@
 //fe/src/features/admin/pages/ProductManagementPage.tsx
 import { useState, useEffect } from 'react'
-import { Plus, Search, Edit3, Trash2, Loader2, Package, RefreshCw } from 'lucide-react'
+import { Download, Plus, Search, Edit3, Trash2, Loader2, Package, RefreshCw } from 'lucide-react'
 import apiClient from '@/services/apiClient'
 import { formatVnd } from '@/utils/format'
+import { exportToCsv } from '@/utils/csv'
 import { Modal } from '@/components/ui/Modal'
+import { useUIStore } from '@/stores/uiStore'
+import { AdminButton } from '../components/AdminButton'
 import { ProductModalEditor } from '../components/ProductModalEditor'
 
 export function ProductManagementPage() {
+  const showSuccess = useUIStore((s) => s.showSuccess)
+
   const [products, setProducts] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
@@ -51,9 +56,10 @@ export function ProductManagementPage() {
       setDeleting(true)
       await apiClient.delete(`/products/${deleteId}`)
       setDeleteId(null)
-      fetchProducts()
-    } catch (err: any) {
-      alert("Lỗi khi xóa sản phẩm: " + (err.response?.data?.detail || err.message))
+      await fetchProducts()
+      showSuccess('Đã xóa sản phẩm thành công!')
+    } catch {
+      setDeleteId(null)
     } finally {
       setDeleting(false)
     }
@@ -63,6 +69,35 @@ export function ProductManagementPage() {
     p.name?.toLowerCase().includes(search.toLowerCase()) ||
     p.category_name?.toLowerCase().includes(search.toLowerCase())
   )
+
+  const handleExportCsv = () => {
+    const getTotalStock = (p: any) =>
+      p.variants?.reduce((sum: number, v: any) => sum + (v.stock || 0), 0) ?? 0
+    const totalStockAll = filtered.reduce((sum, p) => sum + getTotalStock(p), 0)
+
+    exportToCsv(
+      `muji_san_pham_${new Date().toISOString().slice(0, 10)}.csv`,
+      ['ID', 'Ten san pham', 'Slug', 'Danh muc', 'Gia ban (VND)', 'Tong ton kho', 'So bien the', 'Trang thai', 'Chat lieu'],
+      filtered.map((p) => [
+        p.id,
+        p.name,
+        p.slug,
+        p.category_name || 'Chua phan loai',
+        p.price,
+        getTotalStock(p),
+        p.variants?.length || 0,
+        p.status,
+        p.material || '',
+      ]),
+      [
+        ['Khoang thoi gian (ngay)', 'Toan thoi gian'],
+        ['Tong so san pham', filtered.length],
+        ['Tong ton kho', totalStockAll],
+        ['San pham dang ban', filtered.filter((p) => p.status === 'ACTIVE').length],
+      ]
+    )
+    showSuccess(`Đã xuất ${filtered.length} sản phẩm ra file CSV!`)
+  }
 
   return (
     <div className="p-6 md:p-8 w-full max-w-full">
@@ -77,6 +112,14 @@ export function ProductManagementPage() {
         </div>
 
         <div className="flex items-center gap-3">
+          <AdminButton
+            variant="outline"
+            onClick={handleExportCsv}
+            disabled={loading || filtered.length === 0}
+          >
+            <Download size={15} />
+            <span>Xuất báo cáo</span>
+          </AdminButton>
           <button
             onClick={fetchProducts}
             disabled={loading}
@@ -211,33 +254,15 @@ export function ProductManagementPage() {
       </div>
 
       {/* Delete Confirmation Modal */}
-      <Modal isOpen={Boolean(deleteId)} onClose={() => setDeleteId(null)}>
-        <div className="p-6 text-center">
-          <div className="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Trash2 size={24} />
-          </div>
-          <h3 className="text-lg font-bold text-gray-900 mb-2">Xác nhận xóa sản phẩm?</h3>
-          <p className="text-sm text-gray-500 mb-6">
-            Hành động này sẽ xóa vĩnh viễn sản phẩm và tất cả các biến thể, hình ảnh liên quan.
-          </p>
-          <div className="flex justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => setDeleteId(null)}
-              className="px-4 py-2 border border-gray-300 rounded text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              Hủy bỏ
-            </button>
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={handleDelete}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded text-sm font-medium transition-colors disabled:opacity-50"
-            >
-              {deleting ? 'Đang xóa...' : 'Đồng ý xóa'}
-            </button>
-          </div>
-        </div>
+      <Modal
+        isOpen={Boolean(deleteId)}
+        onClose={() => !deleting && setDeleteId(null)}
+        title="Xác nhận xóa sản phẩm?"
+        type="confirm"
+        actionText={deleting ? 'Đang xóa...' : 'Đồng ý xóa'}
+        onConfirm={handleDelete}
+      >
+        <p>Hành động này sẽ xóa vĩnh viễn sản phẩm và tất cả các biến thể, hình ảnh liên quan.</p>
       </Modal>
       <ProductModalEditor 
         open={openEditor} 

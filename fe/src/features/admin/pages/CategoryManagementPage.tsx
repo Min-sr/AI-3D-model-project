@@ -1,10 +1,12 @@
 //fe/src/features/admin/pages/CategoryManagementPage.tsx
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Edit3, FolderPlus, Layers3, Loader2, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { Download, Edit3, FolderPlus, Layers3, Loader2, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { AdminButton } from '../components/AdminButton'
 import { AdminModal } from '../components/AdminModal'
 import { FormField } from '../components/FormField'
 import { Modal } from '@/components/ui/Modal'
+import { useUIStore } from '@/stores/uiStore'
+import { exportToCsv } from '@/utils/csv'
 import { adminApi, type CategoryItem, type CategoryPayload } from '../services/adminApi'
 
 const toCategorySlug = (text: string) =>
@@ -18,11 +20,6 @@ const toCategorySlug = (text: string) =>
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '')
-
-function getErrorMessage(err: unknown, fallback: string): string {
-  const e = err as { response?: { data?: { detail?: string } }; message?: string }
-  return e?.response?.data?.detail || e?.message || fallback
-}
 
 function collectDescendantIds(categories: CategoryItem[], rootId: number): Set<number> {
   const result = new Set<number>()
@@ -40,11 +37,13 @@ function collectDescendantIds(categories: CategoryItem[], rootId: number): Set<n
 }
 
 export function CategoryManagementPage() {
+  const showError = useUIStore((s) => s.showError)
+  const showSuccess = useUIStore((s) => s.showSuccess)
+
   const [categories, setCategories] = useState<CategoryItem[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
-  const [pageError, setPageError] = useState('')
 
   // Create / Edit modal state
   const [modalOpen, setModalOpen] = useState(false)
@@ -55,7 +54,6 @@ export function CategoryManagementPage() {
   const [formParentId, setFormParentId] = useState<string>('')
   const [formDescription, setFormDescription] = useState('')
   const [formStatus, setFormStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE')
-  const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
 
   // Delete confirm modal state
@@ -65,12 +63,10 @@ export function CategoryManagementPage() {
   const fetchCategories = async () => {
     try {
       setLoading(true)
-      setPageError('')
       const data = await adminApi.getCategories(true)
       setCategories(data || [])
     } catch (err) {
       console.error('Lỗi lấy danh mục:', err)
-      setPageError(getErrorMessage(err, 'Không thể tải danh sách danh mục.'))
     } finally {
       setLoading(false)
     }
@@ -85,7 +81,6 @@ export function CategoryManagementPage() {
       })
       .catch((err) => {
         console.error('Lỗi lấy danh mục:', err)
-        if (!cancelled) setPageError(getErrorMessage(err, 'Không thể tải danh sách danh mục.'))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -103,7 +98,6 @@ export function CategoryManagementPage() {
     setFormParentId(presetParentId !== null ? String(presetParentId) : '')
     setFormDescription('')
     setFormStatus('ACTIVE')
-    setFormError('')
     setModalOpen(true)
   }
 
@@ -115,7 +109,6 @@ export function CategoryManagementPage() {
     setFormParentId(category.parent_id !== null ? String(category.parent_id) : '')
     setFormDescription(category.description || '')
     setFormStatus(category.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE')
-    setFormError('')
     setModalOpen(true)
   }
 
@@ -140,16 +133,15 @@ export function CategoryManagementPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setFormError('')
 
     const cleanName = formName.trim()
     const cleanSlug = toCategorySlug(formSlug) || formSlug.trim().replace(/^\/+/, '')
     if (!cleanName) {
-      setFormError('Vui lòng nhập tên danh mục.')
+      showError('Vui lòng nhập tên danh mục.')
       return
     }
     if (!cleanSlug) {
-      setFormError('Vui lòng nhập đường dẫn (slug) hợp lệ.')
+      showError('Vui lòng nhập đường dẫn (slug) hợp lệ.')
       return
     }
 
@@ -170,8 +162,9 @@ export function CategoryManagementPage() {
       }
       setModalOpen(false)
       await fetchCategories()
-    } catch (err) {
-      setFormError(getErrorMessage(err, 'Không thể lưu danh mục.'))
+      showSuccess(editingCategory ? 'Đã cập nhật danh mục thành công!' : 'Đã tạo danh mục mới thành công!')
+    } catch {
+      // Lỗi API được xử lý qua interceptor toàn cục
     } finally {
       setSaving(false)
     }
@@ -181,12 +174,11 @@ export function CategoryManagementPage() {
     if (!deleteTarget) return
     try {
       setDeleting(true)
-      setPageError('')
       await adminApi.deleteCategory(deleteTarget.id)
       setDeleteTarget(null)
       await fetchCategories()
-    } catch (err) {
-      setPageError(getErrorMessage(err, 'Lỗi khi xóa danh mục.'))
+      showSuccess('Đã xóa danh mục thành công!')
+    } catch {
       setDeleteTarget(null)
     } finally {
       setDeleting(false)
@@ -230,6 +222,29 @@ export function CategoryManagementPage() {
   const deleteDescendantCount = deleteTarget
     ? collectDescendantIds(categories, deleteTarget.id).size
     : 0
+
+  const handleExportCsv = () => {
+    const source = isFiltering ? filteredFlat : categories
+    exportToCsv(
+      `muji_danh_muc_${new Date().toISOString().slice(0, 10)}.csv`,
+      ['ID', 'Ten danh muc', 'Slug', 'Danh muc cha', 'Trang thai', 'Mo ta'],
+      source.map((c) => [
+        c.id,
+        c.name,
+        c.slug,
+        c.parent_id ? categoryById.get(c.parent_id)?.name || `#${c.parent_id}` : 'Danh muc goc',
+        c.status,
+        c.description || '',
+      ]),
+      [
+        ['Khoang thoi gian (ngay)', 'Toan thoi gian'],
+        ['Tong so danh muc', source.length],
+        ['Danh muc cap 1', source.filter((c) => c.parent_id === null).length],
+        ['Danh muc dang an', source.filter((c) => c.status === 'INACTIVE').length],
+      ]
+    )
+    showSuccess(`Đã xuất ${source.length} danh mục ra file CSV!`)
+  }
 
   const renderCategoryRow = (cat: CategoryItem, depth = 0) => {
     const children = childrenByParent.get(cat.id) || []
@@ -327,6 +342,14 @@ export function CategoryManagementPage() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <AdminButton
+            variant="outline"
+            onClick={handleExportCsv}
+            disabled={loading || categories.length === 0}
+          >
+            <Download size={15} />
+            <span>Xuất báo cáo</span>
+          </AdminButton>
           <button
             type="button"
             onClick={fetchCategories}
@@ -365,12 +388,6 @@ export function CategoryManagementPage() {
           <option value="INACTIVE">Đang ẩn (INACTIVE)</option>
         </select>
       </div>
-
-      {pageError && (
-        <div className="mb-4 px-4 py-3 text-sm bg-red-50 border border-red-200 text-red-700 rounded">
-          {pageError}
-        </div>
-      )}
 
       {/* Content */}
       <div className="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
@@ -467,20 +484,31 @@ export function CategoryManagementPage() {
       <AdminModal
         open={modalOpen}
         onClose={() => !saving && setModalOpen(false)}
+        disableClose={saving}
+        size="md"
         title={editingCategory ? 'Chỉnh sửa danh mục' : 'Thêm danh mục mới'}
         description={
           editingCategory
             ? `Cập nhật thông tin cho danh mục #${editingCategory.id}`
             : 'Tạo danh mục gốc mới hoặc danh mục con cho cửa hàng'
         }
+        onSubmit={handleSubmit}
+        footer={
+          <>
+            <AdminButton
+              variant="outline"
+              onClick={() => setModalOpen(false)}
+              disabled={saving}
+            >
+              Hủy
+            </AdminButton>
+            <AdminButton type="submit" disabled={saving}>
+              {saving ? 'Đang lưu...' : editingCategory ? 'Lưu thay đổi' : 'Tạo danh mục'}
+            </AdminButton>
+          </>
+        }
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {formError && (
-            <div className="px-3 py-2 text-xs bg-red-50 border border-red-200 text-red-700 rounded">
-              {formError}
-            </div>
-          )}
-
+        <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField label="Tên danh mục *">
               <input
@@ -542,20 +570,7 @@ export function CategoryManagementPage() {
               placeholder="Mô tả ngắn gọn về danh mục..."
             />
           </FormField>
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
-            <AdminButton
-              variant="outline"
-              onClick={() => setModalOpen(false)}
-              disabled={saving}
-            >
-              Hủy
-            </AdminButton>
-            <AdminButton type="submit" disabled={saving}>
-              {saving ? 'Đang lưu...' : editingCategory ? 'Lưu thay đổi' : 'Tạo danh mục'}
-            </AdminButton>
-          </div>
-        </form>
+        </div>
       </AdminModal>
 
       {/* Delete Confirm Modal */}

@@ -1,18 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Check, Loader2 } from 'lucide-react'
+import { useUIStore } from '@/stores/uiStore'
 import { PageHeading } from '../components/PageHeading'
 import { FormField } from '../components/FormField'
 import { AdminButton } from '../components/AdminButton'
 import { adminApi } from '../services/adminApi'
 
 export function SettingsPage() {
+  const showSuccess = useUIStore((s) => s.showSuccess)
+
   const [storeName, setStoreName] = useState('MUJI Style VN')
   const [contactEmail, setContactEmail] = useState('')
   const [contactPhone, setContactPhone] = useState('')
   const [storeAddress, setStoreAddress] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [notice, setNotice] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -27,7 +29,6 @@ export function SettingsPage() {
       })
       .catch((err) => {
         console.error('Lỗi tải cài đặt:', err)
-        if (!cancelled) setNotice('Không thể tải cài đặt từ Backend.')
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -40,7 +41,6 @@ export function SettingsPage() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
     setSaving(true)
-    setNotice('')
     try {
       await adminApi.updateAdminSettings({
         store_info: {
@@ -50,9 +50,9 @@ export function SettingsPage() {
           store_address: storeAddress.trim(),
         },
       })
-      setNotice('Đã lưu thông tin cửa hàng thành công!')
-    } catch (err: any) {
-      setNotice(err?.response?.data?.detail || 'Lỗi khi lưu cài đặt.')
+      showSuccess('Đã lưu thông tin cửa hàng thành công!')
+    } catch {
+      // Lỗi API được xử lý qua interceptor toàn cục
     } finally {
       setSaving(false)
     }
@@ -77,12 +77,6 @@ export function SettingsPage() {
         </div>
         <p>Dữ liệu cửa hàng, đơn hàng, sản phẩm và cấu hình giao diện được đồng bộ trực tiếp với PostgreSQL.</p>
       </section>
-
-      {notice && (
-        <div className="inline-notice" role="status">
-          {notice}
-        </div>
-      )}
 
       <section className="settings-section">
         <h2>Thông tin cửa hàng</h2>

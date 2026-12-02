@@ -18,7 +18,9 @@ dist-ssr
 # --- Môi trường (RẤT QUAN TRỌNG) ---
 # Không bao giờ được push file .env chứa mật khẩu lên Git
 .env
-.env.local
+.env.*
+!.env.example
+!**/.env.example
 
 # --- File Storage (Uploads) ---
 # Không push ảnh, file GLB người dùng upload lên Git

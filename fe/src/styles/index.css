@@ -82,11 +82,11 @@
   }
 
   .modal-overlay {
-    @apply fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 transition-opacity;
+    @apply fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4 transition-opacity;
   }
 
   .modal-content {
-    @apply w-full max-w-md bg-white rounded-lg shadow-xl relative p-8 text-center;
+    @apply w-full max-w-md bg-white rounded-xl shadow-2xl relative p-6 text-center;
   }
 
 }

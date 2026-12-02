@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, Download, Loader2 } from 'lucide-react'
+import { exportToCsv } from '@/utils/csv'
 import { formatVnd } from '@/utils/format'
+import { useUIStore } from '@/stores/uiStore'
 import { PageHeading } from '../components/PageHeading'
 import { AdminButton } from '../components/AdminButton'
 import { adminApi, type AdminReportsData } from '../services/adminApi'
@@ -20,10 +22,11 @@ const STATUS_NAMES: Record<string, string> = {
 }
 
 export function ReportsPage() {
+  const showSuccess = useUIStore((s) => s.showSuccess)
+
   const [period, setPeriod] = useState('30 ngày qua')
   const [data, setData] = useState<AdminReportsData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [notice, setNotice] = useState('')
 
   const days = PERIOD_DAYS[period] ?? 30
 
@@ -34,12 +37,10 @@ export function ReportsPage() {
       .then((res) => {
         if (!cancelled) {
           setData(res)
-          setNotice('')
         }
       })
       .catch((err) => {
         console.error('Lỗi tải báo cáo:', err)
-        if (!cancelled) setNotice('Không thể tải dữ liệu báo cáo.')
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -51,22 +52,17 @@ export function ReportsPage() {
 
   const handleExport = () => {
     if (!data) return
-    const lines = [
+    exportToCsv(
+      `bao-cao-${days}ngay.csv`,
       ['Trang thai', 'So don', 'Tong tien (VND)'],
-      ...data.revenue_by_status.map((s) => [
+      data.revenue_by_status.map((s) => [
         STATUS_NAMES[s.status] || s.status,
-        String(s.orders_count),
-        String(s.total_amount),
+        s.orders_count,
+        s.total_amount,
       ]),
-    ]
-    const csv = lines.map((r) => r.join(',')).join('\n')
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `bao-cao-${days}ngay.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+      [['Khoang thoi gian (ngay)', days]]
+    )
+    showSuccess(`Đã xuất báo cáo thống kê (${days} ngày) ra file CSV!`)
   }
 
   return (
@@ -99,12 +95,6 @@ export function ReportsPage() {
           </>
         }
       />
-
-      {notice && (
-        <div className="inline-notice" role="status">
-          {notice}
-        </div>
-      )}
 
       {loading ? (
         <div className="p-12 text-center text-gray-500 text-sm">

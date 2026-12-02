@@ -54,6 +54,15 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def assemble_db_url(self) -> "Settings":
+        if self.ENVIRONMENT == "production":
+            if (
+                self.SECRET_KEY == "supersecretjwtkey_please_change_in_production_min_32_chars"
+                or self.SECRET_KEY.startswith("CHANGE_ME")
+                or len(self.SECRET_KEY) < 32
+            ):
+                raise ValueError(
+                    "Production yêu cầu SECRET_KEY ngẫu nhiên tối thiểu 32 ký tự trong biến môi trường."
+                )
         if not self.DATABASE_URL:
             self.DATABASE_URL = (
                 f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"

@@ -82,10 +82,11 @@ conf = ConnectionConfig(
 async def send_verification_email(email: EmailStr, token: str, fullname: str):
     check_and_record_email_quota(str(email))
     verify_link = f"{settings.FRONTEND_URL}/verify-email?token={token}"
+    safe_name = html_lib.escape(fullname)
 
     html = f"""
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2>Xin chào {fullname},</h2>
+        <h2>Xin chào {safe_name},</h2>
         <p>Vui lòng bấm vào nút bên dưới để xác thực email của bạn:</p>
         <a href="{verify_link}" style="background-color: #800000; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block; margin: 20px 0;">
             Xác Nhận Tài Khoản
@@ -108,10 +109,11 @@ async def send_verification_email(email: EmailStr, token: str, fullname: str):
 async def send_reset_password_email(email: EmailStr, token: str, fullname: str):
     check_and_record_email_quota(str(email))
     reset_link = f"{settings.FRONTEND_URL}/reset-password?token={token}"
+    safe_name = html_lib.escape(fullname)
 
     html = f"""
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2>Xin chào {fullname},</h2>
+        <h2>Xin chào {safe_name},</h2>
         <p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn.</p>
         <p>Vui lòng bấm vào nút bên dưới để tạo mật khẩu mới:</p>
         <a href="{reset_link}" style="background-color: #800000; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block; margin: 20px 0;">

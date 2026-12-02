@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_active_admin, get_db
+from app.api.deps import get_current_active_admin, get_db, get_optional_current_user
 from app.api.v1.endpoints.site import DEFAULT_SETTINGS
 from app.models.ai import (
     ProductAiMetadata,
@@ -310,11 +310,15 @@ async def update_product_ai_info(
 async def get_product_size_chart(
     product_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User | None, Depends(get_optional_current_user)],
 ):
-    exists = (
-        await db.execute(select(Product.id).where(Product.id == product_id))
+    prod = (
+        await db.execute(select(Product).where(Product.id == product_id))
     ).scalar_one_or_none()
-    if not exists:
+    if not prod or (
+        prod.status != "ACTIVE"
+        and (not current_user or current_user.role.lower() != "admin")
+    ):
         raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm.")
 
     meta = (

@@ -26,16 +26,19 @@ interface AuthState {
   fetchCurrentUser: () => Promise<void>
 }
 
+const hasInitialToken = () =>
+  typeof window !== 'undefined' && Boolean(localStorage.getItem('accessToken'))
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       user: null,
       isAuthenticated: false,
-      isCheckingAuth: false,
+      isCheckingAuth: hasInitialToken(),
 
       register: async (data) => {
         try {
-          const response = await apiClient.post('/auth/register', data)
+          const response = await apiClient.post('/auth/register', data, { skipGlobalError: true })
           return response.data; 
         } catch (error: any) {
           let message = 'Đăng ký thất bại!';
