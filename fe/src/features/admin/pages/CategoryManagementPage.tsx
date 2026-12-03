@@ -1,4 +1,3 @@
-//fe/src/features/admin/pages/CategoryManagementPage.tsx
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Download, Edit3, FolderPlus, Layers3, Loader2, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { AdminButton } from '../components/AdminButton'
@@ -46,7 +45,6 @@ export function CategoryManagementPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
 
-  // Create / Edit modal state
   const [modalOpen, setModalOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<CategoryItem | null>(null)
   const [formName, setFormName] = useState('')
@@ -57,7 +55,6 @@ export function CategoryManagementPage() {
   const [formStatus, setFormStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE')
   const [saving, setSaving] = useState(false)
 
-  // Delete confirm modal state
   const [deleteTarget, setDeleteTarget] = useState<CategoryItem | null>(null)
   const [deleting, setDeleting] = useState(false)
 
@@ -165,7 +162,6 @@ export function CategoryManagementPage() {
       await fetchCategories()
       showSuccess(editingCategory ? 'Đã cập nhật danh mục thành công!' : 'Đã tạo danh mục mới thành công!')
     } catch {
-      // Lỗi API được xử lý qua interceptor toàn cục
     } finally {
       setSaving(false)
     }

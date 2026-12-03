@@ -1,4 +1,3 @@
-// src/features/products/components/ProductCard.tsx
 import { Link } from 'react-router-dom'
 import type { Product } from '../types/product.types'
 import { discountPercent, formatVnd } from '@/utils/format'

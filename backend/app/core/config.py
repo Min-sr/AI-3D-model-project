@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     MAIL_PORT: int = 587
     MAIL_SERVER: str = "smtp.gmail.com"
 
-    # Rate limit backend (tùy chọn, để trống sẽ dùng memory:// mặc định của slowapi)
+
     REDIS_URL: str = ""
 
     FRONTEND_URL: str = "http://localhost:5173"
@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     CLOUDINARY_API_KEY: str = ""
     CLOUDINARY_API_SECRET: str = ""
 
-    # VNPAY (tùy chọn — đặt VNPAY_ALLOW_MOCK=False khi chạy cổng thanh toán thật)
+
     VNPAY_ALLOW_MOCK: bool = True
     VNPAY_TMN_CODE: str = ""
     VNPAY_HASH_SECRET: str = ""
@@ -51,12 +51,11 @@ class Settings(BaseSettings):
     VNPAY_EXPIRE_MINUTES: int = 30
     VNPAY_TTL_CHECK_MINUTES: int = 10
 
-    # AI Stylist / Embedding & Ollama Local LLM (Giai đoạn 4-5)
     EMBEDDING_MODEL: str = "BAAI/bge-m3"
-    EMBEDDING_MODEL_PATH: str = ""  # Đường dẫn thư mục model local (tùy chọn, ưu tiên hơn EMBEDDING_MODEL nếu đặt)
+    EMBEDDING_MODEL_PATH: str = ""  
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "muji-stylist"
-    OLLAMA_CHAT_MODEL: str = ""  # Để trống để dùng template chuẩn DB, tránh model 0.5B NLU tự bịa câu
+    OLLAMA_CHAT_MODEL: str = "" 
     OLLAMA_TIMEOUT_SECONDS: float = 20.0
 
     @model_validator(mode="after")

@@ -22,6 +22,7 @@ backend/
 │   │           ├── carts.py         # Giỏ hàng & kiểm tra tồn kho
 │   │           ├── categories.py    # Danh mục sản phẩm (cha/con, include_inactive, chống vòng lặp)
 │   │           ├── collections.py   # CRUD Bộ sưu tập Admin & /collections/{slug}
+│   │           ├── notifications.py # Xem & đánh dấu đã đọc thông báo vận hành Admin
 │   │           ├── orders.py        # Đặt hàng COD/VNPAY, hủy đơn & hoàn kho chống trùng
 │   │           ├── products.py      # CRUD sản phẩm, biến thể, tìm kiếm, upload ảnh/video/GLB Cloudinary, size chart
 │   │           ├── returns.py       # Quy trình Hoàn hàng / Trả tiền 168h cho Khách & Admin
@@ -32,33 +33,42 @@ backend/
 │   ├── core/
 │   │   ├── config.py                # Cấu hình Pydantic BaseSettings (DB, JWT, Mail, Cloudinary, VNPAY, Ollama)
 │   │   ├── database.py              # Kết nối SQLAlchemy 2.0 Async Session & init_db()
+│   │   ├── rate_limit.py            # Limiter slowapi chống spam Auth, Newsletter & AI
 │   │   └── security.py              # Mã hóa bcrypt, phát hành & xác thực JWT
 │   ├── models/
 │   │   ├── ai.py                    # VectorType(1024), StyleTag, ProductAiMetadata, ProductVariantTag, ProductVariantEmbedding
-│   │   ├── order.py                 # Order, OrderItem, Review
-│   │   ├── product.py               # Category, Product, ProductVariant, ProductImage, Cart, CartItem
-│   │   ├── site.py                  # SiteSetting, CmsPage, NewsletterSubscriber
+│   │   ├── order.py                 # Order, OrderItem, OrderReturn, Review
+│   │   ├── product.py               # Category, Product, ProductVariant, ProductImage, Collection, CollectionProduct, ProductDestroyedLog, Cart, CartItem
+│   │   ├── site.py                  # SiteSetting, CmsPage, AdminNotification, EmailQuotaCounter, NewsletterSubscriber, NewsletterCampaign
 │   │   └── user.py                  # User, Address, Wishlist
 │   ├── schemas/
-│   │   ├── admin.py                 # Schemas Dashboard, Reports, Settings, CMS Pages, Newsletter
+│   │   ├── admin.py                 # Schemas Dashboard, Reports, Settings, CMS Pages, Notifications, Newsletter
 │   │   ├── ai.py                    # Schemas StyleTag, ProductAiInfo, SizeChartRow
-│   │   ├── order.py                 # Schemas Order, Checkout, VNPAY, Review
+│   │   ├── collection.py            # Schemas Bộ sưu tập & sắp xếp sản phẩm
+│   │   ├── order.py                 # Schemas Order, Checkout, VNPAY, Returns, Review
 │   │   ├── product.py               # Schemas Category, Product, Variant, Cart
 │   │   └── user.py                  # Schemas Auth, User, Address
 │   ├── services/
 │   │   ├── ai_seed.py               # Seed 24 style_tags (5 cặp đối lập) & size_chart_default
 │   │   ├── ai_sync_service.py       # Đồng bộ vector embedding BAAI/bge-m3 cho biến thể
-│   │   ├── cloudinary_service.py    # Upload ảnh bất đồng bộ lên Cloudinary
-│   │   ├── email.py                 # Gửi email xác thực & đặt lại mật khẩu
+│   │   ├── cloudinary_service.py    # Upload ảnh/video/GLB bất đồng bộ lên Cloudinary
+│   │   ├── email.py                 # Gửi email SMTP có quota ngày (xác thực, quên MK, newsletter)
 │   │   ├── embedding_service.py     # Load lazy BAAI/bge-m3 & encode vector 1024 chiều
 │   │   ├── llm_service.py           # Parse NLU qua Ollama muji-stylist (+ fallback) & sinh câu trả lời chuẩn DB
-│   │   └── size_advisor.py          # Gợi ý size theo chiều cao & cân nặng
-│   └── main.py                      # FastAPI Application Entrypoint, CORS & Lifespan
+│   │   ├── media_helpers.py         # Tiện ích trích xuất URL ảnh đại diện sản phẩm
+│   │   ├── notifications.py         # Tạo thông báo vận hành cho Admin
+│   │   ├── order_ttl.py             # Job APScheduler hủy đơn VNPAY quá hạn & hoàn kho
+│   │   ├── pricing.py               # Tính giá bán hiệu lực theo khung giờ sale
+│   │   ├── returns.py               # Nghiệp vụ hoàn kho chống trùng & quy trình trả hàng 168h
+│   │   └── size_advisor.py          # Gợi ý size theo chiều cao, cân nặng & 3 vòng
+│   └── main.py                      # FastAPI Application Entrypoint, CORS, Rate Limit & Lifespan
+├── tests/                           # Bộ kiểm thử unit, integration & concurrency Backend
 ├── training/                        # Pipeline train LoRA Qwen2.5-0.5B → GGUF → Ollama
 ├── .env.example
+├── cleanup_db.py                    # Dọn dữ liệu test & seed trang chính sách CMS mặc định
 ├── Dockerfile
 ├── requirements.txt
-├── seed.py                          # Khởi tạo tài khoản Admin, danh mục & AI seed
+├── seed.py                          # Khởi tạo tài khoản Admin/Customer, danh mục, sản phẩm & AI seed
 └── seed_embeddings.py               # Tạo embedding hàng loạt cho các biến thể hiện có
 ```
 
@@ -68,9 +78,9 @@ backend/
 
 1. Khởi chạy PostgreSQL + pgvector bằng Docker Compose ở thư mục gốc:
    ```bash
-   docker compose up -d
+   docker compose up -d postgres
    ```
-2. Kích hoạt môi trường ảo Python (Python >= 3.10) tại thư mục `backend/`:
+2. Kích hoạt môi trường ảo Python (Python >= 3.11) tại thư mục `backend/`:
    ```bash
    cd backend
    python -m venv venv

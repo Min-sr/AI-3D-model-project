@@ -41,7 +41,6 @@ export function Header() {
         Miễn phí vận chuyển từ 500.000đ &nbsp;·&nbsp; Đổi trả trong 7 ngày
       </div>
 
-      {/* HEADER CỦA BẠN GIỮ NGUYÊN MÀU SẮC VÀ STYLE */}
       <header
         className={`sticky top-0 z-50 bg-white transition-shadow duration-300 ${
           scrolled ? 'shadow-[0_1px_0_0_#e5e7eb]' : 'border-b border-gray-100'
@@ -92,7 +91,6 @@ export function Header() {
             </Link>
           </nav>
 
-          {/* THANH TÌM KIẾM MÀU XÁM NHẠT (LUÔN HIỆN) */}
           <form onSubmit={handleSearchSubmit} className="hidden md:flex flex-1 max-w-[350px] ml-auto items-center relative">
             <Search size={16} strokeWidth={2} className="absolute left-3 text-gray-400 pointer-events-none" />
             <input
@@ -114,7 +112,6 @@ export function Header() {
             )}
           </form>
 
-          {/* Các Icon bên phải (Giữ nguyên) */}
           <div className="flex items-center gap-4 ml-auto lg:ml-4">
             <Link
               to="/account"

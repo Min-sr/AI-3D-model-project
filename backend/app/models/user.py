@@ -11,14 +11,11 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     fullname: Mapped[str] = mapped_column(String(100), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    role: Mapped[str] = mapped_column(String(20), default="customer", nullable=False)  # "customer", "admin"
-    
-    # Sửa default của is_active thành False để bắt buộc xác thực mail
+    role: Mapped[str] = mapped_column(String(20), default="customer", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
-    
-    # Thêm 2 cột lưu token xác thực
+
     verification_token: Mapped[str | None] = mapped_column(String(255), nullable=True)
     token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reset_password_token: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -43,10 +40,10 @@ class Address(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     receiver_name: Mapped[str] = mapped_column(String(100), nullable=False)
     phone: Mapped[str] = mapped_column(String(20), nullable=False)
-    province: Mapped[str] = mapped_column(String(100), nullable=False) # Tỉnh/Thành phố
-    district: Mapped[str] = mapped_column(String(100), nullable=False) # Quận/Huyện
-    ward: Mapped[str] = mapped_column(String(100), nullable=False)     # Phường/Xã
-    detail_address: Mapped[str] = mapped_column(String(255), nullable=False) # Số nhà, đường
+    province: Mapped[str] = mapped_column(String(100), nullable=False) 
+    district: Mapped[str] = mapped_column(String(100), nullable=False) 
+    ward: Mapped[str] = mapped_column(String(100), nullable=False) 
+    detail_address: Mapped[str] = mapped_column(String(255), nullable=False)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
 
     user = relationship("User", backref="addresses")
@@ -58,8 +55,8 @@ class Wishlist(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), nullable=False)
     
-    # Ràng buộc: Một user không thể thả tim 1 sản phẩm 2 lần
+ 
     __table_args__ = (UniqueConstraint('user_id', 'product_id', name='uq_user_product_wishlist'),)
 
-    # Relationship để lấy thông tin sản phẩm (nếu cần)
+
     product = relationship("Product")

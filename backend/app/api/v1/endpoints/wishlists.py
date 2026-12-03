@@ -1,8 +1,7 @@
-# backend/app/api/v1/endpoints/wishlists.py
 from typing import List, Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload # BẮT BUỘC PHẢI CÓ DÒNG NÀY ĐỂ LOAD ẢNH
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_db, get_current_user
 from app.models.user import User, Wishlist
@@ -33,7 +32,7 @@ async def get_wishlist_products(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
-    # Load kèm images, variants và category để serialize ProductResponse đầy đủ (chỉ SP ACTIVE)
+    
     stmt = (
         select(Product)
         .join(Wishlist)
@@ -51,7 +50,7 @@ async def get_wishlist_products(
     result = await db.execute(stmt)
     products = result.scalars().all()
     
-    # Format lại category_name cho giống bên API products
+
     for p in products:
         if p.category:
             p.category_name = f"{p.category.parent.name} - {p.category.name}" if p.category.parent else p.category.name

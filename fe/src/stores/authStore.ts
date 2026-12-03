@@ -1,4 +1,3 @@
-// src/stores/authStore.ts
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import apiClient from '@/services/apiClient'
@@ -43,7 +42,6 @@ export const useAuthStore = create<AuthState>()(
         } catch (error: any) {
           let message = 'Đăng ký thất bại!';
           
-          // Nếu Backend trả về lỗi 422 (Validation Error)
           if (error.response?.status === 422 && Array.isArray(error.response?.data?.detail)) {
             const errors = error.response.data.detail.map((err: any) => {
               const fieldName = err.loc[err.loc.length - 1];
@@ -59,7 +57,6 @@ export const useAuthStore = create<AuthState>()(
             });
             message = `Vui lòng kiểm tra lại:\n${errors.join('\n')}`;
           } 
-          // Nếu Backend trả về lỗi 400 (Ví dụ: Email đã tồn tại)
           else if (error.response?.data?.detail) {
             message = error.response.data.detail;
           } else if (error.message) {

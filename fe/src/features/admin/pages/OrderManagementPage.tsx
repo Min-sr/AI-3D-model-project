@@ -1,4 +1,3 @@
-//fe/src/features/admin/pages/OrderManagementPage.tsx
 import { useEffect, useState, type FormEvent } from 'react'
 import { Download, Eye, Loader2, RefreshCw, RotateCcw, Search, ShoppingBag } from 'lucide-react'
 import { formatVnd } from '@/utils/format'
@@ -47,8 +46,6 @@ export function OrderManagementPage() {
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
-
-  // Modals thao tác Hoàn hàng / Hoàn tiền
   const [confirmReturnAction, setConfirmReturnAction] = useState<ConfirmReturnAction>(null)
   const [rejectTarget, setRejectTarget] = useState<{ ret: OrderReturn; orderCode: string } | null>(null)
   const [rejectReason, setRejectReason] = useState('')
@@ -68,7 +65,6 @@ export function OrderManagementPage() {
         prev ? data.find((o) => o.id === prev.id) || null : null
       )
     } catch {
-      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setLoading(false)
     }
@@ -84,7 +80,6 @@ export function OrderManagementPage() {
         }
       })
       .catch(() => {
-        // Lỗi đã được xử lý bởi Global Error Modal
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -111,7 +106,6 @@ export function OrderManagementPage() {
       if (selectedOrder?.id === order.id) setSelectedOrder(updated)
       showSuccess(`Đã cập nhật đơn ${order.order_code} sang trạng thái ${newStatus}.`)
     } catch {
-      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setUpdatingId(null)
     }
@@ -153,7 +147,6 @@ export function OrderManagementPage() {
       setConfirmReturnAction(null)
       showSuccess('Đã cập nhật yêu cầu hoàn hàng thành công!')
     } catch {
-      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setReturnActionLoading(false)
     }
@@ -174,7 +167,6 @@ export function OrderManagementPage() {
       setRejectReason('')
       showSuccess('Đã từ chối yêu cầu hoàn hàng.')
     } catch {
-      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setReturnActionLoading(false)
     }
@@ -200,7 +192,6 @@ export function OrderManagementPage() {
       setRefundNote('')
       showSuccess('Đã xác nhận hoàn tiền cho đơn hàng!')
     } catch {
-      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setReturnActionLoading(false)
     }

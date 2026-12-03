@@ -1,4 +1,3 @@
-// fe/src/features/admin/services/adminApi.ts
 import apiClient from '@/services/apiClient'
 import type { AvatarPosePayload, GlbConfigPayload } from '@/features/virtual-try-on/types/tryOn.types'
 import type { Order, OrderReturn, OrderStatus } from '@/features/orders/types/order.types'
@@ -406,7 +405,6 @@ export interface NewsletterSendResponse {
 let publicSettingsPromise: Promise<SiteSettingsPayload> | null = null
 
 export const adminApi = {
-  // Orders
   getOrders: async (params?: { status?: string; keyword?: string }): Promise<Order[]> => {
     const res = await apiClient.get<Order[]>('/orders/admin/all', { params })
     return res.data
@@ -417,7 +415,6 @@ export const adminApi = {
     return res.data
   },
 
-  // Returns & Refunds
   getReturns: async (status?: string): Promise<OrderReturn[]> => {
     const res = await apiClient.get<OrderReturn[]>('/admin/returns', {
       params: status && status !== 'ALL' ? { status } : undefined,
@@ -455,7 +452,6 @@ export const adminApi = {
     return res.data
   },
 
-  // Analytics
   getDashboard: async (days = 30): Promise<DashboardStats> => {
     const res = await apiClient.get<DashboardStats>('/admin/dashboard', { params: { days } })
     return res.data
@@ -466,7 +462,6 @@ export const adminApi = {
     return res.data
   },
 
-  // Settings & Appearance
   getPublicSettings: async (forceRefresh = false): Promise<SiteSettingsPayload> => {
     if (forceRefresh || !publicSettingsPromise) {
       publicSettingsPromise = apiClient
@@ -515,7 +510,6 @@ export const adminApi = {
     return res.data
   },
 
-  // Collections
   getCollections: async (): Promise<CollectionSummaryItem[]> => {
     const res = await apiClient.get<CollectionSummaryItem[]>('/admin/collections')
     return res.data
@@ -613,7 +607,6 @@ export const adminApi = {
     await apiClient.delete(`/pages/${pageId}`)
   },
 
-  // Categories
   getCategories: async (includeInactive = true): Promise<CategoryItem[]> => {
     const res = await apiClient.get<CategoryItem[]>('/categories/', {
       params: { include_inactive: includeInactive },
@@ -635,7 +628,6 @@ export const adminApi = {
     await apiClient.delete(`/categories/${categoryId}`)
   },
 
-  // AI Metadata, Size Chart & Style Tags
   getStyleTags: async (): Promise<StyleTagItem[]> => {
     const res = await apiClient.get<StyleTagItem[]>('/style-tags/')
     return res.data
@@ -671,7 +663,6 @@ export const adminApi = {
     return res.data
   },
 
-  // Admin Notifications & Newsletter
   getNotifications: async (params?: {
     unread_only?: boolean
     limit?: number

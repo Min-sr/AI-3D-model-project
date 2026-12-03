@@ -1,4 +1,3 @@
-//fe/src/features/admin/components/ProductAiTabs.tsx
 import { Fragment, useMemo, useState } from 'react'
 import { Copy, Plus, Sparkles, Tag, Trash2, X } from 'lucide-react'
 import { useUIStore } from '@/stores/uiStore'

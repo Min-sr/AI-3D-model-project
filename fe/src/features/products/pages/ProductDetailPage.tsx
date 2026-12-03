@@ -1,4 +1,3 @@
-// src/features/products/pages/ProductDetailPage.tsx
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Box, Minus, Plus, Ruler, ShoppingBag } from 'lucide-react'
@@ -32,8 +31,6 @@ export function ProductDetailPage() {
 
   const [product, setProduct] = useState<Product | null>(null)
   const [loading, setLoading] = useState(true)
-
-  // Trạng thái có thể là undefined (chưa chọn)
   const [selectedSize, setSelectedSize] = useState<string | undefined>()
   const [selectedColor, setSelectedColor] = useState<string | undefined>()
   const [quantity, setQuantity] = useState(1)
@@ -65,7 +62,6 @@ export function ProductDetailPage() {
     return fromVariants.length > 0 ? fromVariants : product?.sizes || []
   }, [variants, product])
 
-  // Kiểm tra xem cặp Màu + Size có tồn tại trong DB không
   const hasVariant = (color?: string, size?: string) => {
     if (variants.length === 0) return true;
     return variants.some((v) => {
@@ -91,7 +87,6 @@ export function ProductDetailPage() {
 
         const vList: ProductVariant[] = Array.isArray(data?.variants) ? data.variants : []
 
-        // Tự động chọn biến thể theo ?size= (nếu quay lại từ phòng thử đồ 3D) hoặc biến thể đầu tiên còn hàng
         if (vList.length > 0) {
           const matchedRequested = requestedSize
             ? vList.find(
@@ -116,57 +111,50 @@ export function ProductDetailPage() {
     }
   }, [numericId, isValidId, requestedSize])
 
-  // Logic chọn Màu
   const handleSelectColor = (color: string) => {
     setAdded(false);
     if (selectedColor === color) {
-      setSelectedColor(undefined); // Bỏ chọn nếu bấm lại
+      setSelectedColor(undefined);
       return;
     }
     
     setSelectedColor(color);
     
-    // Nếu Size đang chọn không kết hợp được với Màu mới, tự động bỏ chọn Size
     if (selectedSize && !hasVariant(color, selectedSize)) {
       setSelectedSize(undefined);
     }
   }
 
-  // Logic chọn Size
   const handleSelectSize = (size: string) => {
     setAdded(false);
     if (selectedSize === size) {
-      setSelectedSize(undefined); // Bỏ chọn nếu bấm lại
+      setSelectedSize(undefined);
       return;
     }
 
     setSelectedSize(size);
 
-    // Nếu Màu đang chọn không kết hợp được với Size mới, tự động bỏ chọn Màu
     if (selectedColor && !hasVariant(selectedColor, size)) {
       setSelectedColor(undefined);
     }
   }
 
-  // Nút Màu này có được click không
   const isColorClickable = (color: string) => {
     if (variants.length === 0) return true;
     if (selectedSize) {
       return hasVariant(color, selectedSize);
     }
-    return true; // Nếu chưa chọn size, màu nào cũng click được
+    return true;
   }
 
-  // Nút Size này có được click không
   const isSizeClickable = (size: string) => {
     if (variants.length === 0) return true;
     if (selectedColor) {
       return hasVariant(selectedColor, size);
     }
-    return true; // Nếu chưa chọn màu, size nào cũng click được
+    return true;
   }
 
-  // Tìm biến thể khớp
   const currentVariant = useMemo(() => {
     if (variants.length === 0) return undefined;
     return variants.find((v) => v.color === selectedColor && v.size === selectedSize);
@@ -176,7 +164,6 @@ export function ProductDetailPage() {
     (displayColors.length === 0 || !!selectedColor) && 
     (displaySizes.length === 0 || !!selectedSize);
 
-  // Trạng thái nút Thêm vào giỏ
   const maxStock =
     isSelectionComplete && variants.length > 0 ? Math.max(0, Number(currentVariant?.stock ?? 0)) : 99
   const isOutOfStock = isSelectionComplete && variants.length > 0
@@ -208,7 +195,6 @@ export function ProductDetailPage() {
     ? 'Sản phẩm này chưa hỗ trợ thử đồ 3D'
     : `Màu "${selectedColor}" chưa hỗ trợ thử đồ 3D`
 
-  // Bấm thêm vào giỏ
   const handleAdd = async () => {
     if (!product) return;
     if (displaySizes.length > 0 && !selectedSize) {
@@ -218,7 +204,6 @@ export function ProductDetailPage() {
       return showModal({ type: 'error', title: 'Lỗi', message: 'Vui lòng chọn màu!' });
     }
     
-    // Nếu đã chọn đủ cả màu và size mà không tìm thấy biến thể
     if (variants.length > 0 && !currentVariant) {
       return showModal({ type: 'error', title: 'Lỗi', message: 'Kết hợp màu và size này không tồn tại!' });
     }
@@ -300,7 +285,7 @@ export function ProductDetailPage() {
                           ? 'border-[#7f0019] bg-[#7f0019] text-white'
                           : clickable
                             ? 'border-gray-200 text-gray-700 hover:border-gray-400 bg-white'
-                            : 'border-gray-100 bg-gray-50 text-gray-300 cursor-not-allowed' // Đã bỏ line-through
+                            : 'border-gray-100 bg-gray-50 text-gray-300 cursor-not-allowed'
                       }`}
                     >
                       {color}
@@ -339,7 +324,7 @@ export function ProductDetailPage() {
                           ? 'border-[#7f0019] bg-[#7f0019] text-white'
                           : clickable
                             ? 'border-gray-200 text-gray-700 hover:border-gray-400 bg-white'
-                            : 'border-gray-100 bg-gray-50 text-gray-300 cursor-not-allowed' // Đã bỏ line-through
+                            : 'border-gray-100 bg-gray-50 text-gray-300 cursor-not-allowed'
                       }`}
                     >
                       {size}
@@ -397,10 +382,10 @@ export function ProductDetailPage() {
               type="button" 
               className={`flex-1 font-semibold py-3 rounded-sm transition-colors flex items-center justify-center gap-2 border ${
                 !isSelectionComplete
-                  ? 'border-[#7f0019] bg-white text-[#7f0019] cursor-not-allowed' // Chưa chọn đủ
+                  ? 'border-[#7f0019] bg-white text-[#7f0019] cursor-not-allowed'
                   : isOutOfStock || added
-                    ? 'border-transparent bg-gray-300 text-gray-500 cursor-not-allowed' // Hết hàng hoặc đã thêm
-                    : 'border-transparent bg-[#7f0019] text-white hover:bg-[#5c0013]' // Bình thường
+                    ? 'border-transparent bg-gray-300 text-gray-500 cursor-not-allowed'
+                    : 'border-transparent bg-[#7f0019] text-white hover:bg-[#5c0013]'
               }`}
               onClick={handleAdd}
               disabled={isOutOfStock || added || !isSelectionComplete}

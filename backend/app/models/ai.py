@@ -1,4 +1,3 @@
-# backend/app/models/ai.py
 from datetime import datetime
 from typing import Any
 from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text, func

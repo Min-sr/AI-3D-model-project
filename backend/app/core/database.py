@@ -1,4 +1,3 @@
-# backend/app/core/database.py
 from typing import AsyncGenerator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
@@ -8,7 +7,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 from app.core.config import settings
-# Create asynchronous database engine
+
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=False,
@@ -16,7 +15,7 @@ engine = create_async_engine(
     pool_pre_ping=True
 )
 
-# Async session factory
+
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
     class_=AsyncSession,

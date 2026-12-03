@@ -1,6 +1,6 @@
 # MUJI Style – Frontend (React + TypeScript)
 
-Frontend cửa hàng thời trang tối giản xây dựng bằng **React 19 + TypeScript + Vite + Tailwind CSS**.
+Frontend cửa hàng thời trang tối giản xây dựng bằng **React 19 + TypeScript + Vite + Tailwind CSS + Three.js**.
 
 ## Stack
 
@@ -9,6 +9,7 @@ Frontend cửa hàng thời trang tối giản xây dựng bằng **React 19 + T
 - React Router v7
 - Tailwind CSS
 - Axios + Zustand
+- Three.js (Thử đồ 3D `.glb` & Căn chỉnh 3D Admin)
 - Lucide React
 
 ## Chạy local
@@ -35,22 +36,23 @@ Mở `http://localhost:5173`
 
 ```text
 src/
-  components/         Header, Footer (site_settings + newsletter), Button, Modal
+  components/         Header, Footer (site_settings + newsletter), Button, BaseModal, Modal, CustomSelect, CustomDateInput
   constants/          nav.ts (menu, footer, marquee)
   features/
-    admin/            Dashboard, Orders, Products (+ ProductAiTabs), Categories (CRUD), Users, Reports, Appearance, Pages, Settings
-    ai-assistant/     ChatWidget, ChatMessage, aiApi, ai.types (AI Stylist chatbot)
+    admin/            Dashboard, Orders (+ Returns), Products (+ ProductAiTabs, Product3dConfigurator), Categories (CRUD), Collections, Users, Reports, Appearance, Pages, Notifications & Newsletter, Settings, AdminProfilePage
+    ai-assistant/     AiStylistPage, ChatWidget, ChatMessage, aiApi, ai.types, chatStorage
     auth/             Login, Register, VerifyEmail, ForgotPassword, ResetPassword
     cart/             CartPage, CartItem, CartSummary
-    home/             HomePage, HeroSection, BrandStorySection, CategoriesGrid, Lookbook, TechPromo, NewsletterSection, useNewsletterForm, PlaceholderPage
-    orders/           CheckoutPage, VnpaySandboxPage, OrderHistoryPage, OrderDetailPage, orderApi
-    products/         ProductListPage, ProductDetailPage, ProductGallery, ProductReviewsSection, ProductSizeGuideModal, productApi
-    users/            ProfilePage, AddressPage, WishlistPage, ReviewsPage
+    home/             HomePage, HeroSection, BrandStorySection, CategoriesGrid, Lookbook, TechPromo, NewsletterSection, useNewsletterForm, PlaceholderPage, NotFoundPage
+    orders/           CheckoutPage, VnpaySandboxPage, OrderHistoryPage, OrderDetailPage, OrderReturnSection, orderApi
+    products/         ProductListPage, CollectionDetailPage, ProductDetailPage, ProductGallery, ProductReviewsSection, ProductSizeGuideModal, productApi
+    users/            ProfilePage, ProfileAccountPanel, AddressPage, WishlistPage, ReviewsPage
+    virtual-try-on/   TryOnPage, TryOnViewer (Three.js), SizeInputModal, tryOnApi, tryOn.types
   layouts/            MainLayout, AccountLayout, AdminLayout
-  routes/             React Router + ProtectedRoute + AdminRoute
+  routes/             React Router + lazyPages + ProtectedRoute + AdminRoute
   services/           apiClient.ts (Axios + JWT interceptor)
   stores/             authStore, cartStore, wishlistStore, uiStore
-  utils/              format.ts (formatVnd, checkProductStatus)
+  utils/              format.ts (formatVnd, checkProductStatus), csv.ts
 ```
 
 ## Ghi chú

@@ -1,4 +1,3 @@
-// src/features/cart/components/CartItem.tsx
 import { Link } from 'react-router-dom'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { formatVnd } from '@/utils/format'
@@ -26,12 +25,10 @@ export type CartItemProps = {
 export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
   const { showModal } = useUIStore()
 
-  // Hàm xử lý khi bấm nút Tăng (+)
   const handleIncrease = async () => {
     try {
       await onUpdateQuantity(item.id, item.quantity + 1)
     } catch (error: any) {
-      // Backend sẽ trả về lỗi 400 với câu "Chỉ còn X sản phẩm trong kho."
       const msg = error.response?.data?.detail || 'Không thể tăng số lượng. Có thể sản phẩm đã hết hàng!'
       showModal({
         type: 'error',
@@ -41,7 +38,6 @@ export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
     }
   }
 
-  // Hàm xử lý khi bấm nút Giảm (-)
   const handleDecrease = async () => {
     if (item.quantity <= 1) {
       onRemove(item.id)

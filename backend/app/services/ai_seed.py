@@ -1,11 +1,10 @@
-# backend/app/services/ai_seed.py
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.ai import ProductVariantTag, StyleTag
 
 DEFAULT_STYLE_TAGS: list[dict] = [
-    # 5 cặp thuộc tính đối lập (ID 1..10 cố định)
+
     {"id": 1, "name": "Đơn giản", "slug": "don-gian", "tag_group": "Cặp đối lập", "pair_key": "simple_luxury", "opposite_id": 2},
     {"id": 2, "name": "Quý phái", "slug": "quy-phai", "tag_group": "Cặp đối lập", "pair_key": "simple_luxury", "opposite_id": 1},
     {"id": 3, "name": "Mát mẻ", "slug": "mat-me", "tag_group": "Cặp đối lập", "pair_key": "cool_warm", "opposite_id": 4},
@@ -16,14 +15,14 @@ DEFAULT_STYLE_TAGS: list[dict] = [
     {"id": 8, "name": "Trưởng thành", "slug": "truong-thanh", "tag_group": "Cặp đối lập", "pair_key": "cute_mature", "opposite_id": 7},
     {"id": 9, "name": "Trong sáng", "slug": "trong-sang", "tag_group": "Cặp đối lập", "pair_key": "innocent_sensual", "opposite_id": 10},
     {"id": 10, "name": "Gợi cảm", "slug": "goi-cam", "tag_group": "Cặp đối lập", "pair_key": "innocent_sensual", "opposite_id": 9},
-    # Nhóm Phong cách (ID 11..16)
+
     {"id": 11, "name": "Tối giản", "slug": "toi-gian", "tag_group": "Phong cách", "pair_key": None, "opposite_id": None},
     {"id": 12, "name": "Streetwear", "slug": "streetwear", "tag_group": "Phong cách", "pair_key": None, "opposite_id": None},
     {"id": 13, "name": "Vintage", "slug": "vintage", "tag_group": "Phong cách", "pair_key": None, "opposite_id": None},
     {"id": 14, "name": "Hàn Quốc", "slug": "han-quoc", "tag_group": "Phong cách", "pair_key": None, "opposite_id": None},
     {"id": 15, "name": "Preppy / Học đường", "slug": "preppy", "tag_group": "Phong cách", "pair_key": None, "opposite_id": None},
     {"id": 16, "name": "Y2K", "slug": "y2k", "tag_group": "Phong cách", "pair_key": None, "opposite_id": None},
-    # Nhóm Bối cảnh (ID 17..24)
+
     {"id": 17, "name": "Đi làm / Công sở", "slug": "di-lam", "tag_group": "Bối cảnh", "pair_key": None, "opposite_id": None},
     {"id": 18, "name": "Đi học", "slug": "di-hoc", "tag_group": "Bối cảnh", "pair_key": None, "opposite_id": None},
     {"id": 19, "name": "Đi chơi / Dạo phố", "slug": "di-choi", "tag_group": "Bối cảnh", "pair_key": None, "opposite_id": None},
@@ -40,7 +39,6 @@ async def seed_style_tags(db: AsyncSession) -> None:
     existing_rows = (await db.execute(select(StyleTag).order_by(StyleTag.id.asc()))).scalars().all()
     existing_by_id = {row.id: row for row in existing_rows}
 
-    # Kiểm tra nếu DB có dữ liệu nháp cũ trước khi có product_variant_tags
     needs_resync = False
     for item in DEFAULT_STYLE_TAGS:
         cur = existing_by_id.get(item["id"])
@@ -56,7 +54,6 @@ async def seed_style_tags(db: AsyncSession) -> None:
             existing_rows = []
             existing_by_id = {}
 
-    # Bước 1: Chèn các tag còn thiếu với opposite_tag_id=None
     added = False
     existing_slugs = {row.slug for row in existing_rows}
     for item in DEFAULT_STYLE_TAGS:
@@ -76,7 +73,6 @@ async def seed_style_tags(db: AsyncSession) -> None:
     if added:
         await db.flush()
 
-    # Bước 2: Gắn opposite_tag_id 2 chiều cho 5 cặp đối lập
     all_tags = {t.id: t for t in (await db.execute(select(StyleTag))).scalars().all()}
     updated = False
     for item in DEFAULT_STYLE_TAGS:

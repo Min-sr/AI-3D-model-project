@@ -1,4 +1,3 @@
-//fe/src/routes/index.tsx
 import { Suspense, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { MainLayout } from '@/layouts/MainLayout'

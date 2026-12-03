@@ -1,4 +1,3 @@
-// src/layouts/AccountLayout.tsx
 import React from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 
@@ -23,7 +22,7 @@ export const AccountLayout: React.FC = () => {
                 <NavLink
                   key={item.path}
                   to={item.path}
-                  end={item.path === '/account'} // Chỉ active chính xác đường dẫn
+                  end={item.path === '/account'}
                   className={({ isActive }) =>
                     `flex items-center gap-3 px-4 py-3 text-sm transition-colors border-l-2 ${
                       isActive

@@ -25,7 +25,7 @@ Thư mục này chứa toàn bộ quy trình **Fine-tuning LoRA → Export `.ggu
 3. Kiểm tra lại kết nối từ Backend (nhớ bật sẵn `uvicorn` ở `backend`):
    ```powershell
    ollama list
-   python C:\Users\Admin\.gemini\antigravity\brain\5e3ed123-271c-4b0a-a4ce-def7bdc9a596\scratch\test_ai_stage4.py
+   curl http://localhost:8000/api/v1/ai/status
    ```
 
 ---

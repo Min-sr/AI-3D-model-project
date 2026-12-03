@@ -1,4 +1,3 @@
-//fe/src/features/admin/pages/UserManagementPage.tsx
 import { useState, useEffect } from 'react'
 import { ChevronLeft, ChevronRight, Download, Users, Search, Loader2, Shield, UserX, UserCheck, RefreshCw } from 'lucide-react'
 import apiClient from '@/services/apiClient'
@@ -84,7 +83,6 @@ export function UserManagementPage() {
           : `Đã khóa tài khoản ${user.email}.`
       )
     } catch {
-      // Lỗi API được xử lý qua interceptor toàn cục
     } finally {
       setUpdatingId(null)
     }
@@ -107,7 +105,6 @@ export function UserManagementPage() {
           setUsers(prev => prev.map(u => u.id === user.id ? { ...u, role: newRole } : u))
           showSuccess(`Đã đổi vai trò ${user.email} thành ${newRole.toUpperCase()}.`)
         } catch {
-          // Lỗi API được xử lý qua interceptor toàn cục
         } finally {
           setUpdatingId(null)
         }

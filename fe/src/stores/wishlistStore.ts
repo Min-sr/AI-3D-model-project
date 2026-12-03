@@ -1,4 +1,3 @@
-// src/stores/wishlistStore.ts
 import { create } from 'zustand';
 import apiClient from '@/services/apiClient';
 import { useAuthStore } from './authStore';

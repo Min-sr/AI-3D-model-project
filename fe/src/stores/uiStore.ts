@@ -1,4 +1,3 @@
-// src/stores/uiStore.ts
 import { create } from 'zustand'
 
 export type ModalType = 'success' | 'error' | 'info' | 'confirm'

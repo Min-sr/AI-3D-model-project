@@ -4,6 +4,7 @@ import {
   Bell,
   Check,
   CheckCheck,
+  Download,
   ExternalLink,
   Loader2,
   Mail,
@@ -15,6 +16,7 @@ import { AdminButton } from '../components/AdminButton'
 import { FormField } from '../components/FormField'
 import { PageHeading } from '../components/PageHeading'
 import { useUIStore } from '@/stores/uiStore'
+import { exportToCsv } from '@/utils/csv'
 import {
   adminApi,
   type AdminNotificationItem,
@@ -68,13 +70,11 @@ export function NotificationsPage() {
   const initialTab = searchParams.get('tab') === 'newsletter' ? 'newsletter' : 'notifications'
   const [activeTab, setActiveTab] = useState<'notifications' | 'newsletter'>(initialTab)
 
-  // Notification logs state
   const [notifications, setNotifications] = useState<AdminNotificationItem[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [onlyUnread, setOnlyUnread] = useState(false)
   const [loadingNotif, setLoadingNotif] = useState(true)
 
-  // Newsletter state
   const [subscribers, setSubscribers] = useState<NewsletterSubscriberItem[]>([])
   const [campaigns, setCampaigns] = useState<NewsletterCampaignItem[]>([])
   const [loadingNews, setLoadingNews] = useState(false)
@@ -92,7 +92,6 @@ export function NotificationsPage() {
       setNotifications(res.items)
       setUnreadCount(res.unread_count)
     } catch {
-      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setLoadingNotif(false)
     }
@@ -108,7 +107,6 @@ export function NotificationsPage() {
       setSubscribers(subs)
       setCampaigns(camp)
     } catch {
-      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setLoadingNews(false)
     }
@@ -124,7 +122,6 @@ export function NotificationsPage() {
         setUnreadCount(res.unread_count)
       })
       .catch(() => {
-        // Lỗi đã được xử lý bởi Global Error Modal
       })
       .finally(() => {
         if (!cancelled) setLoadingNotif(false)
@@ -147,7 +144,6 @@ export function NotificationsPage() {
         setCampaigns(camp)
       })
       .catch(() => {
-        // Lỗi đã được xử lý bởi Global Error Modal
       })
       .finally(() => {
         if (!cancelled) setLoadingNews(false)
@@ -190,7 +186,6 @@ export function NotificationsPage() {
       setUnreadCount(0)
       showSuccess('Đã đánh dấu toàn bộ thông báo là đã đọc.')
     } catch {
-      // Lỗi đã được xử lý bởi Global Error Modal
     }
   }
 
@@ -224,6 +219,24 @@ export function NotificationsPage() {
     }
   }
 
+  const handleExportSubscribersCsv = () => {
+    const today = new Date().toISOString().slice(0, 10)
+    exportToCsv(
+      `muji_newsletter_subscribers_${today}.csv`,
+      ['ID', 'Email', 'Ngay dang ky'],
+      filteredSubscribers.map((sub) => [
+        sub.id,
+        sub.email,
+        sub.created_at ? new Date(sub.created_at).toLocaleString('vi-VN') : '',
+      ]),
+      [
+        ['Tong so nguoi dang ky', subscribers.length],
+        ['So ban ghi theo bo loc', filteredSubscribers.length],
+      ]
+    )
+    showSuccess(`Đã xuất ${filteredSubscribers.length} email đăng ký ra file CSV!`)
+  }
+
   const handleSendNewsletter = async (e: FormEvent) => {
     e.preventDefault()
     if (targetCount === 0) {
@@ -243,7 +256,6 @@ export function NotificationsPage() {
       setContent('')
       setCampaigns((prev) => [res.campaign, ...prev])
     } catch {
-      // Lỗi đã được xử lý bởi Global Error Modal
     } finally {
       setSending(false)
     }
@@ -386,11 +398,21 @@ export function NotificationsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Danh sách Subscriber & Chế độ chọn lọc */}
             <section className="settings-section lg:col-span-5">
-              <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h2 className="m-0">Người đăng ký ({subscribers.length})</h2>
-                <AdminButton variant="outline" size="sm" onClick={() => void loadNewsletterData()}>
-                  <RefreshCw size={13} /> Tải lại
-                </AdminButton>
+                <div className="flex items-center gap-1.5">
+                  <AdminButton
+                    variant="outline"
+                    size="sm"
+                    disabled={loadingNews || filteredSubscribers.length === 0}
+                    onClick={handleExportSubscribersCsv}
+                  >
+                    <Download size={13} /> Xuất CSV
+                  </AdminButton>
+                  <AdminButton variant="outline" size="sm" onClick={() => void loadNewsletterData()}>
+                    <RefreshCw size={13} /> Tải lại
+                  </AdminButton>
+                </div>
               </div>
 
               <div className="space-y-2 mb-4 p-3 border border-neutral-200 bg-neutral-50">

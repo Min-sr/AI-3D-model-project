@@ -1,4 +1,3 @@
-# backend/app/api/v1/endpoints/products.py
 from datetime import datetime, timedelta, timezone
 import re
 import unicodedata
@@ -60,13 +59,13 @@ def _is_valid_image_magic(contents: bytes) -> bool:
     """Kiểm tra magic bytes của file ảnh phổ biến (chặn SVG/HTML/script giả mạo MIME)."""
     if len(contents) < 12:
         return False
-    if contents.startswith(b"\xff\xd8\xff"):  # JPEG
+    if contents.startswith(b"\xff\xd8\xff"):
         return True
-    if contents.startswith(b"\x89PNG\r\n\x1a\n"):  # PNG
+    if contents.startswith(b"\x89PNG\r\n\x1a\n"):
         return True
-    if contents.startswith((b"GIF87a", b"GIF89a")):  # GIF
+    if contents.startswith((b"GIF87a", b"GIF89a")):
         return True
-    if contents[:4] == b"RIFF" and contents[8:12] == b"WEBP":  # WebP
+    if contents[:4] == b"RIFF" and contents[8:12] == b"WEBP":
         return True
     if contents.startswith(b"BM"):  # BMP
         return True
@@ -79,11 +78,11 @@ def _is_valid_video_magic(contents: bytes) -> bool:
     """Kiểm tra magic bytes của file video (MP4/MOV/M4V/WebM/AVI) chống giả mạo MIME."""
     if len(contents) < 12:
         return False
-    if contents[4:8] == b"ftyp":  # MP4 / MOV / M4V
+    if contents[4:8] == b"ftyp":
         return True
-    if contents.startswith(b"\x1a\x45\xdf\xa3"):  # WebM / MKV (EBML)
+    if contents.startswith(b"\x1a\x45\xdf\xa3"):
         return True
-    if contents[:4] == b"RIFF" and contents[8:12] == b"AVI ":  # AVI
+    if contents[:4] == b"RIFF" and contents[8:12] == b"AVI ":
         return True
     return False
 
@@ -138,9 +137,6 @@ async def _upload_media_endpoint(
     return {response_key: url}
 
 
-# ============================================================
-# HELPER: build category_name & category_gender từ cây Category
-# ============================================================
 def _normalize_ascii_tokens(text: str | None) -> set[str]:
     if not text:
         return set()
@@ -233,9 +229,6 @@ def _normalize_3d_fields(
     return clean_url, cfg, pose
 
 
-# ============================================================
-# 1. LẤY DANH SÁCH SẢN PHẨM (public)
-# ============================================================
 @router.get("/", response_model=List[ProductResponse], summary="Lấy danh sách sản phẩm cho khách")
 async def get_products(
     db: AsyncSession = Depends(get_db),
@@ -318,17 +311,13 @@ async def get_products(
     result = await db.execute(stmt)
     products = result.scalars().all()
 
-    # Không còn query phụ trong loop
+
     for p in products:
         _attach_category_meta(p)
 
     return products
 
 
-# ============================================================
-# 2. ADMIN — LẤY TẤT CẢ SẢN PHẨM (kể cả đã ẩn)
-#    ⚠️ PHẢI đặt TRƯỚC /{product_id} để tránh 422
-# ============================================================
 @router.get("/admin/all", response_model=List[ProductResponse],
             summary="[Admin] Lấy tất cả sản phẩm (kể cả đã ẩn)")
 async def get_all_products_admin(
@@ -376,11 +365,6 @@ async def get_product_detail_admin(
     _attach_category_meta(product)
     return product
 
-
-# ============================================================
-# 3. LẤY CHI TIẾT SẢN PHẨM (public)
-#    ⚠️ Route động — phải đặt SAU route tĩnh /admin/all
-# ============================================================
 @router.get("/{product_id}", response_model=ProductResponse, summary="Lấy chi tiết sản phẩm")
 async def get_product_detail(product_id: int, db: AsyncSession = Depends(get_db)):
     stmt = (
@@ -404,9 +388,7 @@ async def get_product_detail(product_id: int, db: AsyncSession = Depends(get_db)
     return product
 
 
-# ============================================================
-# 4. UPLOAD ẢNH / VIDEO / MÔ HÌNH 3D (.GLB) — ADMIN
-# ============================================================
+
 @router.post("/upload-image", summary="[Admin] Upload ảnh sản phẩm lên Cloudinary (tối đa 5MB)")
 async def upload_image(
     file: UploadFile = File(...),
@@ -542,9 +524,6 @@ async def _validate_product_category(db: AsyncSession, product_in: ProductCreate
         )
 
 
-# ============================================================
-# 5. TẠO SẢN PHẨM — ADMIN
-# ============================================================
 @router.post("/", response_model=ProductResponse, status_code=status.HTTP_201_CREATED,
              summary="[Admin] Tạo sản phẩm mới")
 async def create_product(
@@ -564,7 +543,7 @@ async def create_product(
         cat_gender,
     )
 
-    # 3. Tạo sản phẩm (bọc cả flush và commit trong try/except để bắt trùng slug/SKU ngay lúc flush)
+
     new_product = Product(
         category_id=product_in.category_id,
         name=product_in.name,
@@ -587,7 +566,7 @@ async def create_product(
 
     try:
         db.add(new_product)
-        await db.flush()  # lấy ID
+        await db.flush()
 
         for index, url in enumerate(product_in.image_urls):
             db.add(ProductImage(
@@ -631,9 +610,7 @@ async def create_product(
     background_tasks.add_task(schedule_product_embedding_sync, product.id)
     return product
 
-# ============================================================
-# 6. SỬA SẢN PHẨM — ADMIN (KHÔNG đổi slug)
-# ============================================================
+
 @router.put("/{product_id}", response_model=ProductResponse, summary="[Admin] Cập nhật sản phẩm")
 async def update_product(
     product_id: int,
@@ -652,7 +629,7 @@ async def update_product(
     _validate_product_input(product_in)
     await _validate_product_category(db, product_in)
 
-    # Theo dõi thay đổi ngữ nghĩa (tên, chất liệu, mô tả, danh mục, biến thể) để tự sync AI embedding
+
     existing_variants = (
         await db.execute(select(ProductVariant).where(ProductVariant.product_id == product_id))
     ).scalars().all()
@@ -664,7 +641,6 @@ async def update_product(
         tuple(sorted((v.sku, v.color, v.size) for v in existing_variants)),
     )
 
-    # 3. Cập nhật thông tin sản phẩm
     product.name = product_in.name
     product.price = product_in.price
     product.category_id = product_in.category_id
@@ -696,16 +672,15 @@ async def update_product(
     product.new_to = product_in.new_to
     product.sale_from = product_in.sale_from
     product.sale_to = product_in.sale_to
-    # Không đổi slug
+ 
 
-    # Xóa ảnh cũ để thay thế danh sách mới
+   
     await db.execute(text("DELETE FROM product_images WHERE product_id = :id"), {"id": product_id})
 
     for index, url in enumerate(product_in.image_urls):
         db.add(ProductImage(product_id=product.id, image_url=url,
                             is_primary=(index == 0), sort_order=index))
 
-    # Cập nhật biến thể tại chỗ (ưu tiên khớp (color, size) trước để hoán đổi SKU giữ nguyên variant_id & AI tag, sau đó mới khớp theo SKU khi sửa tên màu/size)
     existing_by_pair = {
         (v.color.strip().lower(), v.size.strip().lower()): v for v in existing_variants
     }
@@ -737,7 +712,6 @@ async def update_product(
         if existing_var.id not in matched_existing_ids:
             await db.delete(existing_var)
 
-    # Flush trước các bản ghi bị xóa và đổi tạm các SKU sắp thay đổi để tránh đụng UNIQUE constraint khi hoán đổi SKU
     await db.flush()
     sku_changing = [
         (ev, variant) for ev, variant in pair_list if ev is not None and ev.sku != variant.sku
@@ -856,9 +830,7 @@ async def update_product_3d_config(
     return refreshed
 
 
-# ============================================================
-# 7. XÓA MỀM SẢN PHẨM — ADMIN (Phụ lục A)
-# ============================================================
+
 @router.delete(
     "/{product_id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -921,7 +893,6 @@ async def delete_product(
 
     now = datetime.now(timezone.utc)
 
-    # Trường hợp A: Đơn chưa giao (PENDING / CONFIRMED) -> CANCELLED + hoàn kho + tự tạo refund 100% nếu PAID
     for uo in unshipped_orders:
         await restore_order_stock_once(db, uo)
         uo.status = "CANCELLED"
@@ -948,7 +919,6 @@ async def delete_product(
             link="/admin/orders",
         )
 
-    # Soft delete vĩnh viễn qua deleted_at (KHÔNG đụng status)
     product.deleted_at = now
 
     variant_ids = [v.id for v in (product.variants or [])]

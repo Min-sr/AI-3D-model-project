@@ -1,4 +1,3 @@
-// fe/src/features/admin/components/ProductModalEditor.tsx
 import { useState, useEffect } from 'react'
 import { Check } from 'lucide-react'
 import { AdminModal } from './AdminModal'
@@ -174,7 +173,6 @@ function ProductModalEditorContent({
   const [categories, setCategories] = useState<any[]>([])
   const [flatCategories, setFlatCategories] = useState<any[]>([])
 
-  // State cho New / Sale / Thời gian
   const [isNew, setIsNew] = useState(() => (editData?.is_new !== undefined ? editData.is_new : true))
   const [isSale, setIsSale] = useState(() => (editData?.is_sale !== undefined ? editData.is_sale : false))
   const [discountPercent, setDiscountPercent] = useState(() => editData?.discount_percent || 0)
@@ -183,7 +181,6 @@ function ProductModalEditorContent({
   const [saleFrom, setSaleFrom] = useState(() => formatDateForInput(editData?.sale_from))
   const [saleTo, setSaleTo] = useState(() => formatDateForInput(editData?.sale_to))
 
-  // State cho Thông tin AI, Bảng Size & Style Tags
   const [aiContext, setAiContext] = useState('')
   const [sizeChart, setSizeChart] = useState<SizeChartRow[]>([])
   const [embeddingCount, setEmbeddingCount] = useState(0)
@@ -191,7 +188,6 @@ function ProductModalEditorContent({
   const [variantTagsBySku, setVariantTagsBySku] = useState<Record<string, number[]>>({})
   const [aiDataLoaded, setAiDataLoaded] = useState(() => !editData?.id)
 
-  // State mini-modal thêm Tag mới
   const [newTagModalOpen, setNewTagModalOpen] = useState(false)
   const [newTagName, setNewTagName] = useState('')
   const [newTagGroup, setNewTagGroup] = useState<'Phong cách' | 'Bối cảnh'>('Phong cách')
@@ -244,7 +240,6 @@ function ProductModalEditorContent({
     if (nextMode === 'none') {
       setSizeChart([])
     } else {
-      // Mặc định nạp sẵn bảng size chuẩn MUJI tương ứng với danh mục vừa chọn
       setSizeChart(buildPresetSizeChartRows(nextMode, nextVariants))
     }
   }
@@ -673,7 +668,6 @@ function ProductModalEditorContent({
 
       if (shouldSyncAi && savedProduct?.id) {
         const savedVariants: { id: number; sku: string; color: string }[] = savedProduct.variants || []
-        // Đảm bảo mọi size cùng màu dùng chung danh sách tag trước khi gửi lên backend
         const tagsByColor = new Map<string, number[]>()
         for (const v of variants) {
           const ck = v.color.trim().toLowerCase()
@@ -847,7 +841,6 @@ function ProductModalEditorContent({
                   />
                 </FormField>
 
-                {/* === PHẦN LÊN LỊCH NEW === */}
                 <FormField label="Bật nhãn Hàng Mới (NEW)">
                   <CustomSelect
                     aria-label="Bật nhãn Hàng Mới"
@@ -883,7 +876,6 @@ function ProductModalEditorContent({
                   </div>
                 )}
 
-                {/* === PHẦN LÊN LỊCH SALE === */}
                 <FormField label="Bật khuyến mãi (SALE)">
                   <CustomSelect
                     aria-label="Bật khuyến mãi"

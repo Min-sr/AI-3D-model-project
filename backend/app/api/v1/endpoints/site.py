@@ -1,4 +1,3 @@
-# backend/app/api/v1/endpoints/site.py
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, List
 
@@ -575,7 +574,7 @@ async def get_home_feed(db: Annotated[AsyncSession, Depends(get_db)]):
             }
         )
 
-    # Mặc định các Bộ sưu tập ACTIVE (nếu Admin chưa kéo thả lên trên trong Block sản phẩm) sẽ nằm dưới các block sản phẩm
+
     active_collections = (
         await db.execute(
             select(Collection)
@@ -632,7 +631,7 @@ async def update_admin_settings(
     return await _save_settings_payload(db, payload)
 
 
-# --- CMS Pages (/pages) ---
+
 
 @router.get("/pages/", response_model=List[CmsPageResponse], summary="Danh sách trang nội dung")
 async def list_cms_pages(
@@ -735,7 +734,6 @@ async def delete_cms_page(
     return None
 
 
-# --- Newsletter (/newsletter) ---
 
 @router.post("/newsletter/subscribe", response_model=NewsletterSubscribeResponse, summary="Đăng ký nhận bản tin")
 @limiter.limit("5/minute")

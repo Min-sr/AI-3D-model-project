@@ -1,4 +1,3 @@
-// src/components/ui/Modal.tsx
 import React, { useEffect } from 'react'
 import { AlertCircle, AlertTriangle, Check, Info, X } from 'lucide-react'
 

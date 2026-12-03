@@ -9,7 +9,7 @@ Tài liệu này đối chiếu 100% với mã nguồn thực tế trong `backen
 | Layer | Công nghệ | Version (`requirements.txt` / `package.json` / thực tế) | Dùng ở đâu |
 | :--- | :--- | :--- | :--- |
 | **Backend API** | FastAPI + Uvicorn | `fastapi>=0.111.0` (0.165.0), `uvicorn[standard]>=0.30.0` (0.55.0) | `backend/app/main.py`, `backend/app/api/v1/endpoints/*` |
-| **ORM & DB Driver** | SQLAlchemy 2.0 Async + asyncpg | `sqlalchemy>=2.0.30` (2.1.9), `asyncpg>=0.29.0` (0.32.0) | `backend/app/core/database.py`, `backend/app/models/*` |
+| **ORM & DB Driver** | SQLAlchemy 2.0 Async + asyncpg + greenlet | `sqlalchemy[asyncio]>=2.0.30` (2.1.9), `greenlet>=3.0.0` (3.5.6), `asyncpg>=0.29.0` (0.32.0) | `backend/app/core/database.py`, `backend/app/models/*` |
 | **Database** | PostgreSQL 16 + pgvector | `pgvector/pgvector:pg16` (Docker) | `docker-compose.yml`, `database/init/01-init.sql`, `database/migrations/*` |
 | **Validation & Config** | Pydantic v2 + Pydantic Settings | `pydantic>=2.7.0` (2.14.4), `pydantic-settings>=2.2.1` (2.16.3) | `backend/app/schemas/*`, `backend/app/core/config.py` |
 | **Auth & Security** | PyJWT (HS256) + bcrypt | `pyjwt[crypto]>=2.8.0` (2.15.1), `bcrypt>=4.1.2` (5.0.0) *(không dùng python-jose)* | `backend/app/core/security.py`, `backend/app/api/deps.py` |
@@ -34,7 +34,7 @@ Tài liệu này đối chiếu 100% với mã nguồn thực tế trong `backen
 - **Thư mục `ai-service/`:** Đã xóa hoàn toàn (gộp kiến trúc thành Modular Monolith trong `backend/app/services/` và `backend/app/api/v1/endpoints/ai_*.py`).
 
 ### 2.2. Đối chiếu `backend/requirements.txt`
-- Tất cả các gói chính (`fastapi`, `uvicorn`, `slowapi`, `sqlalchemy`, `asyncpg`, `pydantic`, `pydantic-settings`, `pyjwt`, `bcrypt`, `python-multipart`, `email-validator`, `apscheduler`, `fastapi-mail`, `cloudinary`, `httpx`, `sentence-transformers`) đều đang được sử dụng trực tiếp trong runtime hoặc qua FastAPI/Pydantic.
+- Tất cả các gói chính (`fastapi`, `uvicorn`, `slowapi`, `sqlalchemy[asyncio]`, `greenlet`, `asyncpg`, `pydantic`, `pydantic-settings`, `pyjwt`, `bcrypt`, `python-multipart`, `email-validator`, `apscheduler`, `fastapi-mail`, `cloudinary`, `httpx`, `sentence-transformers`) đều đang được sử dụng trực tiếp trong runtime hoặc qua FastAPI/Pydantic/SQLAlchemy Async.
 - **Ghi chú 2 gói phụ trợ:**
   - `python-dotenv`: được `pydantic-settings` sử dụng tự động khi nạp `env_file = ".env"`.
   - `numpy`: thư viện nền của `sentence-transformers` (vector embedding).

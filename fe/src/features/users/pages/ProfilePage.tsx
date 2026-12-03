@@ -1,4 +1,3 @@
-// src/features/users/pages/ProfilePage.tsx
 import React from 'react'
 import { ProfileAccountPanel } from '../components/ProfileAccountPanel'
 

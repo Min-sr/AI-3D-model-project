@@ -1,4 +1,3 @@
-// src/stores/cartStore.ts
 import { create } from 'zustand'
 import apiClient from '@/services/apiClient'
 import type { Product } from '@/features/products/types/product.types'
@@ -6,7 +5,7 @@ import { checkProductStatus, getPrimaryImageUrl } from '@/utils/format'
 import { useAuthStore } from './authStore'
 
 export interface CartItem {
-  id: number // ID của dòng trong DB
+  id: number
   product: Product
   quantity: number
   size?: string
@@ -29,7 +28,6 @@ export const useCartStore = create<CartState>((set, get) => ({
   items: [],
   loading: false,
 
-  // 1. Lấy giỏ hàng từ DB (Chỉ chạy khi đã đăng nhập)
   fetchCart: async () => {
     const isAuth = useAuthStore.getState().isAuthenticated;
     const token = localStorage.getItem('accessToken');
@@ -39,7 +37,6 @@ export const useCartStore = create<CartState>((set, get) => ({
     try {
       const res = await apiClient.get('/carts/');
 
-      // Map dữ liệu từ DB sang định dạng FE (tính đúng theo khung giờ sale_from/sale_to)
       const mappedItems: CartItem[] = (res.data.items || []).map((i: any) => {
         const { isSaleActive, isNewActive, finalPrice } = checkProductStatus(i.product);
         const originalPrice = isSaleActive ? Number(i.product.price) : undefined;
@@ -86,7 +83,6 @@ export const useCartStore = create<CartState>((set, get) => ({
     await get().fetchCart();
   },
 
-  // 3. Xóa khỏi giỏ theo item.id (phân biệt chính xác cả size và color)
   removeItem: async (itemId) => {
     try {
       await apiClient.delete(`/carts/items/${itemId}`);
@@ -96,7 +92,6 @@ export const useCartStore = create<CartState>((set, get) => ({
     }
   },
 
-  // 4. Cập nhật số lượng theo item.id
   updateQuantity: async (itemId, quantity) => {
     if (quantity <= 0) {
       await get().removeItem(itemId);
@@ -107,7 +102,6 @@ export const useCartStore = create<CartState>((set, get) => ({
     await get().fetchCart();
   },
 
-  // 5. Xóa sạch giỏ (Dùng khi logout)
   clearCart: () => set({ items: [] }),
 
   totalCount: () => get().items.reduce((sum, item) => sum + item.quantity, 0),

@@ -1,4 +1,3 @@
-// src/features/users/pages/WishlistPage.tsx
 import React, { useEffect, useState } from 'react';
 import { Heart } from 'lucide-react';
 import apiClient from '@/services/apiClient';

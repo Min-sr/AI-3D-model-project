@@ -1,4 +1,3 @@
-// src/features/products/pages/ProductListPage.tsx
 import { useState, useEffect, useMemo } from 'react'
 import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom'
 import apiClient from '@/services/apiClient'

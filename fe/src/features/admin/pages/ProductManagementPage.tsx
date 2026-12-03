@@ -1,4 +1,3 @@
-//fe/src/features/admin/pages/ProductManagementPage.tsx
 import { useState, useEffect, useMemo } from 'react'
 import { Download, Plus, Search, Edit3, Trash2, Loader2, Package, RefreshCw } from 'lucide-react'
 import apiClient from '@/services/apiClient'

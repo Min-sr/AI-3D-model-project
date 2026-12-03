@@ -1,4 +1,3 @@
-// src/features/users/pages/AddressPage.tsx
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit2, Trash2, MapPin } from 'lucide-react';
 import { useUIStore } from '@/stores/uiStore';

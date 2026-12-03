@@ -52,10 +52,6 @@ async def _validate_parent_category(
             )
         cur_id = parent.parent_id
 
-
-# ============================================================
-# 1. LẤY DANH SÁCH DANH MỤC (public / admin include_inactive)
-# ============================================================
 @router.get("/", response_model=List[CategoryResponse], summary="Lấy danh sách danh mục")
 async def get_categories(
     db: AsyncSession = Depends(get_db),
@@ -83,9 +79,7 @@ async def get_categories(
     return result.scalars().all()
 
 
-# ============================================================
-# 2. TẠO DANH MỤC — ADMIN
-# ============================================================
+
 @router.post(
     "/",
     response_model=CategoryResponse,
@@ -124,9 +118,7 @@ async def create_category(
     return new_cat
 
 
-# ============================================================
-# 3. SỬA DANH MỤC — ADMIN
-# ============================================================
+
 @router.put(
     "/{category_id}",
     response_model=CategoryResponse,
@@ -174,9 +166,7 @@ async def update_category(
     return cat
 
 
-# ============================================================
-# 4. XÓA DANH MỤC — ADMIN
-# ============================================================
+
 @router.delete(
     "/{category_id}",
     status_code=status.HTTP_204_NO_CONTENT,

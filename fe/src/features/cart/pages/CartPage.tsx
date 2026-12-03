@@ -1,4 +1,3 @@
-// src/features/cart/pages/CartPage.tsx
 import { useEffect, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ShoppingBag } from 'lucide-react'
@@ -20,7 +19,6 @@ export function CartPage() {
   
   const { showModal, closeModal } = useUIStore()
 
-  // Hàm kiểm tra kho (Đồng bộ Real-time)
   const syncStock = useCallback(async () => {
     if (!useAuthStore.getState().isAuthenticated || !localStorage.getItem('accessToken')) {
       return
@@ -35,7 +33,6 @@ export function CartPage() {
           message: errorMessages
         })
         
-        // Nếu có sửa đổi dưới DB (xóa/giảm), phải load lại giỏ hàng trên UI
         if (res.data.updated) {
           await fetchCart()
         }
@@ -45,12 +42,10 @@ export function CartPage() {
     }
   }, [fetchCart, showModal])
 
-  // Khi vào trang, load giỏ hàng và check kho
   useEffect(() => {
     fetchCart().then(() => syncStock());
   }, [fetchCart, syncStock]);
 
-  // Lắng nghe sự kiện quay lại tab (Giả lập Real-time)
   useEffect(() => {
     const onFocus = () => {
       syncStock();
@@ -59,7 +54,6 @@ export function CartPage() {
     return () => window.removeEventListener('focus', onFocus);
   }, [syncStock]);
 
-  // Hàm xử lý Xóa (Hiện Modal xác nhận)
   const handleRemoveWithConfirm = (itemId: number) => {
     showModal({
       type: 'confirm',

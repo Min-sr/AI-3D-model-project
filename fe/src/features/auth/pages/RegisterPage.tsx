@@ -1,4 +1,3 @@
-// src/features/auth/pages/RegisterPage.tsx
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
@@ -17,7 +16,6 @@ export const RegisterPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     
-    // Lấy dữ liệu an toàn nhất từ Form
     const formData = new FormData(e.currentTarget);
     const email = formData.get('email') as string;
     const password = formData.get('password') as string;
@@ -26,7 +24,6 @@ export const RegisterPage: React.FC = () => {
     const dob = formData.get('dob') as string;
     const gender = formData.get('gender') as string;
 
-    // Kiểm tra xem có ô nào bị bỏ trống không (để tránh lỗi null)
     if (!email) {
       showError('Vui lòng điền email!');
       return;
@@ -49,14 +46,12 @@ export const RegisterPage: React.FC = () => {
     }
 
     try {
-      // Truyền đủ 6 trường lên Backend
       await register({ email, password, phone, fullname, dob, gender });
 
       if (newsletterOptIn) {
         await adminApi.subscribeNewsletter(email.trim()).catch(() => {});
       }
 
-      // Nếu thành công (vì backend trả về is_active = false, nên không chuyển hướng ngay)
       showSuccess('Đăng ký thành công! Vui lòng kiểm tra email để xác thực tài khoản.');
       navigate('/login');
     } catch (error: any) {

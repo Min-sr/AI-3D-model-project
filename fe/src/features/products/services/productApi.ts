@@ -1,4 +1,3 @@
-// src/features/products/services/productApi.ts
 import apiClient from '@/services/apiClient'
 import { checkProductStatus } from '@/utils/format'
 import type { Product } from '../types/product.types'

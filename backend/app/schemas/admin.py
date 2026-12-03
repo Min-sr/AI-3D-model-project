@@ -1,4 +1,3 @@
-# backend/app/schemas/admin.py
 from datetime import datetime
 from typing import Any, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator

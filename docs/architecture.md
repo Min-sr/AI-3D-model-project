@@ -7,7 +7,7 @@
 | **Frontend (`fe/`)** | **React 19 + TypeScript + Vite + Tailwind CSS + Zustand + Three.js** | Giao diện Storefront (Trang chủ động, Danh mục, Tìm kiếm, Chi tiết sản phẩm, Thử đồ 3D Three.js, Trợ lý AI Stylist, Giỏ hàng, Thanh toán COD/VNPAY, Hoàn trả 168h, Đánh giá) và Admin Portal (`/admin/*`, cấu hình 3D, AI Metadata/Tags). |
 | **Backend (`backend/`)** | **FastAPI (Python) + SQLAlchemy 2.0 Async + asyncpg + slowapi** | Kiến trúc modular monolith: RESTful API bất đồng bộ cho Auth (JWT + bcrypt + SMTP quota), Catalog, Upload Media (Ảnh/Video/GLB), Cart, Atomic Order & Inventory, Returns 168h, Reviews, Collections, Notifications, Admin Analytics, Site Settings, CMS Pages, Newsletter & AI RAG/Size Advisor. |
 | **AI / RAG & LLM (`backend/training/`, Ollama)** | **BAAI/bge-m3 (1024-dim) + pgvector HNSW + Qwen2.5-0.5B LoRA (`muji-stylist`)** | Parse NLU ý định khách hàng qua Ollama (`muji-stylist` + rule-based fallback), truy vấn vector `pgvector` + lọc SQL giá sale/tồn kho/giới tính/hàng mới/tags đối lập, tư vấn size toán học (`size_advisor.py`). |
-| **Cơ sở dữ liệu (`database/`)** | **PostgreSQL 16 + pgvector** (`pgvector/pgvector:pg16`) | Lưu 25 bảng quan hệ ACID và vector embedding `vector(1024)` (chỉ mục HNSW cosine). |
+| **Cơ sở dữ liệu (`database/`)** | **PostgreSQL 16 + pgvector** (`pgvector/pgvector:pg16`) | Lưu 26 bảng quan hệ ACID và vector embedding `vector(1024)` (chỉ mục HNSW cosine). |
 | **Lưu trữ tệp** | **Cloudinary** | Lưu ảnh sản phẩm (≤5MB), video lookbook/banner (≤50MB), mô hình 3D `.glb` (≤25MB) có kiểm tra magic bytes. |
 
 ---
@@ -36,7 +36,7 @@
              v                           v
 +-------------------------------+  +------------------------------------+
 | PostgreSQL 16 + pgvector      |  | - Ollama (localhost:11434)         |
-| - 25 bảng quan hệ ACID        |  | - BAAI/bge-m3 SentenceTransformer  |
+| - 26 bảng quan hệ ACID        |  | - BAAI/bge-m3 SentenceTransformer  |
 | - pgvector HNSW vector(1024)  |  | - Cloudinary (Image / Video / GLB) |
 +-------------------------------+  | - Gmail SMTP + Quota / VNPAY       |
                                    +------------------------------------+

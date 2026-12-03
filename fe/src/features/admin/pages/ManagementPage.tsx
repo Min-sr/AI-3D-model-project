@@ -1,4 +1,3 @@
-//fe/src/features/admin/pages/ManagementPage.tsx
 import { useEffect, useState, type FormEvent } from 'react'
 import { Check, Edit3, Plus, Search, Trash2 } from 'lucide-react'
 import type { ManagementKind } from '../types/admin.types'
