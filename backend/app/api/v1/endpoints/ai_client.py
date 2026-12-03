@@ -16,7 +16,7 @@ from app.models.ai import (
     ProductVariantTag,
     StyleTag,
 )
-from app.models.product import Product, ProductVariant
+from app.models.product import Category, Product, ProductVariant
 from app.models.site import SiteSetting
 from app.services.embedding_service import (
     MODEL_NAME as EMBEDDING_MODEL_NAME,
@@ -84,18 +84,53 @@ class AiStatusResponse(BaseModel):
     available_models: List[str] = Field(default_factory=list)
 
 
+class SizeEvaluationItem(BaseModel):
+    size: str
+    fit_level: Literal["fit", "tight", "loose"]
+    fit_status: str
+    message: str
+
+
 class SizeAdviceRequest(BaseModel):
     product_id: Optional[int] = None
     height_cm: Optional[float] = Field(None, ge=100, le=230)
     weight_kg: Optional[float] = Field(None, ge=25, le=200)
+    chest_cm: Optional[float] = Field(None, ge=50, le=180)
+    waist_cm: Optional[float] = Field(None, ge=40, le=180)
+    hip_cm: Optional[float] = Field(None, ge=50, le=180)
+    selected_size: Optional[str] = Field(None, max_length=20)
+    fit_pref: Optional[str] = Field("Vừa vặn", max_length=30)
+    product_type: Optional[Literal["TOP", "BOTTOM", "SET"]] = None
 
 
 class SizeAdviceResult(BaseModel):
     recommended_size: str
+    ideal_size: Optional[str] = None
+    recommended_size_exists: bool = True
+    available_sizes: list[str] = Field(default_factory=list)
     note: Optional[str] = None
     fit_reason: str
+    fit_status: str = "Vừa vặn"
+    fit_level: Literal["fit", "tight", "loose"] = "fit"
+    message: Optional[str] = None
+    bmi: Optional[float] = None
+    bmi_category: Optional[str] = None
+    warning: Optional[str] = None
+    warning_level: Literal["none", "warning", "danger"] = "none"
+    needs_direct_try: bool = False
+    product_type: Optional[Literal["TOP", "BOTTOM", "SET"]] = None
+    fit_pref: Optional[str] = "Vừa vặn"
+    size_ao: Optional[str] = None
+    size_quan: Optional[str] = None
+    b_chuan: Optional[float] = None
+    e_chuan: Optional[float] = None
+    p_chuan: Optional[float] = None
     height_cm: Optional[float] = None
     weight_kg: Optional[float] = None
+    chest_cm: Optional[float] = None
+    waist_cm: Optional[float] = None
+    hip_cm: Optional[float] = None
+    size_fits: dict[str, SizeEvaluationItem] = Field(default_factory=dict)
     source: Literal["product", "default"]
 
 
@@ -146,11 +181,68 @@ async def _resolve_size_advice(
     product_id: Optional[int],
     height_cm: Optional[float],
     weight_kg: Optional[float],
+    chest_cm: Optional[float] = None,
+    waist_cm: Optional[float] = None,
+    hip_cm: Optional[float] = None,
+    selected_size: Optional[str] = None,
+    fit_pref: Optional[str] = "Vừa vặn",
+    product_type: Optional[Literal["TOP", "BOTTOM", "SET"]] = None,
 ) -> Optional[SizeAdviceResult]:
-    if height_cm is None and weight_kg is None:
+    if (
+        height_cm is None
+        and weight_kg is None
+        and chest_cm is None
+        and waist_cm is None
+        and hip_cm is None
+    ):
         return None
     rows, source = await _load_effective_size_rows(db, product_id)
-    rec = recommend_size_from_rows(rows, height_cm, weight_kg)
+
+    category_name: Optional[str] = None
+    product_name: Optional[str] = None
+    available_sizes: list[str] = []
+    if product_id is not None:
+        prod = (
+            await db.execute(
+                select(Product)
+                .where(Product.id == product_id)
+                .options(
+                    selectinload(Product.category).selectinload(Category.parent),
+                    selectinload(Product.variants),
+                )
+            )
+        ).scalar_one_or_none()
+        if prod:
+            product_name = prod.name
+            if prod.category:
+                category_name = (
+                    f"{prod.category.parent.name} {prod.category.name}"
+                    if prod.category.parent
+                    else prod.category.name
+                )
+            seen_sizes: set[str] = set()
+            for v in prod.variants or []:
+                if getattr(v, "status", "ACTIVE") != "ACTIVE":
+                    continue
+                s = str(getattr(v, "size", "") or "").strip()
+                if s and s.upper() != "NONE" and s.upper() not in seen_sizes:
+                    seen_sizes.add(s.upper())
+                    available_sizes.append(s)
+
+    rec = recommend_size_from_rows(
+        rows,
+        height_cm,
+        weight_kg,
+        chest_cm=chest_cm,
+        waist_cm=waist_cm,
+        hip_cm=hip_cm,
+        selected_size=selected_size,
+        fit_pref=fit_pref,
+        product_type=product_type,
+        category_name=category_name,
+        product_name=product_name,
+        available_sizes=available_sizes or None,
+    )
     if not rec:
         return None
     return SizeAdviceResult(**rec, source=source)
@@ -475,7 +567,7 @@ async def parse_query_endpoint(
 @router.post(
     "/size-advice",
     response_model=Optional[SizeAdviceResult],
-    summary="Tư vấn chọn Size theo chiều cao & cân nặng dựa trên bảng Size sản phẩm/hệ thống",
+    summary="Tư vấn chọn Size theo chiều cao, cân nặng, BMI & 3 vòng dựa trên bảng Size",
 )
 async def size_advice_endpoint(
     payload: SizeAdviceRequest,
@@ -484,13 +576,19 @@ async def size_advice_endpoint(
     if payload.height_cm is None and payload.weight_kg is None:
         raise HTTPException(
             status_code=400,
-            detail="Vui lòng nhập ít nhất chiều cao (cm) hoặc cân nặng (kg).",
+            detail="Vui lòng nhập chiều cao (cm) và cân nặng (kg).",
         )
     return await _resolve_size_advice(
         db,
         product_id=payload.product_id,
         height_cm=payload.height_cm,
         weight_kg=payload.weight_kg,
+        chest_cm=payload.chest_cm,
+        waist_cm=payload.waist_cm,
+        hip_cm=payload.hip_cm,
+        selected_size=payload.selected_size,
+        fit_pref=payload.fit_pref,
+        product_type=payload.product_type,
     )
 
 

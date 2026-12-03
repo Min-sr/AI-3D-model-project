@@ -1,3 +1,5 @@
+import type { AvatarPosePayload, GlbConfigPayload } from '@/features/virtual-try-on/types/tryOn.types'
+
 export interface Product {
   id: number
   name: string
@@ -10,6 +12,11 @@ export interface Product {
   sizes?: string[]
   description?: string
   material?: string | null
+  glb_url?: string | null
+  glb_config?: GlbConfigPayload | null
+  avatar_pose?: AvatarPosePayload | null
+  category_gender?: 'male' | 'female' | null
+  slug?: string
   isNew?: boolean
   isBestseller?: boolean
   aiTag?: string | null

@@ -22,6 +22,18 @@ type ConfirmReturnAction =
   | { kind: 'received'; ret: OrderReturn; orderCode: string }
   | null
 
+const ALLOWED_ADMIN_NEXT_STATUSES: Record<OrderStatus, readonly OrderStatus[]> = {
+  PENDING: ['CONFIRMED', 'SHIPPING', 'COMPLETED', 'CANCELLED'],
+  CONFIRMED: ['SHIPPING', 'COMPLETED', 'CANCELLED'],
+  SHIPPING: ['COMPLETED', 'CANCELLED'],
+  COMPLETED: [],
+  CANCELLED: [],
+}
+
+function isOrderStatusOptionVisible(current: OrderStatus, target: OrderStatus): boolean {
+  return current === target || ALLOWED_ADMIN_NEXT_STATUSES[current].includes(target)
+}
+
 export function OrderManagementPage() {
   const showError = useUIStore((s) => s.showError)
   const showSuccess = useUIStore((s) => s.showSuccess)
@@ -107,6 +119,10 @@ export function OrderManagementPage() {
 
   const handleStatusChange = (order: Order, newStatus: OrderStatus) => {
     if (order.status === newStatus) return
+    if (!ALLOWED_ADMIN_NEXT_STATUSES[order.status].includes(newStatus)) {
+      showError('Trạng thái đơn hàng chỉ được chuyển một chiều tiến tới, không thể quay ngược lại trạng thái trước.')
+      return
+    }
     if (newStatus === 'CANCELLED') {
       showConfirm({
         title: 'Xác nhận hủy đơn hàng',
@@ -465,11 +481,23 @@ export function OrderManagementPage() {
                             onChange={(e) => handleStatusChange(order, e.target.value as OrderStatus)}
                             className="text-xs border border-gray-300 rounded px-2 py-1 outline-none focus:border-gray-900 bg-white disabled:opacity-50"
                           >
-                            <option value="PENDING">Chờ duyệt</option>
-                            <option value="CONFIRMED">Đã xác nhận</option>
-                            <option value="SHIPPING">Đang giao</option>
-                            <option value="COMPLETED">Hoàn thành</option>
-                            <option value="CANCELLED">Hủy đơn</option>
+                            {isOrderStatusOptionVisible(order.status, 'PENDING') && (
+                              <option value="PENDING">Chờ duyệt</option>
+                            )}
+                            {isOrderStatusOptionVisible(order.status, 'CONFIRMED') && (
+                              <option value="CONFIRMED">Đã xác nhận</option>
+                            )}
+                            {isOrderStatusOptionVisible(order.status, 'SHIPPING') && (
+                              <option value="SHIPPING">Đang giao</option>
+                            )}
+                            {isOrderStatusOptionVisible(order.status, 'COMPLETED') && (
+                              <option value="COMPLETED">Hoàn thành</option>
+                            )}
+                            {isOrderStatusOptionVisible(order.status, 'CANCELLED') && (
+                              <option value="CANCELLED">
+                                {order.status === 'CANCELLED' ? 'Đã hủy' : 'Hủy đơn'}
+                              </option>
+                            )}
                           </CustomSelect>
                         </div>
                       </td>

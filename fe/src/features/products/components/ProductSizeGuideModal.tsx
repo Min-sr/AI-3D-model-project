@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Check, Loader2, Ruler, Sparkles, X } from 'lucide-react'
 import { aiApi } from '@/features/ai-assistant/services/aiApi'
 import type {
+  AdvisorProductType,
+  FitPref,
   ProductSizeChartResponse,
   SizeAdviceResult,
+  SizeChartRow,
 } from '@/features/ai-assistant/types/ai.types'
 
 interface ProductSizeGuideModalProps {
@@ -11,8 +14,35 @@ interface ProductSizeGuideModalProps {
   onClose: () => void
   productId: number
   productName: string
+  category?: string
   availableSizes: string[]
   onSelectSize?: (size: string) => void
+}
+
+function inferGuideProductType(
+  category?: string,
+  productName?: string,
+  rows?: SizeChartRow[]
+): AdvisorProductType {
+  const text = `${category || ''} ${productName || ''}`.toLowerCase()
+  if (/(nguyên bộ|đồ bộ|set | bộ|bộ đồ|combo|pijama|pyjama)/.test(text)) {
+    return 'SET'
+  }
+  if (/(quần|quan |váy|chân váy|jean|kaki|chino|short|jogger|trouser|skirt)/.test(text)) {
+    return 'BOTTOM'
+  }
+  if (/(áo|shirt|tee|polo|hoodie|sweater|cardigan|jacket|blazer|vest)/.test(text)) {
+    return 'TOP'
+  }
+  if (rows && rows.length > 0) {
+    const hasChest = rows.some((r) => r.chest_min != null || r.chest_max != null)
+    const hasBottom = rows.some(
+      (r) => r.waist_min != null || r.waist_max != null || r.hip_min != null || r.hip_max != null
+    )
+    if (hasChest && hasBottom) return 'SET'
+    if (hasBottom && !hasChest) return 'BOTTOM'
+  }
+  return 'TOP'
 }
 
 function formatRange(
@@ -31,6 +61,7 @@ export function ProductSizeGuideModal({
   onClose,
   productId,
   productName,
+  category,
   availableSizes,
   onSelectSize,
 }: ProductSizeGuideModalProps) {
@@ -39,9 +70,20 @@ export function ProductSizeGuideModal({
 
   const [heightCm, setHeightCm] = useState('')
   const [weightKg, setWeightKg] = useState('')
+  const [chestCm, setChestCm] = useState('')
+  const [waistCm, setWaistCm] = useState('')
+  const [hipCm, setHipCm] = useState('')
+  const [fitPref, setFitPref] = useState<FitPref>('Vừa vặn')
   const [adviceState, setAdviceState] = useState<{ productId: number; result: SizeAdviceResult | null } | null>(null)
   const [advising, setAdvising] = useState(false)
   const [adviceErrorState, setAdviceErrorState] = useState<{ productId: number; message: string } | null>(null)
+
+  const inferredProductType = useMemo(
+    () => inferGuideProductType(category, productName, chart?.rows),
+    [category, productName, chart]
+  )
+  const showChestInput = inferredProductType === 'TOP' || inferredProductType === 'SET'
+  const showBottomInputs = inferredProductType === 'BOTTOM' || inferredProductType === 'SET'
 
   const advice = adviceState?.productId === productId ? adviceState.result : null
   const adviceError = adviceErrorState?.productId === productId ? adviceErrorState.message : ''
@@ -99,6 +141,22 @@ export function ProductSizeGuideModal({
       return
     }
 
+    const chest = showChestInput && chestCm.trim() ? Number(chestCm) : undefined
+    if (chest !== undefined && (Number.isNaN(chest) || chest < 50 || chest > 180)) {
+      setAdviceErrorState({ productId, message: 'Vòng ngực hợp lệ trong khoảng 50 - 180 cm.' })
+      return
+    }
+    const waist = showBottomInputs && waistCm.trim() ? Number(waistCm) : undefined
+    if (waist !== undefined && (Number.isNaN(waist) || waist < 40 || waist > 180)) {
+      setAdviceErrorState({ productId, message: 'Vòng eo hợp lệ trong khoảng 40 - 180 cm.' })
+      return
+    }
+    const hip = showBottomInputs && hipCm.trim() ? Number(hipCm) : undefined
+    if (hip !== undefined && (Number.isNaN(hip) || hip < 50 || hip > 180)) {
+      setAdviceErrorState({ productId, message: 'Vòng mông hợp lệ trong khoảng 50 - 180 cm.' })
+      return
+    }
+
     try {
       setAdvising(true)
       setAdviceErrorState(null)
@@ -106,6 +164,11 @@ export function ProductSizeGuideModal({
         product_id: productId,
         height_cm: h,
         weight_kg: w,
+        chest_cm: chest,
+        waist_cm: waist,
+        hip_cm: hip,
+        fit_pref: fitPref,
+        product_type: inferredProductType,
       })
       setAdviceState({ productId, result: res })
       if (!res) {
@@ -180,7 +243,7 @@ export function ProductSizeGuideModal({
               <span>Nhập số đo cơ thể để gợi ý Size nhanh</span>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4 sm:items-end">
               <div>
                 <label className="mb-1 block text-[11px] text-gray-600">
                   Chiều cao (cm)
@@ -211,6 +274,71 @@ export function ProductSizeGuideModal({
                 />
               </div>
 
+              <div>
+                <label className="mb-1 block text-[11px] text-gray-600">
+                  Gu mặc
+                </label>
+                <select
+                  value={fitPref}
+                  onChange={(e) => setFitPref(e.target.value as FitPref)}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-[#7f0019]"
+                >
+                  <option value="Vừa vặn">Vừa vặn</option>
+                  <option value="Thoải mái">Thoải mái</option>
+                  <option value="Rất rộng">Rất rộng</option>
+                </select>
+              </div>
+
+              {showChestInput && (
+                <div>
+                  <label className="mb-1 block text-[11px] text-gray-600">
+                    Vòng ngực (cm) <span className="text-gray-400">(tùy chọn)</span>
+                  </label>
+                  <input
+                    type="number"
+                    min={50}
+                    max={180}
+                    value={chestCm}
+                    onChange={(e) => setChestCm(e.target.value)}
+                    placeholder="VD: 88"
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs outline-none focus:border-[#7f0019]"
+                  />
+                </div>
+              )}
+
+              {showBottomInputs && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-gray-600">
+                      Vòng eo (cm) <span className="text-gray-400">(tùy chọn)</span>
+                    </label>
+                    <input
+                      type="number"
+                      min={40}
+                      max={180}
+                      value={waistCm}
+                      onChange={(e) => setWaistCm(e.target.value)}
+                      placeholder="VD: 70"
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs outline-none focus:border-[#7f0019]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-gray-600">
+                      Vòng mông (cm) <span className="text-gray-400">(tùy chọn)</span>
+                    </label>
+                    <input
+                      type="number"
+                      min={50}
+                      max={180}
+                      value={hipCm}
+                      onChange={(e) => setHipCm(e.target.value)}
+                      placeholder="VD: 92"
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs outline-none focus:border-[#7f0019]"
+                    />
+                  </div>
+                </>
+              )}
+
               <button
                 type="submit"
                 disabled={advising}
@@ -231,36 +359,65 @@ export function ProductSizeGuideModal({
             )}
 
             {advice && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5">
-                <div>
-                  <p className="text-xs font-semibold text-emerald-900">
-                    Size phù hợp: {advice.recommended_size}
-                    {advice.note ? ` — ${advice.note}` : ''}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-emerald-800">
-                    {advice.fit_reason}
-                  </p>
-                </div>
+              <div
+                className={`mt-3 space-y-2 rounded-lg border px-3.5 py-2.5 ${
+                  advice.warning_level === 'danger'
+                    ? 'border-red-200 bg-red-50'
+                    : advice.recommended_size_exists === false || advice.warning_level === 'warning'
+                      ? 'border-amber-200 bg-amber-50'
+                      : 'border-emerald-200 bg-emerald-50'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p
+                      className={`text-xs font-semibold ${
+                        advice.warning_level === 'danger'
+                          ? 'text-red-900'
+                          : advice.recommended_size_exists === false || advice.warning_level === 'warning'
+                            ? 'text-amber-900'
+                            : 'text-emerald-900'
+                      }`}
+                    >
+                      {advice.recommended_size_exists === false && advice.ideal_size
+                        ? `Size hợp nhất: ${advice.ideal_size} (SP không có) · Size gần nhất: ${advice.recommended_size}`
+                        : `Size phù hợp: ${advice.recommended_size}`}
+                      {advice.fit_status ? ` (${advice.fit_status})` : ''}
+                      {advice.note ? ` — ${advice.note}` : ''}
+                    </p>
+                    <p
+                      className={`mt-0.5 text-[11px] ${
+                        advice.warning_level === 'danger'
+                          ? 'text-red-800'
+                          : advice.recommended_size_exists === false || advice.warning_level === 'warning'
+                            ? 'text-amber-800'
+                            : 'text-emerald-800'
+                      }`}
+                    >
+                      {advice.fit_reason}
+                    </p>
+                  </div>
 
-                {canApplyRecommended && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const matched = availableSizes.find(
-                        (s) =>
-                          s.toUpperCase() ===
-                          advice.recommended_size.toUpperCase()
-                      )
-                      if (matched && onSelectSize) {
-                        onSelectSize(matched)
-                        onClose()
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-800"
-                  >
-                    <Check size={13} /> Chọn Size {advice.recommended_size}
-                  </button>
-                )}
+                  {canApplyRecommended && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const matched = availableSizes.find(
+                          (s) =>
+                            s.toUpperCase() ===
+                            advice.recommended_size.toUpperCase()
+                        )
+                        if (matched && onSelectSize) {
+                          onSelectSize(matched)
+                          onClose()
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-800"
+                    >
+                      <Check size={13} /> Chọn Size {advice.recommended_size}
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </form>

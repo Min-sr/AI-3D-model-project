@@ -26,9 +26,21 @@ import {
   isOutsideMenOrWomenCategory,
   isStandardClothingSize,
   isWithinMenOrWomenCategory,
+  resolveCategoryGender,
   resolveSizeChartMode,
   type CategoryHierarchyMeta,
 } from '../utils/productHelpers'
+import { Product3dConfigurator } from './Product3dConfigurator'
+import {
+  cloneGarmentTransform,
+  createDefaultAvatarPose,
+  detectGarmentKind,
+  getAvailable3dColors,
+  getNormalizedModelsByColor,
+  type AvatarPosePayload,
+  type GarmentSlotKey,
+  type GlbConfigPayload,
+} from '@/features/virtual-try-on/types/tryOn.types'
 import {
   adminApi,
   type SizeChartRow,
@@ -107,6 +119,42 @@ function ProductModalEditorContent({
     editData?.images?.map((img: any) => ({ name: 'Ảnh', url: img.image_url })) || []
   )
   const [glb, setGlb] = useState(() => editData?.glb_url || '')
+  const [glbConfig, setGlbConfig] = useState<GlbConfigPayload>(() => {
+    const raw = editData?.glb_config as GlbConfigPayload | null | undefined
+    const kind = detectGarmentKind(editData?.category_name || '', editData?.name || '', editData?.glb_url)
+    const fallbackTarget: GarmentSlotKey = kind === 'lower' ? 'quan' : 'ao'
+    const existingModels = getNormalizedModelsByColor(raw)
+    if (Object.keys(existingModels).length === 0 && editData?.glb_url) {
+      const firstVarColor =
+        Array.isArray(editData?.variants) && editData.variants[0]?.color
+          ? String(editData.variants[0].color).trim()
+          : 'Mặc định'
+      existingModels[firstVarColor || 'Mặc định'] = editData.glb_url
+    }
+    return {
+      target: raw?.target === 'quan' || raw?.target === 'ao' ? raw.target : fallbackTarget,
+      ao: cloneGarmentTransform(raw?.ao),
+      quan: cloneGarmentTransform(raw?.quan),
+      models_by_color: existingModels,
+      configs_by_color: raw?.configs_by_color,
+      poses_by_color: raw?.poses_by_color,
+    }
+  })
+  const [avatarPose, setAvatarPose] = useState<AvatarPosePayload>(() => {
+    const raw = editData?.avatar_pose as AvatarPosePayload | null | undefined
+    if (raw) {
+      return {
+        preset: raw.preset ?? 'custom',
+        gender: raw.gender === 'female' || raw.gender === 'male' ? raw.gender : 'male',
+        shoulder_angle: Number(raw.shoulder_angle ?? 50),
+        elbow_angle: Number(raw.elbow_angle ?? 10),
+        hip_angle: Number(raw.hip_angle ?? 0),
+      }
+    }
+    return createDefaultAvatarPose(editData?.category_gender === 'female' ? 'female' : 'male')
+  })
+  const [is3dEditorOpen, setIs3dEditorOpen] = useState(false)
+  const [saving3d, setSaving3d] = useState(false)
   const [loading, setLoading] = useState(false)
   const showError = useUIStore((s) => s.showError)
   const showSuccess = useUIStore((s) => s.showSuccess)
@@ -152,6 +200,7 @@ function ProductModalEditorContent({
   const [newTagError, setNewTagError] = useState('')
 
   const selectedCategoryMeta = resolveCategoryMetaById(flatCategories, categoryId)
+  const categoryGender = resolveCategoryGender(selectedCategoryMeta)
 
   const sizeChartMode = resolveSizeChartMode(selectedCategoryMeta)
   const shouldForceNoneSize = isOutsideMenOrWomenCategory(selectedCategoryMeta)
@@ -169,7 +218,16 @@ function ProductModalEditorContent({
   const handleCategoryChange = (nextCategoryId: string) => {
     setCategoryId(nextCategoryId)
     const nextMeta = resolveCategoryMetaById(flatCategories, nextCategoryId)
+    const nextGender = resolveCategoryGender(nextMeta)
+    if (nextGender) {
+      setAvatarPose((prev) => ({ ...prev, gender: nextGender }))
+    }
     const nextMode = resolveSizeChartMode(nextMeta)
+    if (nextMode === 'men_bottom' || nextMode === 'women_bottom') {
+      setGlbConfig((prev) => ({ ...prev, target: 'quan' }))
+    } else if (nextMode === 'men_top' || nextMode === 'women_top') {
+      setGlbConfig((prev) => ({ ...prev, target: 'ao' }))
+    }
     let nextVariants = variants
     if (isOutsideMenOrWomenCategory(nextMeta)) {
       nextVariants = variants.map((v) => ({
@@ -351,7 +409,32 @@ function ProductModalEditorContent({
     }
   }
 
-  async function uploadGlbFile(file: File | null) {
+  function handleSetColorModel(colorName: string, url: string) {
+    const cleanColor = colorName.trim() || 'Mặc định'
+    const cleanUrl = url.trim()
+    setGlbConfig((prev) => {
+      const nextModels = { ...(prev.models_by_color || {}) }
+      const existingKey = Object.keys(nextModels).find(
+        (k) => k.trim().toLowerCase() === cleanColor.toLowerCase()
+      )
+      if (existingKey && existingKey !== cleanColor) {
+        delete nextModels[existingKey]
+      }
+      if (cleanUrl) {
+        nextModels[cleanColor] = cleanUrl
+      } else {
+        delete nextModels[cleanColor]
+      }
+      const firstUrl = Object.values(nextModels).find((u) => Boolean(u?.trim())) || ''
+      setGlb(firstUrl)
+      return {
+        ...prev,
+        models_by_color: nextModels,
+      }
+    })
+  }
+
+  async function uploadGlbForColor(colorName: string, file: File | null) {
     if (!file) return
     if (!file.name.toLowerCase().endsWith('.glb')) {
       showError('Chỉ hỗ trợ tệp mô hình 3D định dạng .glb!', 'Định dạng không hỗ trợ')
@@ -364,11 +447,44 @@ function ProductModalEditorContent({
     try {
       setLoading(true)
       const url = await adminApi.uploadGlb(file)
-      setGlb(url)
+      handleSetColorModel(colorName, url)
     } catch (err: any) {
       console.error(err)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const declaredColors = Array.from(
+    new Set(variants.map((v) => (v.color || '').trim()).filter(Boolean))
+  )
+  const modelsByColor = getNormalizedModelsByColor(glbConfig)
+  const colorModels3d = getAvailable3dColors(declaredColors, glbConfig, glb)
+  const primaryGlbUrl =
+    Object.values(modelsByColor)[0] || glb.trim() || ''
+
+  async function handleQuickSave3d() {
+    if (!editData?.id) return
+    try {
+      setSaving3d(true)
+      const effectivePose: AvatarPosePayload = {
+        ...avatarPose,
+        gender: categoryGender ?? avatarPose.gender,
+      }
+      await adminApi.updateProduct3dConfig(editData.id, {
+        glb_url: primaryGlbUrl || null,
+        glb_config: primaryGlbUrl ? glbConfig : null,
+        avatar_pose: primaryGlbUrl ? effectivePose : null,
+      })
+      if (onSuccess) onSuccess()
+      showSuccess('Đã lưu cấu hình 3D cho sản phẩm!')
+    } catch (err: any) {
+      showError(
+        err?.response?.data?.detail || 'Không thể lưu cấu hình 3D lúc này.',
+        'Lưu 3D thất bại'
+      )
+    } finally {
+      setSaving3d(false)
     }
   }
 
@@ -487,6 +603,29 @@ function ProductModalEditorContent({
               r.hip_max != null
           )
 
+    for (const r of effectiveSizeRows) {
+      if (r.weight_min != null && r.weight_max != null && r.weight_max <= r.weight_min) {
+        return showError(
+          `Bảng Size (${r.size}): Cân nặng tối đa (${r.weight_max}kg) phải lớn hơn cân nặng tối thiểu (${r.weight_min}kg).`
+        )
+      }
+    }
+    if (effectiveSizeRows.length >= 2) {
+      const wMids = effectiveSizeRows
+        .map((r) => {
+          if (r.weight_min == null && r.weight_max == null) return null
+          const lo = r.weight_min ?? r.weight_max!
+          const hi = r.weight_max ?? r.weight_min!
+          return (lo + hi) / 2
+        })
+        .filter((v): v is number => v !== null)
+      if (wMids.length >= 2 && wMids[wMids.length - 1] <= wMids[0]) {
+        return showError(
+          'Bảng Size không hợp lệ: Cân nặng trung bình của size lớn nhất phải lớn hơn size nhỏ nhất.'
+        )
+      }
+    }
+
     try {
       setLoading(true)
       const toIsoOrNull = (val: string) => (val ? new Date(val).toISOString() : null)
@@ -497,7 +636,11 @@ function ProductModalEditorContent({
         slug: editData?.slug || toSlug(name),
         price: Number(price),
         material: material,
-        glb_url: glb.trim() || null,
+        glb_url: primaryGlbUrl || null,
+        glb_config: primaryGlbUrl ? glbConfig : null,
+        avatar_pose: primaryGlbUrl
+          ? { ...avatarPose, gender: categoryGender ?? avatarPose.gender }
+          : null,
         description: content || 'Đang cập nhật',
         status: status,
         is_new: isNew,
@@ -577,7 +720,7 @@ function ProductModalEditorContent({
         description="Thông tin sản phẩm"
         size="lg"
         onSubmit={handleFormSubmit}
-        disableClose={loading}
+        disableClose={loading || is3dEditorOpen}
         tabs={
           <div className="flex flex-wrap gap-1">
             {tabs.map((t) => (
@@ -810,10 +953,13 @@ function ProductModalEditorContent({
               <ProductImageUploader
                 images={images}
                 setImages={setImages}
-                glb={glb}
-                setGlb={setGlb}
+                colors={declaredColors}
+                modelsByColor={modelsByColor}
+                onSetColorModel={handleSetColorModel}
                 onUpload={upload}
-                onUploadGlb={uploadGlbFile}
+                onUploadGlbForColor={uploadGlbForColor}
+                onOpen3dConfigurator={() => setIs3dEditorOpen(true)}
+                uploading={loading}
               />
             )}
 
@@ -918,6 +1064,22 @@ function ProductModalEditorContent({
           )}
         </div>
       </AdminModal>
+
+      <Product3dConfigurator
+        open={is3dEditorOpen}
+        onClose={() => setIs3dEditorOpen(false)}
+        colorModels={colorModels3d}
+        productName={name}
+        categoryLabel={categoryLabel}
+        categoryGender={categoryGender}
+        glbConfig={glbConfig}
+        setGlbConfig={setGlbConfig}
+        avatarPose={avatarPose}
+        setAvatarPose={setAvatarPose}
+        canQuickSave={Boolean(editData?.id)}
+        saving3d={saving3d}
+        onQuickSave3d={handleQuickSave3d}
+      />
     </>
   )
 }

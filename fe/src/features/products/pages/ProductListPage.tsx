@@ -39,7 +39,9 @@ export function ProductListPage() {
         ? 'new'
         : filterType === 'sale' || slug === 'sale'
           ? 'sale'
-          : undefined
+          : filterType === 'best_sellers' || slug === 'best-sellers'
+            ? 'best_sellers'
+            : undefined
 
     Promise.all([
       apiClient.get('/categories/'),
@@ -149,15 +151,19 @@ export function ProductListPage() {
 
   const pageTitle = searchQuery
     ? `KẾT QUẢ TÌM KIẾM: "${searchQuery}"`
-    : filterType === 'new' || slug === 'new-arrivals'
-      ? 'HÀNG MỚI VỀ'
-      : filterType === 'sale' || slug === 'sale'
-        ? 'KHUYẾN MÃI'
-        : currentCategoryName
-          ? currentCategoryName.toUpperCase()
-          : slug && slug !== 'all'
-            ? slug.toUpperCase()
-            : 'TẤT CẢ SẢN PHẨM'
+    : filterType === 'best_sellers' || slug === 'best-sellers'
+      ? currentCategoryName
+        ? `${currentCategoryName.toUpperCase()} · BÁN CHẠY NHẤT`
+        : 'BÁN CHẠY NHẤT (30 NGÀY)'
+      : filterType === 'new' || slug === 'new-arrivals'
+        ? 'HÀNG MỚI VỀ'
+        : filterType === 'sale' || slug === 'sale'
+          ? 'KHUYẾN MÃI'
+          : currentCategoryName
+            ? currentCategoryName.toUpperCase()
+            : slug && slug !== 'all'
+              ? slug.toUpperCase()
+              : 'TẤT CẢ SẢN PHẨM'
 
   return (
     <div className="max-w-[1240px] mx-auto px-5 py-10 flex flex-col md:flex-row gap-10">

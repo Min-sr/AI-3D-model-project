@@ -1,5 +1,7 @@
 # backend/app/api/v1/endpoints/products.py
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import re
+import unicodedata
 import uuid
 from typing import Callable, List, Literal, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile, File, HTTPException, status
@@ -9,9 +11,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db, get_current_active_admin
+from app.models.order import Order, OrderItem
 from app.models.product import Product, ProductImage, ProductVariant, Category
 from app.models.user import User
-from app.schemas.product import ProductResponse, ProductCreate
+from app.schemas.product import ProductResponse, ProductCreate, Product3dConfigUpdate
 from app.services.ai_sync_service import schedule_product_embedding_sync
 from app.services.cloudinary_service import upload_media_to_cloudinary
 
@@ -101,14 +104,98 @@ async def _upload_media_endpoint(
 
 
 # ============================================================
-# HELPER: build category_name từ category đã load sẵn parent
+# HELPER: build category_name & category_gender từ cây Category
 # ============================================================
+def _normalize_ascii_tokens(text: str | None) -> set[str]:
+    if not text:
+        return set()
+    decomposed = unicodedata.normalize("NFD", text)
+    stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    ascii_text = stripped.replace("đ", "d").replace("Đ", "d").lower()
+    return {tok for tok in re.split(r"[\s\-_/,]+", ascii_text) if tok}
+
+
+def _infer_gender_from_category(category: Category | None) -> Literal["male", "female"] | None:
+    """Đi ngược lên cây danh mục cha: danh mục con của Nữ -> female, của Nam -> male."""
+    cur = category
+    seen: set[int] = set()
+    while cur is not None and cur.id not in seen:
+        seen.add(cur.id)
+        tokens = _normalize_ascii_tokens(cur.name) | _normalize_ascii_tokens(cur.slug)
+        if tokens & {"nu", "women", "woman", "female"}:
+            return "female"
+        if tokens & {"nam", "men", "man", "male"}:
+            return "male"
+        cur = cur.__dict__.get("parent")
+    return None
+
+
 def _build_category_name(category: Category | None) -> str | None:
     if not category:
         return None
     if category.parent:
         return f"{category.parent.name} - {category.name}"
     return category.name
+
+
+def _attach_category_meta(product: Product) -> None:
+    product.category_name = _build_category_name(product.category)
+    product.category_gender = _infer_gender_from_category(product.category)
+
+
+async def _resolve_gender_by_category_id(
+    db: AsyncSession, category_id: int | None
+) -> Literal["male", "female"] | None:
+    if category_id is None:
+        return None
+    all_cats = (await db.execute(select(Category))).scalars().all()
+    by_id = {c.id: c for c in all_cats}
+    cur = by_id.get(category_id)
+    seen: set[int] = set()
+    while cur is not None and cur.id not in seen:
+        seen.add(cur.id)
+        tokens = _normalize_ascii_tokens(cur.name) | _normalize_ascii_tokens(cur.slug)
+        if tokens & {"nu", "women", "woman", "female"}:
+            return "female"
+        if tokens & {"nam", "men", "man", "male"}:
+            return "male"
+        cur = by_id.get(cur.parent_id) if cur.parent_id is not None else None
+    return None
+
+
+def _normalize_3d_fields(
+    glb_url: str | None,
+    glb_config: dict | None,
+    avatar_pose: dict | None,
+    cat_gender: Literal["male", "female"] | None,
+) -> tuple[str | None, dict | None, dict | None]:
+    """Chuẩn hóa models_by_color, tự đồng bộ glb_url và ép giới tính Avatar theo danh mục."""
+    clean_url = (glb_url or "").strip() or None
+    cfg = dict(glb_config) if isinstance(glb_config, dict) else None
+    pose = dict(avatar_pose) if isinstance(avatar_pose, dict) else None
+
+    if cfg is not None and isinstance(cfg.get("models_by_color"), dict):
+        cleaned_models = {
+            str(k).strip(): str(v).strip()
+            for k, v in cfg["models_by_color"].items()
+            if str(k).strip() and str(v or "").strip()
+        }
+        cfg["models_by_color"] = cleaned_models
+        if cleaned_models and (not clean_url or clean_url not in cleaned_models.values()):
+            clean_url = next(iter(cleaned_models.values()))
+        elif not cleaned_models and glb_url is not None and not clean_url:
+            clean_url = None
+
+    if cat_gender is not None:
+        if pose is not None:
+            pose["gender"] = cat_gender
+        if cfg is not None and isinstance(cfg.get("poses_by_color"), dict):
+            cfg["poses_by_color"] = {
+                k: ({**v, "gender": cat_gender} if isinstance(v, dict) else v)
+                for k, v in cfg["poses_by_color"].items()
+            }
+
+    return clean_url, cfg, pose
 
 
 # ============================================================
@@ -119,7 +206,11 @@ async def get_products(
     db: AsyncSession = Depends(get_db),
     category_id: Optional[int] = Query(None, description="Lọc theo ID danh mục"),
     is_sale: Optional[bool] = Query(None, description="Chỉ lấy sản phẩm đang giảm giá"),
-    filter_type: Optional[Literal["new", "sale"]] = Query(None, alias="filter", description="Lọc nhanh hàng mới (new) hoặc giảm giá (sale)"),
+    filter_type: Optional[Literal["new", "sale", "best_sellers"]] = Query(
+        None,
+        alias="filter",
+        description="Lọc nhanh hàng mới (new), giảm giá (sale) hoặc bán chạy 30 ngày (best_sellers)",
+    ),
     keyword: Optional[str] = Query(None, description="Tìm kiếm theo tên, mô tả hoặc chất liệu"),
     skip: int = Query(0, ge=0, description="Số lượng bỏ qua (để phân trang)"),
     limit: int = Query(100, ge=1, le=200, description="Số lượng lấy ra (để phân trang)"),
@@ -131,11 +222,12 @@ async def get_products(
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
-            # Load category + parent category trong 1 query duy nhất (fix N+1)
-            selectinload(Product.category).selectinload(Category.parent),
+            # Load category + parent + grandparent trong 1 query duy nhất (fix N+1)
+            selectinload(Product.category).selectinload(Category.parent).selectinload(Category.parent),
         )
     )
 
+    sold_sub = None
     if category_id is not None:
         stmt = stmt.where(Product.category_id == category_id)
     if is_sale is not None:
@@ -153,6 +245,23 @@ async def get_products(
             or_(Product.sale_from.is_(None), Product.sale_from <= now),
             or_(Product.sale_to.is_(None), Product.sale_to >= now),
         )
+    elif filter_type == "best_sellers":
+        cutoff = now - timedelta(days=30)
+        sold_sub = (
+            select(
+                OrderItem.product_id.label("product_id"),
+                func.sum(OrderItem.quantity).label("sold_qty"),
+            )
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(
+                Order.status == "COMPLETED",
+                Order.created_at >= cutoff,
+                OrderItem.product_id.is_not(None),
+            )
+            .group_by(OrderItem.product_id)
+            .subquery()
+        )
+        stmt = stmt.join(sold_sub, sold_sub.c.product_id == Product.id)
     if keyword and keyword.strip():
         kw = f"%{keyword.strip().lower()}%"
         stmt = stmt.where(
@@ -163,7 +272,9 @@ async def get_products(
             )
         )
 
-    if filter_type == "sale":
+    if filter_type == "best_sellers" and sold_sub is not None:
+        stmt = stmt.order_by(sold_sub.c.sold_qty.desc(), Product.created_at.desc())
+    elif filter_type == "sale":
         stmt = stmt.order_by(Product.discount_percent.desc(), Product.created_at.desc())
     else:
         stmt = stmt.order_by(Product.created_at.desc())
@@ -174,7 +285,7 @@ async def get_products(
 
     # Không còn query phụ trong loop
     for p in products:
-        p.category_name = _build_category_name(p.category)
+        _attach_category_meta(p)
 
     return products
 
@@ -194,7 +305,7 @@ async def get_all_products_admin(
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
-            selectinload(Product.category).selectinload(Category.parent),
+            selectinload(Product.category).selectinload(Category.parent).selectinload(Category.parent),
         )
         .order_by(Product.created_at.desc())
     )
@@ -202,7 +313,7 @@ async def get_all_products_admin(
     products = result.scalars().all()
 
     for p in products:
-        p.category_name = _build_category_name(p.category)
+        _attach_category_meta(p)
 
     return products
 
@@ -220,14 +331,14 @@ async def get_product_detail_admin(
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
-            selectinload(Product.category).selectinload(Category.parent),
+            selectinload(Product.category).selectinload(Category.parent).selectinload(Category.parent),
         )
     )
     product = (await db.execute(stmt)).scalar_one_or_none()
     if not product:
         raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
 
-    product.category_name = _build_category_name(product.category)
+    _attach_category_meta(product)
     return product
 
 
@@ -243,14 +354,14 @@ async def get_product_detail(product_id: int, db: AsyncSession = Depends(get_db)
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
-            selectinload(Product.category).selectinload(Category.parent),
+            selectinload(Product.category).selectinload(Category.parent).selectinload(Category.parent),
         )
     )
     product = (await db.execute(stmt)).scalar_one_or_none()
     if not product:
         raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
 
-    product.category_name = _build_category_name(product.category)
+    _attach_category_meta(product)
     return product
 
 
@@ -394,6 +505,14 @@ async def create_product(
 ):
     _validate_product_input(product_in)
     await _validate_product_category(db, product_in)
+    cat_gender = await _resolve_gender_by_category_id(db, product_in.category_id)
+
+    resolved_glb_url, resolved_glb_config, resolved_avatar_pose = _normalize_3d_fields(
+        product_in.glb_url,
+        product_in.glb_config.model_dump() if product_in.glb_config is not None else None,
+        product_in.avatar_pose.model_dump() if product_in.avatar_pose is not None else None,
+        cat_gender,
+    )
 
     # 3. Tạo sản phẩm (bọc cả flush và commit trong try/except để bắt trùng slug/SKU ngay lúc flush)
     new_product = Product(
@@ -406,7 +525,9 @@ async def create_product(
         is_sale=product_in.is_sale,
         discount_percent=product_in.discount_percent,
         material=product_in.material,
-        glb_url=product_in.glb_url,
+        glb_url=resolved_glb_url,
+        glb_config=resolved_glb_config,
+        avatar_pose=resolved_avatar_pose,
         status=product_in.status,
         new_from=product_in.new_from,
         new_to=product_in.new_to,
@@ -452,12 +573,12 @@ async def create_product(
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
-            selectinload(Product.category).selectinload(Category.parent),
+            selectinload(Product.category).selectinload(Category.parent).selectinload(Category.parent),
         )
     )
     result = await db.execute(stmt)
     product = result.scalars().first()
-    product.category_name = _build_category_name(product.category)
+    _attach_category_meta(product)
     background_tasks.add_task(schedule_product_embedding_sync, product.id)
     return product
 
@@ -497,7 +618,24 @@ async def update_product(
     product.price = product_in.price
     product.category_id = product_in.category_id
     product.material = product_in.material
-    product.glb_url = product_in.glb_url
+    cat_gender = await _resolve_gender_by_category_id(db, product_in.category_id)
+    next_url_raw = product_in.glb_url
+    next_cfg_raw = (
+        product_in.glb_config.model_dump()
+        if "glb_config" in product_in.model_fields_set and product_in.glb_config is not None
+        else (None if "glb_config" in product_in.model_fields_set else product.glb_config)
+    )
+    next_pose_raw = (
+        product_in.avatar_pose.model_dump()
+        if "avatar_pose" in product_in.model_fields_set and product_in.avatar_pose is not None
+        else (None if "avatar_pose" in product_in.model_fields_set else product.avatar_pose)
+    )
+    norm_url, norm_cfg, norm_pose = _normalize_3d_fields(
+        next_url_raw, next_cfg_raw, next_pose_raw, cat_gender
+    )
+    product.glb_url = norm_url
+    product.glb_config = norm_cfg
+    product.avatar_pose = norm_pose
     product.description = product_in.description
     product.status = product_in.status
     product.is_new = product_in.is_new
@@ -592,11 +730,11 @@ async def update_product(
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
-            selectinload(Product.category).selectinload(Category.parent),
+            selectinload(Product.category).selectinload(Category.parent).selectinload(Category.parent),
         )
     )
     product = (await db.execute(stmt)).scalars().first()
-    product.category_name = _build_category_name(product.category)
+    _attach_category_meta(product)
 
     new_semantic_state = (
         product.name,
@@ -609,6 +747,57 @@ async def update_product(
         background_tasks.add_task(schedule_product_embedding_sync, product.id)
 
     return product
+
+
+@router.put(
+    "/{product_id}/3d-config",
+    response_model=ProductResponse,
+    summary="[Admin] Lưu cấu hình căn chỉnh mô hình 3D (glb_config & avatar_pose)",
+)
+async def update_product_3d_config(
+    product_id: int,
+    payload: Product3dConfigUpdate,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_active_admin),
+):
+    stmt = select(Product).where(Product.id == product_id)
+    product = (await db.execute(stmt)).scalar_one_or_none()
+    if not product:
+        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
+
+    fields_set = payload.model_fields_set
+    next_url_raw = (payload.glb_url or "").strip() or None if "glb_url" in fields_set else product.glb_url
+    next_cfg_raw = (
+        payload.glb_config.model_dump() if payload.glb_config is not None else None
+    ) if "glb_config" in fields_set else product.glb_config
+    next_pose_raw = (
+        payload.avatar_pose.model_dump() if payload.avatar_pose is not None else None
+    ) if "avatar_pose" in fields_set else product.avatar_pose
+
+    cat_gender = await _resolve_gender_by_category_id(db, product.category_id)
+    norm_url, norm_cfg, norm_pose = _normalize_3d_fields(
+        next_url_raw, next_cfg_raw, next_pose_raw, cat_gender
+    )
+    product.glb_url = norm_url
+    product.glb_config = norm_cfg
+    product.avatar_pose = norm_pose
+
+    await db.commit()
+
+    refreshed = (
+        await db.execute(
+            select(Product)
+            .where(Product.id == product_id)
+            .options(
+                selectinload(Product.images),
+                selectinload(Product.variants),
+                selectinload(Product.category).selectinload(Category.parent).selectinload(Category.parent),
+            )
+        )
+    ).scalars().first()
+    assert refreshed is not None
+    _attach_category_meta(refreshed)
+    return refreshed
 
 
 # ============================================================

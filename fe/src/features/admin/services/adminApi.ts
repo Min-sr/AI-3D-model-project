@@ -1,5 +1,6 @@
 // fe/src/features/admin/services/adminApi.ts
 import apiClient from '@/services/apiClient'
+import type { AvatarPosePayload, GlbConfigPayload } from '@/features/virtual-try-on/types/tryOn.types'
 import type { Order, OrderReturn, OrderStatus } from '@/features/orders/types/order.types'
 
 export interface RecentOrderSummary {
@@ -710,6 +711,25 @@ export const adminApi = {
 
   sendNewsletter: async (payload: NewsletterSendPayload): Promise<NewsletterSendResponse> => {
     const res = await apiClient.post<NewsletterSendResponse>('/newsletter/send', payload)
+    return res.data
+  },
+
+  getAdminProductsFor3d: async (): Promise<any[]> => {
+    const res = await apiClient.get<any[]>('/products/', {
+      params: { limit: 200, include_inactive: true },
+    })
+    return res.data || []
+  },
+
+  updateProduct3dConfig: async (
+    productId: number,
+    payload: {
+      glb_url?: string | null
+      glb_config?: GlbConfigPayload | null
+      avatar_pose?: AvatarPosePayload | null
+    }
+  ): Promise<any> => {
+    const res = await apiClient.put(`/products/${productId}/3d-config`, payload)
     return res.data
   },
 }

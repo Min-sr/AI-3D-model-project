@@ -23,6 +23,7 @@ export function mapApiProduct(p: any): Product {
   return {
     id: p.id,
     name: p.name,
+    slug: p.slug,
     price: finalPrice,
     originalPrice: isSaleActive ? Number(p.price) : undefined,
     image: imageUrls[0] || '',
@@ -30,6 +31,10 @@ export function mapApiProduct(p: any): Product {
     category: p.category_name || '',
     description: p.description || '',
     material: p.material ?? null,
+    glb_url: p.glb_url ?? null,
+    glb_config: p.glb_config ?? null,
+    avatar_pose: p.avatar_pose ?? null,
+    category_gender: p.category_gender ?? null,
     sizes: Array.from(new Set(variants.map((v: any) => v.size).filter(Boolean))) as string[],
     colors: Array.from(new Set(variants.map((v: any) => v.color).filter(Boolean))) as string[],
     variants,

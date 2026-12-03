@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { AlertTriangle, Clock, RotateCcw, Truck, XCircle } from 'lucide-react'
 import { formatVnd } from '@/utils/format'
+import { extractApiErrorMessage } from '@/services/apiClient'
 import { useUIStore } from '@/stores/uiStore'
 import { CustomSelect } from '@/components/ui/CustomSelect'
 import { CustomDateInput } from '@/components/ui/CustomDateInput'
@@ -43,9 +44,41 @@ export function OrderReturnSection(props: OrderReturnSectionProps) {
   return <OrderReturnSectionInner key={resetKey} {...props} />
 }
 
+function computeDefaultSchedule(
+  approvedAt?: string | null,
+  deadlineAt?: string | null
+): { date: string; slot: string } {
+  const now = new Date()
+  const today = toLocalDateStr(now.toISOString())
+  const approvedDate = toLocalDateStr(approvedAt)
+  let base = approvedDate && approvedDate > today ? approvedDate : today
+  let slot = TIME_SLOTS[0]
+
+  if (base === today) {
+    const mins = now.getHours() * 60 + now.getMinutes()
+    if (mins < 12 * 60) {
+      slot = TIME_SLOTS[0]
+    } else if (mins < 17 * 60 + 30) {
+      slot = TIME_SLOTS[1]
+    } else if (mins < 20 * 60 + 30) {
+      slot = TIME_SLOTS[2]
+    } else {
+      const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000)
+      const tomorrowStr = toLocalDateStr(tomorrow.toISOString())
+      const maxStr = toLocalDateStr(deadlineAt)
+      if (!maxStr || tomorrowStr <= maxStr) {
+        base = tomorrowStr
+      }
+      slot = TIME_SLOTS[0]
+    }
+  }
+  return { date: base, slot }
+}
+
 function OrderReturnSectionInner({ order, onReloadOrder }: OrderReturnSectionProps) {
   const { showModal, closeModal } = useUIStore()
   const ret: OrderReturn | null = order.return_request ?? null
+  const defaultSchedule = computeDefaultSchedule(ret?.approved_at, ret?.pickup_deadline_at)
 
   const [requestOpen, setRequestOpen] = useState(false)
   const [reason, setReason] = useState('')
@@ -55,9 +88,9 @@ function OrderReturnSectionInner({ order, onReloadOrder }: OrderReturnSectionPro
   const [pickupAddress, setPickupAddress] = useState(
     () => ret?.pickup_address || order.shipping_address || ''
   )
-  const [pickupDate, setPickupDate] = useState(() => ret?.pickup_date || '')
+  const [pickupDate, setPickupDate] = useState(() => ret?.pickup_date || defaultSchedule.date)
   const [pickupTimeSlot, setPickupTimeSlot] = useState(
-    () => ret?.pickup_time_slot || TIME_SLOTS[0]
+    () => ret?.pickup_time_slot || defaultSchedule.slot
   )
   const [submitting, setSubmitting] = useState(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -99,11 +132,11 @@ function OrderReturnSectionInner({ order, onReloadOrder }: OrderReturnSectionPro
         title: 'Đã gửi yêu cầu',
         message: 'Yêu cầu hoàn hàng của bạn đã được gửi đến cửa hàng để xét duyệt.',
       })
-    } catch (err: any) {
+    } catch (err: unknown) {
       showModal({
         type: 'error',
         title: 'Không thể gửi yêu cầu',
-        message: err?.response?.data?.detail || 'Lỗi khi gửi yêu cầu hoàn hàng.',
+        message: extractApiErrorMessage(err, 'Lỗi khi gửi yêu cầu hoàn hàng.'),
       })
     } finally {
       setSubmitting(false)
@@ -113,15 +146,70 @@ function OrderReturnSectionInner({ order, onReloadOrder }: OrderReturnSectionPro
   const handleScheduleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!ret) return
+
+    const trimmedAddress = pickupAddress.trim()
+    const trimmedBankName = bankName.trim()
+    const trimmedBankAccount = bankAccountNumber.trim()
+    const trimmedBankHolder = bankAccountHolder.trim()
+
+    if (trimmedAddress.length < 5) {
+      showModal({
+        type: 'error',
+        title: 'Thiếu địa chỉ lấy hàng',
+        message: 'Vui lòng nhập địa chỉ shipper đến lấy hàng đầy đủ (tối thiểu 5 ký tự).',
+      })
+      return
+    }
+    if (!pickupDate || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate)) {
+      showModal({
+        type: 'error',
+        title: 'Chưa chọn ngày lấy hàng',
+        message: 'Vui lòng chọn ngày shipper đến lấy hàng hợp lệ trong hạn 168 giờ.',
+      })
+      return
+    }
+    if (!pickupTimeSlot.trim()) {
+      showModal({
+        type: 'error',
+        title: 'Chưa chọn khung giờ',
+        message: 'Vui lòng chọn khung giờ shipper đến lấy hàng.',
+      })
+      return
+    }
+    if (trimmedBankName.length < 2) {
+      showModal({
+        type: 'error',
+        title: 'Thiếu tên ngân hàng',
+        message: 'Vui lòng nhập tên ngân hàng nhận hoàn tiền (tối thiểu 2 ký tự).',
+      })
+      return
+    }
+    if (trimmedBankAccount.length < 4) {
+      showModal({
+        type: 'error',
+        title: 'Số tài khoản chưa hợp lệ',
+        message: 'Vui lòng nhập số tài khoản nhận hoàn tiền (tối thiểu 4 ký tự).',
+      })
+      return
+    }
+    if (trimmedBankHolder.length < 2) {
+      showModal({
+        type: 'error',
+        title: 'Thiếu tên chủ tài khoản',
+        message: 'Vui lòng nhập tên chủ tài khoản ngân hàng (tối thiểu 2 ký tự).',
+      })
+      return
+    }
+
     setSubmitting(true)
     try {
       await orderApi.scheduleReturnPickup(ret.id, {
-        pickup_address: pickupAddress.trim(),
+        pickup_address: trimmedAddress,
         pickup_date: pickupDate,
         pickup_time_slot: pickupTimeSlot,
-        bank_name: bankName.trim(),
-        bank_account_number: bankAccountNumber.trim(),
-        bank_account_holder: bankAccountHolder.trim(),
+        bank_name: trimmedBankName,
+        bank_account_number: trimmedBankAccount,
+        bank_account_holder: trimmedBankHolder,
       })
       await onReloadOrder()
       showModal({
@@ -129,12 +217,14 @@ function OrderReturnSectionInner({ order, onReloadOrder }: OrderReturnSectionPro
         title: 'Đã cập nhật lịch lấy hàng',
         message: 'Thông tin địa chỉ lấy hàng và tài khoản nhận hoàn tiền đã được lưu.',
       })
-    } catch (err: any) {
+    } catch (err: unknown) {
       showModal({
         type: 'error',
         title: 'Không thể lưu lịch lấy hàng',
-        message:
-          err?.response?.data?.detail || 'Vui lòng kiểm tra lại ngày giờ lấy hàng trong hạn 168 giờ.',
+        message: extractApiErrorMessage(
+          err,
+          'Vui lòng kiểm tra lại ngày giờ lấy hàng trong hạn 168 giờ.'
+        ),
       })
     } finally {
       setSubmitting(false)
@@ -159,11 +249,11 @@ function OrderReturnSectionInner({ order, onReloadOrder }: OrderReturnSectionPro
             title: 'Đã hủy yêu cầu',
             message: 'Yêu cầu hoàn hàng đã được hủy theo yêu cầu của bạn.',
           })
-        } catch (err: any) {
+        } catch (err: unknown) {
           showModal({
             type: 'error',
             title: 'Không thể hủy',
-            message: err?.response?.data?.detail || 'Không thể hủy yêu cầu hoàn hàng.',
+            message: extractApiErrorMessage(err, 'Không thể hủy yêu cầu hoàn hàng.'),
           })
         }
       },

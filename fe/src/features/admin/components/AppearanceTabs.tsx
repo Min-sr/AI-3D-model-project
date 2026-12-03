@@ -17,7 +17,7 @@ import {
 } from '../services/adminApi'
 
 const BLOCK_KIND_OPTIONS: { value: HomeBlockKind; label: string; defaultLink: string; defaultCta: string }[] = [
-  { value: 'best_sellers_30d', label: 'Bán chạy nhất (30 ngày, đơn Hoàn thành)', defaultLink: '/products', defaultCta: 'Tất cả' },
+  { value: 'best_sellers_30d', label: 'Bán chạy nhất (30 ngày, đơn Hoàn thành)', defaultLink: '/products?filter=best_sellers', defaultCta: 'Tất cả' },
   { value: 'new_arrivals', label: 'Hàng mới về (10 SP mới nhất)', defaultLink: '/products?filter=new', defaultCta: 'Xem thêm' },
   { value: 'top_sales', label: 'Sale (10 SP giảm giá nhiều nhất)', defaultLink: '/products?filter=sale', defaultCta: 'Xem thêm' },
   { value: 'subcategory_best', label: 'Danh mục con bán chạy (Nữ - Áo, Nữ - Quần...)', defaultLink: '/category/nu-ao', defaultCta: 'Xem tất cả' },
@@ -27,6 +27,7 @@ const BLOCK_KIND_OPTIONS: { value: HomeBlockKind; label: string; defaultLink: st
 const SYSTEM_ROUTES = [
   { label: 'Tài khoản của tôi (/account)', value: '/account' },
   { label: 'Theo dõi đơn hàng (/orders)', value: '/orders' },
+  { label: 'Bán chạy nhất (/products?filter=best_sellers)', value: '/products?filter=best_sellers' },
   { label: 'Hàng mới về (/products?filter=new)', value: '/products?filter=new' },
   { label: 'Ưu đãi Sale (/products?filter=sale)', value: '/products?filter=sale' },
   { label: 'Tất cả sản phẩm (/products)', value: '/products' },
@@ -630,7 +631,9 @@ export function HomeBlocksTab({
                         updateBlock(idx, {
                           category_slug: slug || undefined,
                           title: cat ? `Bán chạy nhất · ${cat.name}` : 'Bán chạy nhất (30 ngày)',
-                          cta_link: slug ? `/category/${slug}` : '/products',
+                          cta_link: slug
+                            ? `/category/${slug}?filter=best_sellers`
+                            : '/products?filter=best_sellers',
                         })
                       } else {
                         updateBlock(idx, {

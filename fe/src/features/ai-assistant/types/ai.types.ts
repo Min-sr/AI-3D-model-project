@@ -20,12 +20,44 @@ export interface ProductSizeChartResponse {
   rows: SizeChartRow[]
 }
 
+export type FitPref = 'Vừa vặn' | 'Thoải mái' | 'Rất rộng'
+export type AdvisorProductType = 'TOP' | 'BOTTOM' | 'SET'
+
+export interface SizeEvaluationItem {
+  size: string
+  fit_level: 'fit' | 'tight' | 'loose'
+  fit_status: string
+  message: string
+}
+
 export interface SizeAdviceResult {
   recommended_size: string
+  ideal_size?: string | null
+  recommended_size_exists?: boolean
+  available_sizes?: string[]
   note?: string | null
   fit_reason: string
+  fit_status?: string
+  fit_level?: 'fit' | 'tight' | 'loose'
+  message?: string | null
+  bmi?: number | null
+  bmi_category?: string | null
+  warning?: string | null
+  warning_level?: 'none' | 'warning' | 'danger'
+  needs_direct_try?: boolean
+  product_type?: AdvisorProductType | null
+  fit_pref?: string | null
+  size_ao?: string | null
+  size_quan?: string | null
+  b_chuan?: number | null
+  e_chuan?: number | null
+  p_chuan?: number | null
   height_cm?: number | null
   weight_kg?: number | null
+  chest_cm?: number | null
+  waist_cm?: number | null
+  hip_cm?: number | null
+  size_fits?: Record<string, SizeEvaluationItem>
   source: 'product' | 'default'
 }
 

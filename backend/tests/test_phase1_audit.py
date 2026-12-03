@@ -493,6 +493,63 @@ class Phase1AuditTests(unittest.IsolatedAsyncioTestCase):
                     )
                 self.assertEqual(ctx.exception.status_code, 400)
 
+    async def test_c1_block_backward_transitions(self) -> None:
+        admin = await self._create_user(role="admin")
+        customer = await self._create_user(role="customer")
+        order = Order(
+            order_code=f"ORD-1WAY-{self.suffix}",
+            user_id=customer.id,
+            receiver_name="Test 1Way",
+            phone="0900000001",
+            shipping_address="HCM",
+            total_amount=200_000,
+            payment_method="COD",
+            payment_status="UNPAID",
+            status="PENDING",
+        )
+        self.db.add(order)
+        await self.db.commit()
+
+        # Tiến 1 chiều: PENDING -> CONFIRMED hợp lệ
+        updated = await admin_update_order_status(
+            order.id,
+            OrderStatusUpdate(status="CONFIRMED"),
+            admin,
+            self.db,
+        )
+        self.assertEqual(updated.status, "CONFIRMED")
+
+        # Không thể quay ngược CONFIRMED -> PENDING
+        with self.assertRaises(HTTPException) as ctx_conf:
+            await admin_update_order_status(
+                order.id,
+                OrderStatusUpdate(status="PENDING"),
+                admin,
+                self.db,
+            )
+        self.assertEqual(ctx_conf.exception.status_code, 400)
+
+        # Tiến 1 chiều: CONFIRMED -> SHIPPING hợp lệ
+        updated = await admin_update_order_status(
+            order.id,
+            OrderStatusUpdate(status="SHIPPING"),
+            admin,
+            self.db,
+        )
+        self.assertEqual(updated.status, "SHIPPING")
+
+        # Không thể quay ngược SHIPPING -> CONFIRMED hoặc PENDING
+        for back_st in ("PENDING", "CONFIRMED"):
+            with self.subTest(back_status=back_st):
+                with self.assertRaises(HTTPException) as ctx_ship:
+                    await admin_update_order_status(
+                        order.id,
+                        OrderStatusUpdate(status=back_st),
+                        admin,
+                        self.db,
+                    )
+                self.assertEqual(ctx_ship.exception.status_code, 400)
+
     async def test_c2_block_past_pickup_date_and_slot(self) -> None:
         customer = await self._create_user(role="customer")
         order = Order(

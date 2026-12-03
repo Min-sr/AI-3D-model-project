@@ -1,11 +1,16 @@
 // src/features/products/pages/ProductDetailPage.tsx
 import { useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
-import { Minus, Plus, Ruler, ShoppingBag } from 'lucide-react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Box, Minus, Plus, Ruler, ShoppingBag } from 'lucide-react'
 import { fetchProductById } from '@/features/products'
 import { ProductGallery } from '../components/ProductGallery'
 import { ProductReviewsSection } from '../components/ProductReviewsSection'
 import { ProductSizeGuideModal } from '../components/ProductSizeGuideModal'
+import { SizeInputModal } from '@/features/virtual-try-on/components/SizeInputModal'
+import {
+  getAvailable3dColors,
+  resolve3dModelForColor,
+} from '@/features/virtual-try-on/types/tryOn.types'
 import type { Product } from '../types/product.types'
 import { discountPercent, formatVnd } from '@/utils/format'
 import { useCartStore } from '@/stores/cartStore'
@@ -21,6 +26,10 @@ interface ProductVariant {
 
 export function ProductDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const requestedSize = searchParams.get('size')?.trim() || ''
+
   const [product, setProduct] = useState<Product | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -30,6 +39,7 @@ export function ProductDetailPage() {
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false)
+  const [isTryOnModalOpen, setIsTryOnModalOpen] = useState(false)
 
   const addItem = useCartStore((s) => s.addItem)
   const { wishlistIds, toggleWishlist } = useWishlistStore()
@@ -81,14 +91,20 @@ export function ProductDetailPage() {
 
         const vList: ProductVariant[] = Array.isArray(data?.variants) ? data.variants : []
 
-        // Tự động chọn biến thể đầu tiên còn hàng, nếu không có thì không chọn gì cả
+        // Tự động chọn biến thể theo ?size= (nếu quay lại từ phòng thử đồ 3D) hoặc biến thể đầu tiên còn hàng
         if (vList.length > 0) {
-          const inStockVariant = vList.find((v) => (v.stock ?? 0) > 0) || vList[0];
-          setSelectedColor(inStockVariant.color ?? undefined);
-          setSelectedSize(inStockVariant.size ?? undefined);
+          const matchedRequested = requestedSize
+            ? vList.find(
+                (v) =>
+                  v.size?.toUpperCase() === requestedSize.toUpperCase() && (v.stock ?? 0) > 0
+              ) || vList.find((v) => v.size?.toUpperCase() === requestedSize.toUpperCase())
+            : undefined
+          const inStockVariant = matchedRequested || vList.find((v) => (v.stock ?? 0) > 0) || vList[0]
+          setSelectedColor(inStockVariant.color ?? undefined)
+          setSelectedSize(inStockVariant.size ?? undefined)
         } else {
-          setSelectedColor(undefined);
-          setSelectedSize(undefined);
+          setSelectedColor(undefined)
+          setSelectedSize(undefined)
         }
       })
       .finally(() => {
@@ -98,7 +114,7 @@ export function ProductDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [numericId, isValidId])
+  }, [numericId, isValidId, requestedSize])
 
   // Logic chọn Màu
   const handleSelectColor = (color: string) => {
@@ -167,6 +183,30 @@ export function ProductDetailPage() {
     ? (!currentVariant || (currentVariant.stock ?? 0) <= 0)
     : false
   const effectiveQty = Math.min(Math.max(1, quantity), Math.max(1, maxStock))
+
+  const available3dColors = useMemo(
+    () =>
+      getAvailable3dColors(
+        displayColors,
+        product?.glb_config ?? null,
+        product?.glb_url ?? null
+      ),
+    [displayColors, product?.glb_config, product?.glb_url]
+  )
+  const resolvedTryOnModel = useMemo(
+    () =>
+      resolve3dModelForColor(
+        selectedColor,
+        product?.glb_config ?? null,
+        product?.glb_url ?? null
+      ),
+    [selectedColor, product?.glb_config, product?.glb_url]
+  )
+  const hasAny3dSupport = available3dColors.length > 0
+  const canTryOn3d = Boolean(resolvedTryOnModel)
+  const tryOnDisabledTooltip = !hasAny3dSupport
+    ? 'Sản phẩm này chưa hỗ trợ thử đồ 3D'
+    : `Màu "${selectedColor}" chưa hỗ trợ thử đồ 3D`
 
   // Bấm thêm vào giỏ
   const handleAdd = async () => {
@@ -315,11 +355,6 @@ export function ProductDetailPage() {
             <div className="flex items-center justify-between gap-4">
               <span className="text-[10px] tracking-widest uppercase text-gray-500">Số lượng</span>
               <div className="flex items-center gap-3">
-                {isSelectionComplete && currentVariant && (
-                  <span className="text-xs text-gray-500">
-                    Còn {Math.max(0, Number(currentVariant.stock ?? 0))} sản phẩm
-                  </span>
-                )}
                 <div className="inline-flex items-center border border-gray-200 rounded-sm bg-white">
                   <button
                     type="button"
@@ -342,7 +377,7 @@ export function ProductDetailPage() {
                       if (Number.isNaN(val)) return
                       setQuantity(Math.min(Math.max(1, Math.floor(val)), Math.max(1, maxStock)))
                     }}
-                    className="w-12 h-9 text-center text-xs font-medium text-gray-900 border-x border-gray-200 outline-none"
+                    className="w-12 h-9 text-center text-xs font-medium text-gray-900 border-x border-gray-200 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
                   <button
                     type="button"
@@ -392,6 +427,44 @@ export function ProductDetailPage() {
               </svg>
             </button>
             </div>
+
+            {/* Nút Thử đồ 3D theo Màu sắc */}
+            <div
+              className="group relative"
+              title={!canTryOn3d ? tryOnDisabledTooltip : undefined}
+            >
+              <button
+                type="button"
+                disabled={!canTryOn3d}
+                onClick={() => setIsTryOnModalOpen(true)}
+                title={
+                  canTryOn3d
+                    ? 'Nhập số đo và thử đồ trên Avatar 3D'
+                    : tryOnDisabledTooltip
+                }
+                className={`w-full py-3 rounded-sm border font-semibold text-sm transition-colors flex items-center justify-center gap-2 ${
+                  canTryOn3d
+                    ? 'border-[#7f0019] bg-white text-[#7f0019] hover:bg-[#7f0019]/5'
+                    : 'border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed opacity-70'
+                }`}
+              >
+                <Box size={16} strokeWidth={1.75} />
+                <span>Thử đồ 3D</span>
+                {!canTryOn3d && (
+                  <span className="text-[11px] font-normal text-gray-400">
+                    ({hasAny3dSupport ? 'Màu này chưa có 3D' : 'Chưa có mẫu 3D'})
+                  </span>
+                )}
+              </button>
+              {!canTryOn3d && (
+                <div
+                  role="tooltip"
+                  className="pointer-events-none invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-opacity absolute left-1/2 -translate-x-1/2 -top-9 z-20 whitespace-nowrap rounded bg-gray-900 px-2.5 py-1 text-[11px] text-white shadow-md"
+                >
+                  {tryOnDisabledTooltip}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -403,6 +476,7 @@ export function ProductDetailPage() {
         onClose={() => setIsSizeGuideOpen(false)}
         productId={product.id}
         productName={product.name}
+        category={product.category}
         availableSizes={displaySizes}
         onSelectSize={(size) => {
           setAdded(false)
@@ -413,6 +487,35 @@ export function ProductDetailPage() {
             )?.color
             setSelectedColor(firstColorForSize ?? undefined)
           }
+        }}
+      />
+
+      <SizeInputModal
+        open={isTryOnModalOpen}
+        onClose={() => setIsTryOnModalOpen(false)}
+        productId={product.id}
+        productName={product.name}
+        category={product.category}
+        lockedGender={product.category_gender ?? null}
+        onSubmitSuccess={({ measurements, advice }) => {
+          setIsTryOnModalOpen(false)
+          navigate(`/3d-tryon?productId=${product.id}`, {
+            state: {
+              productId: product.id,
+              productName: product.name,
+              category: product.category,
+              glbUrl: resolvedTryOnModel?.glbUrl ?? product.glb_url,
+              glbConfig: product.glb_config ?? null,
+              avatarPose: product.avatar_pose ?? null,
+              categoryGender: product.category_gender ?? null,
+              availableColors: available3dColors.map((c) => c.color),
+              selectedColor: resolvedTryOnModel?.color,
+              availableSizes: displaySizes,
+              selectedSize: advice?.recommended_size || selectedSize || displaySizes[0] || 'M',
+              measurements,
+              initialAdvice: advice,
+            },
+          })
         }}
       />
     </div>

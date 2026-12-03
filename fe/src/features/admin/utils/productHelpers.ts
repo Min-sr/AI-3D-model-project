@@ -177,6 +177,23 @@ export function isApparelCategoryRequiringSize(category?: CategoryHierarchyMeta 
   return isWithinMenOrWomenCategory(category)
 }
 
+export function resolveCategoryGender(
+  category?: CategoryHierarchyMeta | null
+): 'male' | 'female' | null {
+  if (!category) return null
+  const levels = [
+    [category.name, category.slug],
+    [category.parentName, category.parentSlug],
+    [category.grandParentName, category.grandParentSlug],
+  ]
+  for (const [nm, sl] of levels) {
+    const tokText = normalizeAscii([nm, sl].filter(Boolean).join(' '))
+    if (/\b(nu|women|woman|female)\b/.test(tokText)) return 'female'
+    if (/\b(nam|men|man|male)\b/.test(tokText)) return 'male'
+  }
+  return null
+}
+
 export function resolveSizeChartMode(category?: CategoryHierarchyMeta | null): SizeChartMode {
   if (!category) return 'general'
   if (!isWithinMenOrWomenCategory(category)) return 'none'

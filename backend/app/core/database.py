@@ -47,6 +47,12 @@ async def init_db() -> None:
                 text("ALTER TABLE products ADD COLUMN IF NOT EXISTS glb_url VARCHAR(500);")
             )
             await conn.execute(
+                text("ALTER TABLE products ADD COLUMN IF NOT EXISTS glb_config JSONB;")
+            )
+            await conn.execute(
+                text("ALTER TABLE products ADD COLUMN IF NOT EXISTS avatar_pose JSONB;")
+            )
+            await conn.execute(
                 text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_restored BOOLEAN NOT NULL DEFAULT FALSE;")
             )
         except Exception as e:

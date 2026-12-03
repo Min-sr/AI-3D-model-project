@@ -1,7 +1,9 @@
 import apiClient from '@/services/apiClient'
 import type {
+  AdvisorProductType,
   AiStatusResponse,
   ChatResponse,
+  FitPref,
   ProductSizeChartResponse,
   SizeAdviceResult,
 } from '../types/ai.types'
@@ -46,6 +48,12 @@ export const aiApi = {
     product_id?: number
     height_cm?: number
     weight_kg?: number
+    chest_cm?: number
+    waist_cm?: number
+    hip_cm?: number
+    selected_size?: string
+    fit_pref?: FitPref
+    product_type?: AdvisorProductType
   }): Promise<SizeAdviceResult | null> => {
     const res = await apiClient.post<SizeAdviceResult | null>(
       '/ai/size-advice',

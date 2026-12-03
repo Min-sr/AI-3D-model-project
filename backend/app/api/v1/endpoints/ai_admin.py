@@ -30,6 +30,7 @@ from app.schemas.ai import (
     VariantTagSummary,
 )
 from app.services.ai_sync_service import schedule_product_embedding_sync
+from app.services.size_advisor import validate_size_chart_rows
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["AI Metadata & Style Tags"])
@@ -269,6 +270,9 @@ async def update_product_ai_info(
 
     # Upsert product_ai_metadata
     serialized_chart = [row.model_dump() for row in payload.size_chart]
+    chart_errors = validate_size_chart_rows(serialized_chart)
+    if chart_errors:
+        raise HTTPException(status_code=400, detail=chart_errors[0])
     meta = (
         await db.execute(
             select(ProductAiMetadata).where(ProductAiMetadata.product_id == product.id)

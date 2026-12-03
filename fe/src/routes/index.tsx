@@ -114,6 +114,7 @@ export const router = createBrowserRouter([
           { path: 'customers', element: <UserManagementPage /> },
           { path: 'reports', element: <ReportsPage /> },
           { path: 'appearance', element: <AppearancePage /> },
+          { path: '3d-editor', element: <Navigate to="/admin/products" replace /> },
           { path: 'collections', element: <CollectionManagementPage /> },
           { path: 'pages', element: <ManagementPage kind="pages" /> },
           { path: 'notifications', element: <NotificationsPage /> },

@@ -27,6 +27,8 @@ from app.api.v1.endpoints.ai_client import (
 )
 from app.api.v1.endpoints.auth import forgot_password, register
 from app.api.v1.endpoints.orders import admin_update_order_status, vnpay_callback
+from app.api.v1.endpoints.products import get_products
+from app.api.v1.endpoints.site import _resolve_best_sellers_cta_link
 from app.api.v1.endpoints.wishlists import (
     add_to_wishlist,
     get_wishlist_ids,
@@ -366,6 +368,77 @@ class Phase2AuditTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res.parsed.max_price, 489_000.0)
             self.assertEqual(captured.get("max_price"), 489_000.0)
             self.assertIn("quần jean nữ", captured.get("query", "").lower())
+
+    async def test_best_sellers_filter_and_cta_link_upgrade(self) -> None:
+        # 1) Nâng cấp link cũ chưa có filter cho khối best_sellers_30d
+        self.assertEqual(
+            _resolve_best_sellers_cta_link("/products", ""),
+            "/products?filter=best_sellers",
+        )
+        self.assertEqual(
+            _resolve_best_sellers_cta_link("/category/nu-ao", "nu-ao"),
+            "/category/nu-ao?filter=best_sellers",
+        )
+        self.assertEqual(
+            _resolve_best_sellers_cta_link("/collections/summer", ""),
+            "/collections/summer",
+        )
+
+        # 2) GET /products?filter=best_sellers chỉ lấy sản phẩm bán chạy từ đơn COMPLETED 30 ngày gần nhất và xếp theo số lượng bán giảm dần
+        user = await self._create_user(role="customer")
+        cat = Category(name="Best Cat", slug=f"best-cat-{self.suffix}", status="ACTIVE")
+        self.db.add(cat)
+        await self.db.flush()
+
+        p_top = Product(category_id=cat.id, name="SP Bán Chạy Nhất", slug=f"bs-top-{self.suffix}", price=250_000, status="ACTIVE")
+        p_mid = Product(category_id=cat.id, name="SP Bán Nhì", slug=f"bs-mid-{self.suffix}", price=250_000, status="ACTIVE")
+        p_unsold = Product(category_id=cat.id, name="SP Chưa Bán", slug=f"bs-zero-{self.suffix}", price=250_000, status="ACTIVE")
+        self.db.add_all([p_top, p_mid, p_unsold])
+        await self.db.flush()
+
+        o_comp = Order(
+            order_code=f"ORD-BS-{self.suffix}",
+            user_id=user.id,
+            receiver_name="Buyer BS",
+            phone="0901112223",
+            shipping_address="HCM",
+            total_amount=2_000_000,
+            payment_method="COD",
+            payment_status="PAID",
+            status="COMPLETED",
+        )
+        o_pend = Order(
+            order_code=f"ORD-BSP-{self.suffix}",
+            user_id=user.id,
+            receiver_name="Buyer Pend",
+            phone="0901112224",
+            shipping_address="HCM",
+            total_amount=1_000_000,
+            payment_method="COD",
+            payment_status="UNPAID",
+            status="PENDING",
+        )
+        self.db.add_all([o_comp, o_pend])
+        await self.db.flush()
+
+        self.db.add_all([
+            OrderItem(order_id=o_comp.id, product_id=p_mid.id, product_name=p_mid.name, size="M", color="Đen", unit_price=250_000, quantity=2, subtotal=500_000),
+            OrderItem(order_id=o_comp.id, product_id=p_top.id, product_name=p_top.name, size="M", color="Trắng", unit_price=250_000, quantity=6, subtotal=1_500_000),
+            # Đơn PENDING không được tính vào best_sellers
+            OrderItem(order_id=o_pend.id, product_id=p_unsold.id, product_name=p_unsold.name, size="M", color="Xanh", unit_price=250_000, quantity=99, subtotal=24_750_000),
+        ])
+        await self.db.commit()
+
+        best_list = await get_products(
+            db=self.db,
+            category_id=cat.id,
+            is_sale=None,
+            filter_type="best_sellers",
+            keyword=None,
+            skip=0,
+            limit=50,
+        )
+        self.assertEqual([p.id for p in best_list], [p_top.id, p_mid.id])
 
 
 if __name__ == "__main__":

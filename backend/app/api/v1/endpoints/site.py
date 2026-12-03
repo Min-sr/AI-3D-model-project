@@ -69,10 +69,12 @@ DEFAULT_SETTINGS: dict[str, dict] = {
     "size_chart_default": {
         "unit": "cm / kg",
         "rows": [
-            {"size": "S", "height_min": 150, "height_max": 162, "weight_min": 42, "weight_max": 52, "chest_min": 78, "chest_max": 86, "note": "Vừa vặn / Dáng gọn"},
-            {"size": "M", "height_min": 160, "height_max": 170, "weight_min": 50, "weight_max": 60, "chest_min": 84, "chest_max": 92, "note": "Chuẩn phổ thông"},
-            {"size": "L", "height_min": 168, "height_max": 176, "weight_min": 58, "weight_max": 70, "chest_min": 90, "chest_max": 98, "note": "Thoải mái"},
-            {"size": "XL", "height_min": 174, "height_max": 185, "weight_min": 68, "weight_max": 82, "chest_min": 96, "chest_max": 106, "note": "Rộng rãi"},
+            {"size": "XS", "height_min": 145, "height_max": 155, "weight_min": 38, "weight_max": 45, "chest_min": 74, "chest_max": 80, "waist_min": 60, "waist_max": 66, "hip_min": 82, "hip_max": 88, "note": "Nhỏ gọn"},
+            {"size": "S", "height_min": 150, "height_max": 162, "weight_min": 42, "weight_max": 52, "chest_min": 78, "chest_max": 86, "waist_min": 64, "waist_max": 71, "hip_min": 86, "hip_max": 92, "note": "Vừa vặn / Dáng gọn"},
+            {"size": "M", "height_min": 160, "height_max": 170, "weight_min": 50, "weight_max": 60, "chest_min": 84, "chest_max": 92, "waist_min": 70, "waist_max": 77, "hip_min": 90, "hip_max": 97, "note": "Chuẩn phổ thông"},
+            {"size": "L", "height_min": 168, "height_max": 176, "weight_min": 58, "weight_max": 70, "chest_min": 90, "chest_max": 98, "waist_min": 76, "waist_max": 84, "hip_min": 95, "hip_max": 102, "note": "Thoải mái"},
+            {"size": "XL", "height_min": 174, "height_max": 185, "weight_min": 68, "weight_max": 82, "chest_min": 96, "chest_max": 106, "waist_min": 83, "waist_max": 92, "hip_min": 100, "hip_max": 108, "note": "Rộng rãi"},
+            {"size": "XXL", "height_min": 178, "height_max": 190, "weight_min": 78, "weight_max": 92, "chest_min": 104, "chest_max": 114, "waist_min": 90, "waist_max": 99, "hip_min": 106, "hip_max": 115, "note": "Rất rộng"},
         ],
     },
     "appearance_hero_slides": {
@@ -142,7 +144,7 @@ DEFAULT_SETTINGS: dict[str, dict] = {
                 "eyebrow": "Nổi bật tuần này",
                 "title": "Bán chạy nhất (30 ngày)",
                 "cta_text": "Tất cả",
-                "cta_link": "/products",
+                "cta_link": "/products?filter=best_sellers",
             },
             {
                 "id": "blk-new",
@@ -289,6 +291,23 @@ async def _load_products_by_ids_ordered(db: AsyncSession, ordered_ids: list[int]
     return [by_id[pid] for pid in ordered_ids if pid in by_id]
 
 
+def _resolve_best_sellers_cta_link(raw_link: Any, cat_slug: str) -> str:
+    default_link = (
+        f"/category/{cat_slug}?filter=best_sellers"
+        if cat_slug
+        else "/products?filter=best_sellers"
+    )
+    cleaned = str(raw_link or "").strip()
+    if not cleaned:
+        return default_link
+    # Nâng cấp các cấu hình cũ chưa có filter (?filter=best_sellers) cho khối Bán chạy nhất
+    if not cat_slug and cleaned == "/products":
+        return default_link
+    if cat_slug and cleaned in ("/products", f"/category/{cat_slug}"):
+        return default_link
+    return cleaned
+
+
 async def _resolve_home_block_products(
     db: AsyncSession,
     block: dict[str, Any],
@@ -297,25 +316,23 @@ async def _resolve_home_block_products(
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     kind = block.get("kind") or "new_arrivals"
     limit = 10
-    meta_patch: dict[str, Any] = {}
 
     if kind == "best_sellers_30d":
         cutoff = now - timedelta(days=30)
         cat_slug = (block.get("category_slug") or "").strip()
+        resolved_cta_link = _resolve_best_sellers_cta_link(block.get("cta_link"), cat_slug)
         conditions = [
             Order.status == "COMPLETED",
             Order.created_at >= cutoff,
             OrderItem.product_id.is_not(None),
             Product.status == "ACTIVE",
         ]
-        default_cta_link = "/products"
         if cat_slug:
             target_cat = next((c for c in all_categories if c.slug == cat_slug), None)
             if not target_cat:
-                return [], {"cta_link": block.get("cta_link") or f"/category/{cat_slug}"}
+                return [], {"cta_link": resolved_cta_link}
             cat_ids = _collect_descendants(all_categories, target_cat.id)
             conditions.append(Product.category_id.in_(cat_ids))
-            default_cta_link = f"/category/{cat_slug}"
 
         stmt = (
             select(OrderItem.product_id, func.sum(OrderItem.quantity).label("sold_qty"))
@@ -329,7 +346,7 @@ async def _resolve_home_block_products(
         rows = (await db.execute(stmt)).fetchall()
         ordered_ids = [int(r.product_id) for r in rows if r.product_id is not None]
         prods = await _load_products_by_ids_ordered(db, ordered_ids)
-        return _format_product_list(prods), {"cta_link": block.get("cta_link") or default_cta_link}
+        return _format_product_list(prods), {"cta_link": resolved_cta_link}
 
     if kind == "new_arrivals":
         stmt = (
@@ -435,6 +452,23 @@ async def _load_all_settings(db: AsyncSession) -> SiteSettingsPayload:
     for row in rows:
         if row.key in data and isinstance(row.value, dict):
             data[row.key] = {**data[row.key], **row.value}
+
+    blocks_cfg = data.get("appearance_home_blocks", {}).get("blocks")
+    if isinstance(blocks_cfg, list):
+        normalized_blocks = []
+        for blk in blocks_cfg:
+            if isinstance(blk, dict) and blk.get("kind") == "best_sellers_30d":
+                cat_slug = str(blk.get("category_slug") or "").strip()
+                normalized_blocks.append(
+                    {
+                        **blk,
+                        "cta_link": _resolve_best_sellers_cta_link(blk.get("cta_link"), cat_slug),
+                    }
+                )
+            else:
+                normalized_blocks.append(blk)
+        data["appearance_home_blocks"] = {**data["appearance_home_blocks"], "blocks": normalized_blocks}
+
     return SiteSettingsPayload(**data)
 
 

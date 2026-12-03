@@ -29,6 +29,35 @@ interface ModalState {
   closeModal: () => void
 }
 
+function normalizeModalText(raw: unknown, fallback = ''): string {
+  if (typeof raw === 'string') return raw
+  if (raw === null || raw === undefined) return fallback
+  if (Array.isArray(raw)) {
+    const formatted = raw
+      .map((item) => {
+        if (typeof item === 'string') return item
+        if (item && typeof item === 'object') {
+          const obj = item as { loc?: unknown; msg?: unknown }
+          const loc = Array.isArray(obj.loc) ? obj.loc[obj.loc.length - 1] : ''
+          const msg = typeof obj.msg === 'string' ? obj.msg : JSON.stringify(item)
+          return loc ? `- ${String(loc)}: ${msg}` : `- ${msg}`
+        }
+        return String(item)
+      })
+      .filter(Boolean)
+      .join('\n')
+    return formatted || fallback
+  }
+  if (raw instanceof Error) return raw.message || fallback
+  if (typeof raw === 'object') {
+    const obj = raw as { detail?: unknown; message?: unknown }
+    if (obj.detail !== undefined) return normalizeModalText(obj.detail, fallback)
+    if (obj.message !== undefined) return normalizeModalText(obj.message, fallback)
+    return JSON.stringify(raw)
+  }
+  return String(raw)
+}
+
 export const useUIStore = create<ModalState>((set, get) => ({
   isOpen: false,
   type: 'success',
@@ -39,8 +68,8 @@ export const useUIStore = create<ModalState>((set, get) => ({
     set({
       isOpen: true,
       type: options.type,
-      title: options.title,
-      message: options.message,
+      title: normalizeModalText(options.title, 'Thông báo'),
+      message: normalizeModalText(options.message, 'Đã xảy ra lỗi. Vui lòng thử lại.'),
       actionText: options.actionText,
       onConfirm: options.onConfirm,
       onClose: options.onClose,
@@ -50,8 +79,8 @@ export const useUIStore = create<ModalState>((set, get) => ({
     set({
       isOpen: true,
       type: 'success',
-      title,
-      message,
+      title: normalizeModalText(title, 'Thành công'),
+      message: normalizeModalText(message, 'Thao tác thành công.'),
       actionText: 'Đóng',
       onConfirm: undefined,
       onClose: undefined,
@@ -61,8 +90,8 @@ export const useUIStore = create<ModalState>((set, get) => ({
     set({
       isOpen: true,
       type: 'error',
-      title,
-      message,
+      title: normalizeModalText(title, 'Thông báo lỗi'),
+      message: normalizeModalText(message, 'Đã xảy ra lỗi hệ thống. Vui lòng thử lại!'),
       actionText: 'Đã hiểu',
       onConfirm: undefined,
       onClose: undefined,
@@ -72,8 +101,8 @@ export const useUIStore = create<ModalState>((set, get) => ({
     set({
       isOpen: true,
       type: 'info',
-      title,
-      message,
+      title: normalizeModalText(title, 'Thông báo'),
+      message: normalizeModalText(message, ''),
       actionText: 'Đã hiểu',
       onConfirm: undefined,
       onClose: undefined,
@@ -83,8 +112,8 @@ export const useUIStore = create<ModalState>((set, get) => ({
     set({
       isOpen: true,
       type: 'confirm',
-      title: options.title,
-      message: options.message,
+      title: normalizeModalText(options.title, 'Xác nhận'),
+      message: normalizeModalText(options.message, ''),
       actionText: options.actionText || 'Đồng ý',
       onConfirm: options.onConfirm,
       onClose: options.onClose,

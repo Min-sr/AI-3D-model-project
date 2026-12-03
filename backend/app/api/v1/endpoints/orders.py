@@ -389,6 +389,23 @@ async def admin_list_orders(
     return orders
 
 
+ALLOWED_ADMIN_STATUS_TRANSITIONS: dict[str, set[str]] = {
+    "PENDING": {"CONFIRMED", "SHIPPING", "COMPLETED", "CANCELLED"},
+    "CONFIRMED": {"SHIPPING", "COMPLETED", "CANCELLED"},
+    "SHIPPING": {"COMPLETED", "CANCELLED"},
+    "COMPLETED": set(),
+    "CANCELLED": set(),
+}
+
+ORDER_STATUS_LABELS_VI: dict[str, str] = {
+    "PENDING": "Chờ duyệt",
+    "CONFIRMED": "Đã xác nhận",
+    "SHIPPING": "Đang giao",
+    "COMPLETED": "Hoàn thành",
+    "CANCELLED": "Đã hủy",
+}
+
+
 @router.patch("/admin/{order_id}/status", response_model=OrderResponse, summary="[Admin] Cập nhật trạng thái đơn hàng")
 async def admin_update_order_status(
     order_id: int,
@@ -413,6 +430,20 @@ async def admin_update_order_status(
         raise HTTPException(
             status_code=400,
             detail="Đơn đã Hoàn thành là trạng thái cuối, không thể chuyển ngược hoặc hủy trực tiếp; vui lòng xử lý qua quy trình Hoàn hàng / Trả tiền.",
+        )
+
+    if payload.status == order.status:
+        loaded = await _load_order_full(db, order_id)
+        assert loaded is not None
+        return loaded
+
+    allowed_targets = ALLOWED_ADMIN_STATUS_TRANSITIONS.get(order.status, set())
+    if payload.status not in allowed_targets:
+        cur_label = ORDER_STATUS_LABELS_VI.get(order.status, order.status)
+        next_label = ORDER_STATUS_LABELS_VI.get(payload.status, payload.status)
+        raise HTTPException(
+            status_code=400,
+            detail=f"Trạng thái đơn hàng chỉ được chuyển một chiều tiến tới: không thể chuyển từ '{cur_label}' về '{next_label}'.",
         )
 
     # Hoàn kho nếu Admin hủy đơn chưa hoàn thành (PENDING, CONFIRMED hoặc SHIPPING)

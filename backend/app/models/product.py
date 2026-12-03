@@ -1,5 +1,7 @@
 from datetime import datetime
+from typing import Any
 from sqlalchemy import String, Integer, Numeric, Boolean, ForeignKey, DateTime, Text, func, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 
@@ -28,6 +30,8 @@ class Product(Base):
     discount_percent: Mapped[int] = mapped_column(Integer, default=0)
     material: Mapped[str | None] = mapped_column(String(100), nullable=True)
     glb_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    glb_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    avatar_pose: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="ACTIVE")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

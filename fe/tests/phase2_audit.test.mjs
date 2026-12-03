@@ -47,6 +47,7 @@ test('8b-8f: RegisterPage newsletter/terms, Quantity picker, SizeGuide reset, Tr
   const detailSrc = readSrc('features/products/pages/ProductDetailPage.tsx')
   assert.match(detailSrc, /aria-label="Giảm số lượng"/)
   assert.match(detailSrc, /aria-label="Tăng số lượng"/)
+  assert.match(detailSrc, /\[&::-webkit-inner-spin-button\]:appearance-none/)
   assert.match(detailSrc, /quantity:\s*effectiveQty/)
 
   const sizeModalSrc = readSrc('features/products/components/ProductSizeGuideModal.tsx')
@@ -107,4 +108,47 @@ test('Phase 2.5: Responsive Admin/Chat/Modals, 7 ngày đổi trả, BrandStory 
 
   const filterSidebarSrc = readSrc('features/products/components/ProductFilterSidebar.tsx')
   assert.match(filterSidebarSrc, /md:sticky md:top-20/)
+})
+
+test('Admin OrderManagementPage enforces strict forward-only status transitions', () => {
+  const orderMgmtSrc = readSrc('features/admin/pages/OrderManagementPage.tsx')
+  assert.match(orderMgmtSrc, /ALLOWED_ADMIN_NEXT_STATUSES/)
+  assert.match(orderMgmtSrc, /CONFIRMED:\s*\['SHIPPING',\s*'COMPLETED',\s*'CANCELLED'\]/)
+  assert.match(orderMgmtSrc, /SHIPPING:\s*\['COMPLETED',\s*'CANCELLED'\]/)
+  assert.match(orderMgmtSrc, /isOrderStatusOptionVisible\(order\.status,\s*'PENDING'\)/)
+})
+
+test('OrderReturnSection prevents 422 empty pickup_date and uiStore normalizes validation error arrays', () => {
+  const uiStoreSrc = readSrc('stores/uiStore.ts')
+  assert.match(uiStoreSrc, /function normalizeModalText/)
+  assert.match(uiStoreSrc, /normalizeModalText\(options\.message/)
+
+  const returnSecSrc = readSrc('features/orders/components/OrderReturnSection.tsx')
+  assert.match(returnSecSrc, /extractApiErrorMessage/)
+  assert.match(returnSecSrc, /computeDefaultSchedule/)
+  assert.doesNotMatch(returnSecSrc, /message:\s*\n?\s*err\?\.response\?\.data\?\.detail/)
+})
+
+test('Home best_sellers_30d block links to filter=best_sellers and ProductListPage handles best_sellers', () => {
+  const tabsSrc = readSrc('features/admin/components/AppearanceTabs.tsx')
+  assert.match(tabsSrc, /value:\s*'best_sellers_30d'.*defaultLink:\s*'\/products\?filter=best_sellers'/)
+  assert.match(tabsSrc, /\/products\?filter=best_sellers/)
+
+  const listSrc = readSrc('features/products/pages/ProductListPage.tsx')
+  assert.match(listSrc, /filterType === 'best_sellers'/)
+  assert.match(listSrc, /'best_sellers'/)
+  assert.match(listSrc, /BÁN CHẠY NHẤT \(30 NGÀY\)/)
+})
+
+test('AiStylistPage renders full ChatGPT-style workspace with conversation history sidebar', () => {
+  const stylistSrc = readSrc('features/ai-assistant/pages/AiStylistPage.tsx')
+  assert.match(stylistSrc, /Lịch sử trò chuyện AI Stylist/)
+  assert.match(stylistSrc, /Cuộc trò chuyện mới/)
+  assert.doesNotMatch(stylistSrc, /Đoạn chat mới/)
+  assert.match(stylistSrc, /variant="workspace"/)
+  assert.match(stylistSrc, /loadStylistThreads/)
+  assert.doesNotMatch(stylistSrc, /<ChatWidget mode="page" \/>/)
+
+  const layoutSrc = readSrc('layouts/MainLayout.tsx')
+  assert.match(layoutSrc, /\{!isAiStylistPage && <Footer \/>\}/)
 })

@@ -19,10 +19,10 @@ export function MainLayout() {
   return (
     <div className="min-h-screen flex flex-col bg-white overflow-x-clip">
       <Header />
-      <main className="flex-1 min-w-0">
+      <main className={isAiStylistPage ? 'flex-1 min-w-0 flex flex-col' : 'flex-1 min-w-0'}>
         <Outlet />
       </main>
-      <Footer />
+      {!isAiStylistPage && <Footer />}
       {!isAiStylistPage && <ChatWidget />}
 
       {isAdmin && (

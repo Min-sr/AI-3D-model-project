@@ -1,6 +1,45 @@
 from pydantic import BaseModel, ConfigDict, Field
-from typing import Optional, List, Literal
+from typing import Any, Optional, List, Literal
 from datetime import datetime
+
+
+class Vector3Config(BaseModel):
+    x: float = 0.0
+    y: float = 0.0
+    z: float = 0.0
+
+
+class GarmentTransformConfig(BaseModel):
+    position: Vector3Config = Field(default_factory=Vector3Config)
+    scale: Vector3Config = Field(default_factory=lambda: Vector3Config(x=1.0, y=1.0, z=1.0))
+    rotation: Vector3Config = Field(default_factory=Vector3Config)
+
+
+class GlbConfigPayload(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    target: Literal["ao", "quan"] = "ao"
+    ao: Optional[GarmentTransformConfig] = None
+    quan: Optional[GarmentTransformConfig] = None
+    models_by_color: Optional[dict[str, str]] = None
+    configs_by_color: Optional[dict[str, Any]] = None
+    poses_by_color: Optional[dict[str, Any]] = None
+
+
+class AvatarPosePayload(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    preset: Literal["a-pose", "t-pose", "custom"] = "a-pose"
+    gender: Literal["male", "female"] = "male"
+    shoulder_angle: float = Field(50.0, ge=-45.0, le=90.0)
+    elbow_angle: float = Field(10.0, ge=-30.0, le=90.0)
+    hip_angle: float = Field(0.0, ge=-30.0, le=45.0)
+
+
+class Product3dConfigUpdate(BaseModel):
+    glb_url: Optional[str] = Field(None, max_length=500)
+    glb_config: Optional[GlbConfigPayload] = None
+    avatar_pose: Optional[AvatarPosePayload] = None
 
 class CategoryBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
@@ -55,6 +94,7 @@ class ProductResponse(BaseModel):
     id: int
     category_id: Optional[int] = None
     category_name: Optional[str] = None
+    category_gender: Optional[Literal["male", "female"]] = None
     name: str
     slug: str
     description: Optional[str] = None
@@ -64,6 +104,8 @@ class ProductResponse(BaseModel):
     discount_percent: int
     material: Optional[str] = None
     glb_url: Optional[str] = None
+    glb_config: Optional[dict[str, Any]] = None
+    avatar_pose: Optional[dict[str, Any]] = None
     status: str
     created_at: datetime
     images: List[ProductImageResponse] = []
@@ -93,6 +135,8 @@ class ProductCreate(BaseModel):
     discount_percent: int = 0
     material: Optional[str] = None
     glb_url: Optional[str] = None
+    glb_config: Optional[GlbConfigPayload] = None
+    avatar_pose: Optional[AvatarPosePayload] = None
     image_urls: List[str] = []
     variants: List[ProductVariantCreate] = []
     new_from: Optional[datetime] = None
