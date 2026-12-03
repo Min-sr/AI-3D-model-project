@@ -27,6 +27,7 @@ import {
   isWithinMenOrWomenCategory,
   resolveCategoryGender,
   resolveSizeChartMode,
+  validateSizeChartRows,
   type CategoryHierarchyMeta,
 } from '../utils/productHelpers'
 import { Product3dConfigurator } from './Product3dConfigurator'
@@ -598,27 +599,10 @@ function ProductModalEditorContent({
               r.hip_max != null
           )
 
-    for (const r of effectiveSizeRows) {
-      if (r.weight_min != null && r.weight_max != null && r.weight_max <= r.weight_min) {
-        return showError(
-          `Bảng Size (${r.size}): Cân nặng tối đa (${r.weight_max}kg) phải lớn hơn cân nặng tối thiểu (${r.weight_min}kg).`
-        )
-      }
-    }
-    if (effectiveSizeRows.length >= 2) {
-      const wMids = effectiveSizeRows
-        .map((r) => {
-          if (r.weight_min == null && r.weight_max == null) return null
-          const lo = r.weight_min ?? r.weight_max!
-          const hi = r.weight_max ?? r.weight_min!
-          return (lo + hi) / 2
-        })
-        .filter((v): v is number => v !== null)
-      if (wMids.length >= 2 && wMids[wMids.length - 1] <= wMids[0]) {
-        return showError(
-          'Bảng Size không hợp lệ: Cân nặng trung bình của size lớn nhất phải lớn hơn size nhỏ nhất.'
-        )
-      }
+    const sizeChartErr = validateSizeChartRows(effectiveSizeRows)
+    if (sizeChartErr) {
+      setTab('Bảng Size')
+      return showError(sizeChartErr, 'Bảng Size không hợp lệ')
     }
 
     try {

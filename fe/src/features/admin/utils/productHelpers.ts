@@ -339,3 +339,125 @@ export function buildPresetSizeChartRows(
   }
   return targetSizes.map((sz) => getPresetRowForSize(mode, sz))
 }
+
+function rowMid(row: SizeChartRow, minKey: keyof SizeChartRow, maxKey: keyof SizeChartRow): number | null {
+  const vmin = row[minKey] as number | null | undefined
+  const vmax = row[maxKey] as number | null | undefined
+  if (vmin == null && vmax == null) return null
+  const lo = vmin ?? vmax!
+  const hi = vmax ?? vmin!
+  return (lo + hi) / 2
+}
+
+function sameRange(
+  aMin: number | null | undefined,
+  aMax: number | null | undefined,
+  bMin: number | null | undefined,
+  bMax: number | null | undefined
+): boolean {
+  if (aMin == null || aMax == null || bMin == null || bMax == null) return false
+  return Math.abs(aMin - bMin) < 1e-6 && Math.abs(aMax - bMax) < 1e-6
+}
+
+const SIZE_ORDER_RANK: Record<string, number> = {
+  XXS: 0,
+  XS: 1,
+  S: 2,
+  M: 3,
+  L: 4,
+  XL: 5,
+  XXL: 6,
+  '2XL': 6,
+  XXXL: 7,
+  '3XL': 7,
+  F: 50,
+  FREESIZE: 50,
+  'FREE SIZE': 50,
+}
+
+export function validateSizeChartRows(rows: SizeChartRow[]): string | null {
+  const valid = rows.filter((r) => Boolean(r.size?.trim()))
+  if (valid.length === 0) return null
+
+  const ordered = valid
+    .slice()
+    .sort((a, b) => {
+      const ra = SIZE_ORDER_RANK[a.size.trim().toUpperCase()] ?? 100
+      const rb = SIZE_ORDER_RANK[b.size.trim().toUpperCase()] ?? 100
+      return ra - rb
+    })
+
+  const metricSpecs: Array<[keyof SizeChartRow, keyof SizeChartRow, string, string]> = [
+    ['height_min', 'height_max', 'Chiều cao', 'cm'],
+    ['weight_min', 'weight_max', 'Cân nặng', 'kg'],
+    ['chest_min', 'chest_max', 'Vòng ngực', 'cm'],
+    ['waist_min', 'waist_max', 'Vòng eo', 'cm'],
+    ['hip_min', 'hip_max', 'Vòng mông', 'cm'],
+  ]
+
+  const seenSizes = new Set<string>()
+  for (const row of ordered) {
+    const sz = row.size.trim()
+    const key = sz.toUpperCase()
+    if (seenSizes.has(key)) {
+      return `Bảng Size: Size ${sz} bị trùng lặp.`
+    }
+    seenSizes.add(key)
+
+    for (const [kMin, kMax, label, unit] of metricSpecs) {
+      const vmin = row[kMin] as number | null | undefined
+      const vmax = row[kMax] as number | null | undefined
+      if (vmin != null && vmax != null && vmax <= vmin) {
+        return `Bảng Size (${sz}): ${label} tối đa (${vmax}${unit}) phải lớn hơn tối thiểu (${vmin}${unit}).`
+      }
+    }
+  }
+
+  const standardRows = ordered.filter((r) => !isFreesizeValue(r.size))
+  const strictMetrics: Array<[keyof SizeChartRow, keyof SizeChartRow, string]> = [
+    ['weight_min', 'weight_max', 'Cân nặng'],
+    ['chest_min', 'chest_max', 'Vòng ngực'],
+    ['waist_min', 'waist_max', 'Vòng eo'],
+    ['hip_min', 'hip_max', 'Vòng mông'],
+  ]
+
+  for (let i = 0; i < standardRows.length - 1; i++) {
+    const prev = standardRows[i]
+    const curr = standardRows[i + 1]
+    const prevSz = prev.size.trim()
+    const currSz = curr.size.trim()
+
+    for (const [kMin, kMax, label] of strictMetrics) {
+      const prevMid = rowMid(prev, kMin, kMax)
+      const currMid = rowMid(curr, kMin, kMax)
+      if (prevMid != null && currMid != null) {
+        if (
+          sameRange(
+            prev[kMin] as number | null | undefined,
+            prev[kMax] as number | null | undefined,
+            curr[kMin] as number | null | undefined,
+            curr[kMax] as number | null | undefined
+          )
+        ) {
+          return `Bảng Size không hợp lệ: Không được nhập trùng ${label.toLowerCase()} giữa size ${prevSz} và size ${currSz}.`
+        }
+        if (currMid <= prevMid) {
+          return `Bảng Size không hợp lệ: ${label} trung bình của size ${currSz} (${currMid}) phải lớn hơn size ${prevSz} (${prevMid}).`
+        }
+      }
+    }
+
+    const hPrevMid = rowMid(prev, 'height_min', 'height_max')
+    const hCurrMid = rowMid(curr, 'height_min', 'height_max')
+    if (hPrevMid != null && hCurrMid != null) {
+      if (sameRange(prev.height_min, prev.height_max, curr.height_min, curr.height_max)) {
+        return `Bảng Size không hợp lệ: Không được nhập trùng chiều cao giữa size ${prevSz} và size ${currSz}.`
+      }
+      if (hCurrMid < hPrevMid) {
+        return `Bảng Size không hợp lệ: Chiều cao trung bình của size ${currSz} (${hCurrMid}cm) không được nhỏ hơn size ${prevSz} (${hPrevMid}cm).`
+      }
+    }
+  }
+
+  return null
+}

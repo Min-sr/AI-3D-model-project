@@ -113,7 +113,6 @@ def detect_product_type(
     ):
         return "TOP"
 
-    # Nếu tên/danh mục không rõ nhưng bảng size chỉ có eo/mông mà không có ngực -> BOTTOM
     if rows:
         has_chest = any(r.get("chest_min") is not None or r.get("chest_max") is not None for r in rows)
         has_bottom = any(
@@ -129,19 +128,91 @@ def detect_product_type(
     return "TOP"
 
 
+def _is_freesize_label(size_label: str) -> bool:
+    return str(size_label or "").strip().upper() in ("F", "FREESIZE", "FREE SIZE")
+
+
+def _same_range(a_min: Any, a_max: Any, b_min: Any, b_max: Any) -> bool:
+    if a_min is None or a_max is None or b_min is None or b_max is None:
+        return False
+    return abs(float(a_min) - float(b_min)) < 1e-6 and abs(float(a_max) - float(b_max)) < 1e-6
+
+
 def validate_size_chart_rows(rows: list[dict[str, Any]]) -> list[str]:
-    """Chốt chặn 2 (Admin Validation): kiểm tra W_max > W_min và chống chia cho 0 trên chart."""
+    """Chốt chặn 2 (Admin Validation): kiểm tra max > min và không trùng/lệch chỉ số giữa 2 size khác nhau."""
     errors: list[str] = []
     ordered = _order_chart_rows(rows)
     if not ordered:
         return errors
 
+    seen_sizes: set[str] = set()
+    metric_specs = (
+        ("height_min", "height_max", "Chiều cao", "cm"),
+        ("weight_min", "weight_max", "Cân nặng", "kg"),
+        ("chest_min", "chest_max", "Vòng ngực", "cm"),
+        ("waist_min", "waist_max", "Vòng eo", "cm"),
+        ("hip_min", "hip_max", "Vòng mông", "cm"),
+    )
+
     for row in ordered:
         sz = str(row.get("size") or "").strip()
-        wmin = row.get("weight_min")
-        wmax = row.get("weight_max")
-        if wmin is not None and wmax is not None and float(wmax) <= float(wmin):
-            errors.append(f"Size {sz}: Cân nặng tối đa ({wmax:g}kg) phải lớn hơn cân nặng tối thiểu ({wmin:g}kg).")
+        sz_key = sz.upper()
+        if sz_key in seen_sizes:
+            errors.append(f"Size {sz} bị trùng lặp trong bảng size.")
+        seen_sizes.add(sz_key)
+
+        for kmin, kmax, label, unit in metric_specs:
+            vmin = row.get(kmin)
+            vmax = row.get(kmax)
+            if vmin is not None and vmax is not None and float(vmax) <= float(vmin):
+                errors.append(
+                    f"Size {sz}: {label} tối đa ({float(vmax):g}{unit}) phải lớn hơn tối thiểu ({float(vmin):g}{unit})."
+                )
+
+    standard_rows = [r for r in ordered if not _is_freesize_label(str(r.get("size") or ""))]
+    strict_metrics = (
+        ("weight_min", "weight_max", "Cân nặng"),
+        ("chest_min", "chest_max", "Vòng ngực"),
+        ("waist_min", "waist_max", "Vòng eo"),
+        ("hip_min", "hip_max", "Vòng mông"),
+    )
+    for i in range(len(standard_rows) - 1):
+        prev_row = standard_rows[i]
+        curr_row = standard_rows[i + 1]
+        prev_sz = str(prev_row.get("size") or "").strip()
+        curr_sz = str(curr_row.get("size") or "").strip()
+
+        for kmin, kmax, label in strict_metrics:
+            prev_mid = _row_mid(prev_row, kmin, kmax)
+            curr_mid = _row_mid(curr_row, kmin, kmax)
+            if prev_mid is not None and curr_mid is not None:
+                if _same_range(prev_row.get(kmin), prev_row.get(kmax), curr_row.get(kmin), curr_row.get(kmax)):
+                    errors.append(
+                        f"Không được nhập trùng {label.lower()} giữa size {prev_sz} và size {curr_sz}."
+                    )
+                elif curr_mid <= prev_mid:
+                    errors.append(
+                        f"Bảng size không hợp lệ: {label} trung bình của size {curr_sz} ({curr_mid:g}) "
+                        f"phải lớn hơn size {prev_sz} ({prev_mid:g})."
+                    )
+
+        h_prev_mid = _row_mid(prev_row, "height_min", "height_max")
+        h_curr_mid = _row_mid(curr_row, "height_min", "height_max")
+        if h_prev_mid is not None and h_curr_mid is not None:
+            if _same_range(
+                prev_row.get("height_min"),
+                prev_row.get("height_max"),
+                curr_row.get("height_min"),
+                curr_row.get("height_max"),
+            ):
+                errors.append(
+                    f"Không được nhập trùng chiều cao giữa size {prev_sz} và size {curr_sz}."
+                )
+            elif h_curr_mid < h_prev_mid:
+                errors.append(
+                    f"Bảng size không hợp lệ: Chiều cao trung bình của size {curr_sz} ({h_curr_mid:g}cm) "
+                    f"không được nhỏ hơn size {prev_sz} ({h_prev_mid:g}cm)."
+                )
 
     if len(ordered) >= 2:
         w_min_mid = _row_mid(ordered[0], "weight_min", "weight_max")
@@ -180,7 +251,6 @@ def _nearest_size_index(
             best_dist = dist
             best_idx = idx
         elif dist == best_dist:
-            # Quy tắc hòa: Vừa vặn -> chọn size nhỏ hơn; Thoải mái / Rất rộng -> chọn size lớn hơn
             if fit_pref == "Vừa vặn" and idx < best_idx:
                 best_idx = idx
             elif fit_pref in ("Thoải mái", "Rất rộng") and idx > best_idx:
@@ -311,6 +381,7 @@ def _evaluate_size_fits_single(
     height_warning: Optional[str] = None,
     is_maxed: bool = False,
     max_tight_warning: Optional[str] = None,
+    min_loose_warning: Optional[str] = None,
 ) -> dict[str, dict[str, str]]:
     fits: dict[str, dict[str, str]] = {}
     for idx, row in enumerate(ordered_rows):
@@ -322,6 +393,13 @@ def _evaluate_size_fits_single(
                     "fit_level": "tight",
                     "fit_status": "Chật",
                     "message": max_tight_warning,
+                }
+            elif min_loose_warning:
+                fits[label] = {
+                    "size": label,
+                    "fit_level": "loose",
+                    "fit_status": "Rộng",
+                    "message": min_loose_warning,
                 }
             else:
                 base_status = (
@@ -437,7 +515,6 @@ def _recommend_top(
 
     b_muc_tieu = round(b_chuan + delta, 1)
 
-    # Nếu chart có cột chest thì dùng findNearestSize theo chest; nếu không thì fallback theo weight
     has_chest_chart = any(_row_mid(r, "chest_min", "chest_max") is not None for r in ordered_rows)
     if has_chest_chart:
         best_idx, _ = _nearest_size_index(b_muc_tieu, ordered_rows, "chest_min", "chest_max", fit_pref)
@@ -450,8 +527,8 @@ def _recommend_top(
     recommended_size = str(chosen_row["size"]).strip()
     is_maxed = best_idx == len(ordered_rows) - 1
 
-    # Chốt chặn 3: Chạm trần / Chạm đáy
     max_tight_warning: Optional[str] = None
+    min_loose_warning: Optional[str] = None
     b_max_limit = size_max.get("chest_max")
     b_min_limit = size_min.get("chest_min")
     if b_max_limit is not None and b_chuan > float(b_max_limit):
@@ -467,7 +544,8 @@ def _recommend_top(
         chosen_row = ordered_rows[best_idx]
         recommended_size = str(chosen_row["size"]).strip()
         is_maxed = best_idx == len(ordered_rows) - 1
-        warnings.append("Số đo nhỏ hơn chuẩn tối thiểu, mặc sẽ rộng.")
+        min_loose_warning = "Số đo nhỏ hơn chuẩn tối thiểu, mặc sẽ rộng."
+        warnings.append(min_loose_warning)
         if warning_level == "none":
             warning_level = "warning"
 
@@ -476,7 +554,6 @@ def _recommend_top(
         if warning_level == "none":
             warning_level = "warning"
 
-    # Bước 4: Cảnh báo UX chiều cao
     height_warning = _check_height_warning(height_cm, chosen_row, "TOP")
     if height_warning:
         warnings.append(height_warning)
@@ -492,6 +569,7 @@ def _recommend_top(
         height_warning=height_warning,
         is_maxed=is_maxed,
         max_tight_warning=max_tight_warning,
+        min_loose_warning=min_loose_warning,
     )
 
     active_fit = size_fits[recommended_size]
@@ -584,7 +662,6 @@ def _recommend_bottom(
             e_tho = round(66.0 + (weight_kg - 52.0) * 0.65 - 0.06 * (height_cm - 155.0), 1)
         e_chuan = round(e_tho + (bmi - 24.0) * 0.7, 1) if (bmi is not None and bmi > 24.0) else e_tho
 
-    # Ước lượng P_chuẩn (chỉ ước lượng khi đủ chiều cao + cân nặng)
     p_tho: Optional[float] = None
     p_chuan: Optional[float] = None
     if p_thuc is not None:
@@ -630,14 +707,13 @@ def _recommend_bottom(
     size_eo = str(ordered_rows[idx_eo]["size"]).strip()
     size_hong = str(ordered_rows[idx_hong]["size"]).strip()
 
-    # Quy tắc Điểm nghẽn (Bottleneck Rule)
     best_idx = max(idx_eo, idx_hong)
     chosen_row = ordered_rows[best_idx]
     recommended_size = str(chosen_row["size"]).strip()
     is_maxed = best_idx == len(ordered_rows) - 1
 
-    # Chốt chặn 3: Chạm trần / Chạm đáy
     max_tight_warning: Optional[str] = None
+    min_loose_warning: Optional[str] = None
     e_max_lim = size_max.get("waist_max")
     p_max_lim = size_max.get("hip_max")
     e_min_lim = size_min.get("waist_min")
@@ -667,7 +743,8 @@ def _recommend_bottom(
         chosen_row = ordered_rows[best_idx]
         recommended_size = str(chosen_row["size"]).strip()
         is_maxed = best_idx == len(ordered_rows) - 1
-        warnings.append("Số đo nhỏ hơn chuẩn tối thiểu, mặc sẽ rộng.")
+        min_loose_warning = "Số đo nhỏ hơn chuẩn tối thiểu, mặc sẽ rộng."
+        warnings.append(min_loose_warning)
         if warning_level == "none":
             warning_level = "warning"
 
@@ -697,6 +774,7 @@ def _recommend_bottom(
         height_warning=height_warning,
         is_maxed=is_maxed,
         max_tight_warning=max_tight_warning,
+        min_loose_warning=min_loose_warning,
     )
 
     active_fit = size_fits[recommended_size]
@@ -811,7 +889,6 @@ def recommend_set_size(
     rank_ao = _size_rank(size_ao, res_ao.get("recommended_idx", 0))
     rank_quan = _size_rank(size_quan, res_quan.get("recommended_idx", 0))
 
-    # Tính chênh lệch bậc trên danh sách chuẩn hoặc theo index kết hợp
     rank_order_keys = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "2XL", "3XL"]
     if size_ao.upper() in rank_order_keys and size_quan.upper() in rank_order_keys:
         idx_a = rank_order_keys.index(size_ao.upper() if size_ao.upper() != "2XL" else "XXL")
@@ -830,7 +907,6 @@ def recommend_set_size(
         size_final = size_quan
 
     if size_ao == size_quan:
-        # Gộp cảnh báo chiều cao của cả 2
         row_ao = ordered_ao[min(res_ao.get("recommended_idx", 0), len(ordered_ao) - 1)]
         row_quan = ordered_quan[min(res_quan.get("recommended_idx", 0), len(ordered_quan) - 1)]
         hw_ao = _check_height_warning(height_cm, row_ao, "TOP")
@@ -866,7 +942,6 @@ def recommend_set_size(
     if res_ao.get("warning_level") == "danger" or res_quan.get("warning_level") == "danger":
         warning_level = "danger"
 
-    # Kết hợp size_fits cho các size trong chart để TryOnPage hiển thị badge tức thì
     base_rows = ordered_quan if rank_quan >= rank_ao else ordered_ao
     final_idx = next(
         (i for i, r in enumerate(base_rows) if str(r["size"]).strip().upper() == size_final.upper()),
@@ -962,7 +1037,6 @@ def _reconcile_available_sizes(
         result["recommended_size_exists"] = True
         return result
 
-    # Size lý tưởng không tồn tại trên sản phẩm -> chọn size thực tế gần nhất và đánh giá lại độ vừa
     if result.get("product_type") == "SET" and result.get("size_ao"):
         r_ao = _size_rank(str(result["size_ao"]))
         r_quan = _size_rank(str(result.get("size_quan") or result["size_ao"]))
@@ -1142,7 +1216,6 @@ def recommend_size_from_rows(
         or (resolved_type == "SET" and chest_cm is not None and (waist_cm is not None or hip_cm is not None))
     )
 
-    # Guardrail 1: Freesize (Chart chỉ có 1 size)
     if len(ordered_rows) == 1 and not (resolved_type == "SET" and chart_quan):
         bmi_free = calculate_bmi(height_cm, weight_kg)
         result = _freesize_logic(
@@ -1166,7 +1239,6 @@ def recommend_size_from_rows(
             if result.get("warning_level") == "none":
                 result["warning_level"] = "warning"
     elif (height_cm is None or weight_kg is None) and not has_direct_body_measure:
-        # Không tự gán ngầm 165cm / 55kg khi thiếu chiều cao hoặc cân nặng mà chưa có số đo vòng trực tiếp
         return None
     else:
         if resolved_type == "SET":
@@ -1181,7 +1253,6 @@ def recommend_size_from_rows(
                 fit_pref=resolved_pref,
             )
         elif resolved_type == "BOTTOM":
-            # Đối với Quần/Váy: Bỏ qua B_thuc, chỉ dùng E_thuc và P_thuc
             result = _recommend_bottom(
                 ordered_rows,
                 height_cm=height_cm,
@@ -1191,7 +1262,6 @@ def recommend_size_from_rows(
                 fit_pref=resolved_pref,
             )
         else:
-            # Đối với Áo: Bỏ qua E_thuc và P_thuc, chỉ dùng B_thuc
             result = _recommend_top(
                 ordered_rows,
                 height_cm=height_cm,
@@ -1205,7 +1275,6 @@ def recommend_size_from_rows(
 
     result = _reconcile_available_sizes(result, available_sizes)
 
-    # Hỗ trợ selected_size (nếu người dùng đang chọn 1 size cụ thể trên TryOnPage)
     size_fits: dict[str, dict[str, str]] = result.get("size_fits") or {}
     recommended_size = result["recommended_size"]
     rec_rank = _size_rank(recommended_size)

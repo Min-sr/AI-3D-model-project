@@ -175,15 +175,33 @@ class Phase3SizeAdvisorUnitTests(unittest.TestCase):
         self.assertTrue(
             validate_size_chart_rows([{"size": "S", "weight_min": 60, "weight_max": 50}])
         )
+        dup_adjacent_chest = [
+            {"size": "S", "weight_min": 45, "weight_max": 52, "chest_min": 80, "chest_max": 86},
+            {"size": "M", "weight_min": 52, "weight_max": 60, "chest_min": 80, "chest_max": 86},
+            {"size": "L", "weight_min": 60, "weight_max": 70, "chest_min": 92, "chest_max": 98},
+        ]
+        self.assertTrue(validate_size_chart_rows(dup_adjacent_chest))
+        self.assertEqual(validate_size_chart_rows(TOP_CHART), [])
+        self.assertEqual(validate_size_chart_rows(BOTTOM_CHART), [])
 
-        # Guardrail 3: Chạm trần (B_chuan > max) và Rất rộng ở SizeMax
         res_over = recommend_size_from_rows(
             TOP_CHART, height_cm=182, weight_kg=95, chest_cm=120, fit_pref="Vừa vặn", product_type="TOP"
         )
         assert res_over is not None
         self.assertEqual(res_over["recommended_size"], "XXL")
         self.assertEqual(res_over["warning_level"], "danger")
+        self.assertEqual(res_over["fit_level"], "tight")
         self.assertIn("vượt quá size lớn nhất", res_over["warning"] or "")
+
+        res_under = recommend_size_from_rows(
+            TOP_CHART, height_cm=154, weight_kg=41, chest_cm=70, fit_pref="Vừa vặn", product_type="TOP"
+        )
+        assert res_under is not None
+        self.assertEqual(res_under["recommended_size"], "XS")
+        self.assertEqual(res_under["warning_level"], "warning")
+        self.assertEqual(res_under["fit_level"], "loose")
+        self.assertEqual(res_under["fit_status"], "Rộng")
+        self.assertIn("nhỏ hơn chuẩn tối thiểu", res_under["warning"] or "")
 
         res_max_loose = recommend_size_from_rows(
             TOP_CHART, height_cm=184, weight_kg=88, chest_cm=110, fit_pref="Rất rộng", product_type="TOP"
@@ -193,7 +211,6 @@ class Phase3SizeAdvisorUnitTests(unittest.TestCase):
         self.assertIn("size lớn nhất", res_max_loose["warning"] or "")
 
     def test_set_module_independent_and_merge_rules(self):
-        # TH1: Áo S, Quần S -> S
         res_same = recommend_set_size(
             TOP_CHART,
             BOTTOM_CHART,
@@ -209,7 +226,6 @@ class Phase3SizeAdvisorUnitTests(unittest.TestCase):
         self.assertEqual(res_same["size_quan"], "S")
         self.assertEqual(res_same["recommended_size"], "S")
 
-        # TH2: Áo M, Quần L (lệch 1 bậc) -> chốt L kèm ghi chú
         res_diff_1 = recommend_set_size(
             TOP_CHART,
             BOTTOM_CHART,
@@ -226,7 +242,6 @@ class Phase3SizeAdvisorUnitTests(unittest.TestCase):
         self.assertEqual(res_diff_1["recommended_size"], "L")
         self.assertEqual(res_diff_1["warning_level"], "warning")
 
-        # TH3: Áo S, Quần L (lệch >= 2 bậc) -> Cảnh báo đỏ + needs_direct_try
         res_diff_2 = recommend_set_size(
             TOP_CHART,
             BOTTOM_CHART,
@@ -243,7 +258,6 @@ class Phase3SizeAdvisorUnitTests(unittest.TestCase):
         self.assertTrue(res_diff_2["needs_direct_try"])
         self.assertEqual(res_diff_2["warning_level"], "danger")
 
-        # Kiểm tra Set thiếu cột Eo/Hông -> cảnh báo Admin bổ sung
         res_missing_bottom_cols = recommend_set_size(
             TOP_CHART,
             None,
@@ -254,7 +268,6 @@ class Phase3SizeAdvisorUnitTests(unittest.TestCase):
         self.assertIn("Admin vui lòng bổ sung", res_missing_bottom_cols["warning"] or "")
 
     def test_reconcile_available_sizes_when_ideal_missing(self):
-        # Người dùng hợp XS nhưng sản phẩm chỉ tồn tại size M -> báo rõ và đánh giá mặc Rộng
         res_loose = recommend_size_from_rows(
             TOP_CHART,
             height_cm=155,
@@ -273,7 +286,6 @@ class Phase3SizeAdvisorUnitTests(unittest.TestCase):
         self.assertIn("XS", res_loose["fit_reason"])
         self.assertIn("M", res_loose["fit_reason"])
 
-        # Người dùng hợp XL nhưng sản phẩm chỉ tồn tại size S -> báo rõ và đánh giá mặc Chật + danger
         res_tight = recommend_size_from_rows(
             TOP_CHART,
             height_cm=178,
@@ -291,7 +303,6 @@ class Phase3SizeAdvisorUnitTests(unittest.TestCase):
         self.assertEqual(res_tight["fit_status"], "Chật")
         self.assertEqual(res_tight["warning_level"], "danger")
 
-        # Sản phẩm có đủ XS -> tồn tại hợp lệ
         res_exists = recommend_size_from_rows(
             TOP_CHART,
             height_cm=155,
@@ -306,7 +317,6 @@ class Phase3SizeAdvisorUnitTests(unittest.TestCase):
         self.assertTrue(res_exists["recommended_size_exists"])
 
     def test_fit_status_respects_fit_pref_and_single_metric_warning(self):
-        # fit_pref='Thoải mái' / 'Rất rộng' phải giữ nguyên fit_status đúng (không bị ép thành 'Vừa vặn')
         res_relaxed = recommend_size_from_rows(
             TOP_CHART, height_cm=170, weight_kg=65, chest_cm=95, fit_pref="Thoải mái", product_type="TOP"
         )
@@ -317,13 +327,11 @@ class Phase3SizeAdvisorUnitTests(unittest.TestCase):
         self.assertEqual(res_relaxed["fit_status"], "Thoải mái")
         self.assertEqual(res_oversize["fit_status"], "Rộng thoải mái")
 
-        # Thiếu cân nặng & không có số đo vòng ngực -> trả None (chặn không gán ngầm 55kg)
         res_height_only = recommend_size_from_rows(
             TOP_CHART, height_cm=180, weight_kg=None, fit_pref="Vừa vặn", product_type="TOP"
         )
         self.assertIsNone(res_height_only)
 
-        # Thiếu cân nặng nhưng CÓ số đo vòng ngực 99cm (nằm trong L: 98-102) -> tính trực tiếp theo vòng ngực, bmi=None, không gán 55kg
         res_hw_missing_with_chest = recommend_size_from_rows(
             TOP_CHART, height_cm=178, weight_kg=None, chest_cm=99, fit_pref="Vừa vặn", product_type="TOP"
         )
@@ -464,7 +472,6 @@ class Phase3EndpointAsyncTests(unittest.IsolatedAsyncioTestCase):
             await db.commit()
             await db.refresh(prod)
 
-            # Gửi nhầm gender="male" & models_by_color -> Backend phải ép gender="female" và đồng bộ glb_url
             payload = Product3dConfigUpdate(
                 glb_url=None,
                 glb_config=GlbConfigPayload(

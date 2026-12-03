@@ -31,6 +31,7 @@ from app.services.email import (
     render_newsletter_html,
     resolve_newsletter_recipients,
 )
+from app.services.size_advisor import validate_size_chart_rows
 
 router = APIRouter(tags=["Settings & CMS Pages"])
 
@@ -319,7 +320,6 @@ def _resolve_best_sellers_cta_link(raw_link: Any, cat_slug: str) -> str:
     cleaned = str(raw_link or "").strip()
     if not cleaned:
         return default_link
-    # Nâng cấp các cấu hình cũ chưa có filter (?filter=best_sellers) cho khối Bán chạy nhất
     if not cat_slug and cleaned == "/products":
         return default_link
     if cat_slug and cleaned in ("/products", f"/category/{cat_slug}"):
@@ -527,6 +527,12 @@ async def _save_settings_payload(
     payload: SiteSettingsPayload,
 ) -> SiteSettingsPayload:
     incoming = payload.model_dump()
+    for chart_key in ("size_chart_default", "size_chart_default_male", "size_chart_default_female"):
+        chart_cfg = incoming.get(chart_key)
+        if isinstance(chart_cfg, dict) and isinstance(chart_cfg.get("rows"), list) and chart_cfg["rows"]:
+            chart_errors = validate_size_chart_rows(chart_cfg["rows"])
+            if chart_errors:
+                raise HTTPException(status_code=400, detail=chart_errors[0])
     for key, val in incoming.items():
         if not val:
             continue

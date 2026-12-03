@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS products (
     sale_to TIMESTAMP WITH TIME ZONE,
     material VARCHAR(100),
     glb_url VARCHAR(500),
+    glb_config JSONB,
+    avatar_pose JSONB,
     status VARCHAR(20) DEFAULT 'ACTIVE',
     deleted_at TIMESTAMP WITH TIME ZONE,
     destroyed_qty INTEGER NOT NULL DEFAULT 0,
@@ -103,8 +105,9 @@ INSERT INTO categories (id, name, slug, parent_id) VALUES
 (9, 'Quần', 'nam-quan', 2),
 (10, 'Set Đồ', 'nam-set-do', 2)
 ON CONFLICT (id) DO NOTHING;
-
+-- ==========================================
 -- Tạo bảng địa chỉ (Addresses)
+-- ==========================================
 CREATE TABLE IF NOT EXISTS addresses (
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -457,7 +457,7 @@ class Phase2AuditTests(unittest.IsolatedAsyncioTestCase):
         self.db.add_all([p_men, p_women])
         await self.db.flush()
 
-        v_men = ProductVariant(product_id=p_men.id, color="Trắng", size="M", sku=f"MEN-{self.suffix}", stock=5, status="ACTIVE")
+        v_men = ProductVariant(product_id=p_men.id, color="Trắng", size="L", sku=f"MEN-{self.suffix}", stock=5, status="ACTIVE")
         v_women = ProductVariant(product_id=p_women.id, color="Trắng", size="M", sku=f"WOM-{self.suffix}", stock=5, status="ACTIVE")
         self.db.add_all([v_men, v_women])
         await self.db.commit()
