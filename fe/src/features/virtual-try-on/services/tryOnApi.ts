@@ -43,6 +43,7 @@ export const tryOnApi = {
       hip_cm: params.measurements.hip_cm,
       selected_size: params.selectedSize,
       fit_pref: params.measurements.fit_pref ?? 'Vừa vặn',
+      gender: params.measurements.gender,
     })
   },
 

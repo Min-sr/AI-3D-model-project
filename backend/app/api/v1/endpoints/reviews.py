@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_user, get_db
-from app.models.order import Order, Review
+from app.models.order import Order, OrderItem, Review
 from app.models.product import Product
 from app.models.user import User
 from app.schemas.order import (
@@ -68,7 +68,7 @@ async def get_my_reviewable_items(
     orders_stmt = (
         select(Order)
         .where(Order.user_id == current_user.id, Order.status == "COMPLETED")
-        .options(selectinload(Order.items))
+        .options(selectinload(Order.items).selectinload(OrderItem.product))
         .order_by(Order.created_at.desc())
     )
     completed_orders = (await db.execute(orders_stmt)).scalars().all()
@@ -89,14 +89,25 @@ async def get_my_reviewable_items(
 
     for order in completed_orders:
         for item in order.items:
-            if item.product_id is None:
-                continue
-            key = (order.id, item.product_id)
+            key_pid = item.product_id if item.product_id is not None else -item.id
+            key = (order.id, key_pid)
             if key in seen_order_products:
                 continue
             seen_order_products.add(key)
 
-            existing_rev = review_map.get(key)
+            prod = item.product
+            if prod is None or prod.deleted_at is not None:
+                prod_status = "DELETED"
+            elif prod.status == "HIDDEN":
+                prod_status = "HIDDEN"
+            else:
+                prod_status = "ACTIVE"
+
+            existing_rev = (
+                review_map.get((order.id, item.product_id))
+                if item.product_id is not None
+                else None
+            )
             result.append(
                 ReviewableProductItem(
                     order_id=order.id,
@@ -108,6 +119,7 @@ async def get_my_reviewable_items(
                     color=item.color,
                     purchased_at=order.created_at,
                     already_reviewed=existing_rev is not None,
+                    product_status=prod_status,  # type: ignore[arg-type]
                     review=existing_rev,
                 )
             )

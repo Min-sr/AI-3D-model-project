@@ -19,7 +19,11 @@ async def get_wishlist_ids(
     stmt = (
         select(Wishlist.product_id)
         .join(Product, Product.id == Wishlist.product_id)
-        .where(Wishlist.user_id == current_user.id, Product.status == "ACTIVE")
+        .where(
+            Wishlist.user_id == current_user.id,
+            Product.status == "ACTIVE",
+            Product.deleted_at.is_(None),
+        )
     )
     result = await db.execute(stmt)
     return result.scalars().all()
@@ -33,7 +37,11 @@ async def get_wishlist_products(
     stmt = (
         select(Product)
         .join(Wishlist)
-        .where(Wishlist.user_id == current_user.id, Product.status == "ACTIVE")
+        .where(
+            Wishlist.user_id == current_user.id,
+            Product.status == "ACTIVE",
+            Product.deleted_at.is_(None),
+        )
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
@@ -56,7 +64,13 @@ async def add_to_wishlist(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
-    prod = await db.execute(select(Product).where(Product.id == product_id, Product.status == "ACTIVE"))
+    prod = await db.execute(
+        select(Product).where(
+            Product.id == product_id,
+            Product.status == "ACTIVE",
+            Product.deleted_at.is_(None),
+        )
+    )
     if not prod.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Sản phẩm không tồn tại hoặc đã ngừng kinh doanh")
 

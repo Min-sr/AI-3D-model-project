@@ -1,15 +1,12 @@
 //fe/src/features/admin/pages/ManagementPage.tsx
 import { useEffect, useState, type FormEvent } from 'react'
 import { Check, Edit3, Plus, Search, Trash2 } from 'lucide-react'
-import apiClient from '@/services/apiClient'
 import type { ManagementKind } from '../types/admin.types'
 import { MANAGEMENT_CONFIGS } from '../types/admin.types'
-import { getPrimaryImageUrl } from '@/utils/format'
 import { PageHeading } from '../components/PageHeading'
 import { AdminButton } from '../components/AdminButton'
 import { AdminModal } from '../components/AdminModal'
 import { FormField } from '../components/FormField'
-import { EntityEditor } from '../components/EntityEditor'
 import { Modal } from '../../../components/ui/Modal'
 import { CustomSelect } from '@/components/ui/CustomSelect'
 import { useUIStore } from '@/stores/uiStore'
@@ -27,40 +24,32 @@ const toPageSlug = (text: string) =>
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '')
 
-export function ManagementPage({ kind }: { kind: ManagementKind }) {
+export function ManagementPage({ kind = 'pages' }: { kind?: ManagementKind }) {
   const showError = useUIStore((s) => s.showError)
   const showSuccess = useUIStore((s) => s.showSuccess)
 
-  const config = MANAGEMENT_CONFIGS[kind]
+  const config = MANAGEMENT_CONFIGS[kind] ?? MANAGEMENT_CONFIGS.pages
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PUBLISHED' | 'DRAFT'>('ALL')
   const [open, setOpen] = useState(false)
-  const [data, setData] = useState<any[]>([])
+  const [data, setData] = useState<CmsPageItem[]>([])
   const [loading, setLoading] = useState(true)
-  const [editData, setEditData] = useState<any>(null)
+  const [editData, setEditData] = useState<CmsPageItem | null>(null)
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [deleteId, setDeleteId] = useState<number | null>(null)
 
-  // State form cho CMS Page (kind === 'pages')
   const [pageTitle, setPageTitle] = useState('')
   const [pageSlug, setPageSlug] = useState('')
   const [pageContent, setPageContent] = useState('')
   const [pageStatus, setPageStatus] = useState<'PUBLISHED' | 'DRAFT'>('PUBLISHED')
   const [savingPage, setSavingPage] = useState(false)
 
-  const canCreate = ['products', 'pages'].includes(kind)
-
   const fetchData = async () => {
     try {
       setLoading(true)
-      if (kind === 'pages') {
-        const pages = await adminApi.getPages(true)
-        setData(pages)
-      } else if (kind === 'products') {
-        const res = await apiClient.get('/products/admin/all')
-        setData(res.data || [])
-      }
+      const pages = await adminApi.getPages(true)
+      setData(pages)
     } catch (error) {
       console.error(error)
     } finally {
@@ -70,14 +59,8 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
 
   useEffect(() => {
     let cancelled = false
-    const loader =
-      kind === 'pages'
-        ? adminApi.getPages(true)
-        : kind === 'products'
-          ? apiClient.get('/products/admin/all').then((r) => r.data || [])
-          : Promise.resolve([])
-
-    loader
+    adminApi
+      .getPages(true)
       .then((res) => {
         if (!cancelled) setData(res)
       })
@@ -93,24 +76,19 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
 
   const openCreateModal = () => {
     setEditData(null)
-    if (kind === 'pages') {
-      setPageTitle('')
-      setPageSlug('')
-      setPageContent('')
-      setPageStatus('PUBLISHED')
-    }
+    setPageTitle('')
+    setPageSlug('')
+    setPageContent('')
+    setPageStatus('PUBLISHED')
     setOpen(true)
   }
 
-  const openEditModal = (item: any) => {
-    setEditData(item)
-    if (kind === 'pages') {
-      const p = item as CmsPageItem
-      setPageTitle(p.title)
-      setPageSlug(p.slug)
-      setPageContent(p.content)
-      setPageStatus(p.status)
-    }
+  const openEditModal = (page: CmsPageItem) => {
+    setEditData(page)
+    setPageTitle(page.title)
+    setPageSlug(page.slug)
+    setPageContent(page.content)
+    setPageStatus(page.status)
     setOpen(true)
   }
 
@@ -143,26 +121,21 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
     }
   }
 
-  const filteredData = data.filter((item: any) => {
-    if (kind === 'pages' && statusFilter !== 'ALL' && item.status !== statusFilter) {
+  const filteredData = data.filter((item) => {
+    if (statusFilter !== 'ALL' && item.status !== statusFilter) {
       return false
     }
     const q = query.toLowerCase()
     return (
-      item.name?.toLowerCase().includes(q) ||
-      item.title?.toLowerCase().includes(q) ||
-      item.slug?.toLowerCase().includes(q)
+      item.title.toLowerCase().includes(q) ||
+      item.slug.toLowerCase().includes(q)
     )
   })
 
   const confirmDelete = async () => {
     if (!deleteId) return
     try {
-      if (kind === 'pages') {
-        await adminApi.deletePage(deleteId)
-      } else {
-        await apiClient.delete(`/products/${deleteId}`)
-      }
+      await adminApi.deletePage(deleteId)
       setIsDeleteModalOpen(false)
       await fetchData()
       showSuccess('Đã xóa mục đã chọn thành công!')
@@ -179,46 +152,36 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
         title={config.title}
         description={config.subtitle}
         actions={
-          canCreate ? (
-            <AdminButton onClick={openCreateModal}>
-              <Plus /> Thêm {config.singular}
-            </AdminButton>
-          ) : undefined
+          <AdminButton onClick={openCreateModal}>
+            <Plus /> Thêm {config.singular}
+          </AdminButton>
         }
       />
 
       <section className="management-panel">
         <div className="management-toolbar">
           <div className="filter-tabs">
-            {kind === 'pages' ? (
-              <>
-                <AdminButton
-                  variant="ghost"
-                  className={statusFilter === 'ALL' ? 'selected' : ''}
-                  onClick={() => setStatusFilter('ALL')}
-                >
-                  Tất cả ({data.length})
-                </AdminButton>
-                <AdminButton
-                  variant="ghost"
-                  className={statusFilter === 'PUBLISHED' ? 'selected' : ''}
-                  onClick={() => setStatusFilter('PUBLISHED')}
-                >
-                  Đã xuất bản ({data.filter((p) => p.status === 'PUBLISHED').length})
-                </AdminButton>
-                <AdminButton
-                  variant="ghost"
-                  className={statusFilter === 'DRAFT' ? 'selected' : ''}
-                  onClick={() => setStatusFilter('DRAFT')}
-                >
-                  Bản nháp ({data.filter((p) => p.status === 'DRAFT').length})
-                </AdminButton>
-              </>
-            ) : (
-              <AdminButton variant="ghost" className="selected">
-                Tất cả <span>—</span> {data.length}
-              </AdminButton>
-            )}
+            <AdminButton
+              variant="ghost"
+              className={statusFilter === 'ALL' ? 'selected' : ''}
+              onClick={() => setStatusFilter('ALL')}
+            >
+              Tất cả ({data.length})
+            </AdminButton>
+            <AdminButton
+              variant="ghost"
+              className={statusFilter === 'PUBLISHED' ? 'selected' : ''}
+              onClick={() => setStatusFilter('PUBLISHED')}
+            >
+              Đã xuất bản ({data.filter((p) => p.status === 'PUBLISHED').length})
+            </AdminButton>
+            <AdminButton
+              variant="ghost"
+              className={statusFilter === 'DRAFT' ? 'selected' : ''}
+              onClick={() => setStatusFilter('DRAFT')}
+            >
+              Bản nháp ({data.filter((p) => p.status === 'DRAFT').length})
+            </AdminButton>
           </div>
           <div className="filter-tools">
             <div className="table-search">
@@ -244,187 +207,125 @@ export function ManagementPage({ kind }: { kind: ManagementKind }) {
                     {c}
                   </th>
                 ))}
-                {kind === 'products' && <th style={{ textAlign: 'right' }}>THAO TÁC</th>}
               </tr>
             </thead>
             <tbody>
               {filteredData.length === 0 && !loading && (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '24px' }}>
+                  <td colSpan={config.columns.length} style={{ textAlign: 'center', padding: '24px' }}>
                     Chưa có {config.singular} nào
                   </td>
                 </tr>
               )}
-              {kind === 'pages'
-                ? filteredData.map((page: CmsPageItem) => (
-                    <tr key={page.id}>
-                      <td className="font-semibold text-gray-900">{page.title}</td>
-                      <td className="font-mono text-xs text-gray-500">/{page.slug}</td>
-                      <td>
-                        <span
-                          className={`subtle-badge ${
-                            page.status === 'PUBLISHED' ? 'text-[#7f0019] bg-[#7f0019]/10' : ''
-                          }`}
-                        >
-                          {page.status === 'PUBLISHED' ? 'Đã xuất bản' : 'Bản nháp'}
-                        </span>
-                      </td>
-                      <td className="text-xs text-gray-500">
-                        {new Date(page.updated_at).toLocaleString('vi-VN')}
-                      </td>
-                      <td className="text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <AdminButton
-                            size="icon"
-                            variant="ghost"
-                            title="Sửa trang nội dung"
-                            onClick={() => openEditModal(page)}
-                          >
-                            <Edit3 size={15} />
-                          </AdminButton>
-                          <AdminButton
-                            size="icon"
-                            variant="ghost"
-                            title="Xóa trang nội dung"
-                            onClick={() => {
-                              setDeleteId(page.id)
-                              setIsDeleteModalOpen(true)
-                            }}
-                          >
-                            <Trash2 size={15} className="text-gray-500 hover:text-gray-900" />
-                          </AdminButton>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                : filteredData.map((item: any) => (
-                    <tr key={item.id}>
-                      <td style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <img
-                          src={getPrimaryImageUrl(item.images)}
-                          alt={item.name}
-                          style={{ width: '40px', height: '40px', objectFit: 'cover' }}
-                        />
-                        <span>{item.name}</span>
-                      </td>
-                      <td>{item.variants?.[0]?.sku || '—'}</td>
-                      <td>{item.category_name || item.category_id}</td>
-                      <td>{Number(item.price).toLocaleString('vi-VN')} đ</td>
-                      <td>{item.variants?.reduce((sum: number, v: any) => sum + v.stock, 0) || 0}</td>
-                      <td>
-                        <span
-                          className={`subtle-badge ${
-                            item.status === 'ACTIVE' ? 'text-[#7f0019] bg-[#7f0019]/10' : ''
-                          }`}
-                        >
-                          {item.status === 'ACTIVE' ? 'Đang hiển thị' : 'Đã ẩn'}
-                        </span>
-                      </td>
-                      <td className="text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <AdminButton
-                            size="icon"
-                            variant="ghost"
-                            title="Sửa"
-                            onClick={() => openEditModal(item)}
-                          >
-                            <Edit3 size={15} />
-                          </AdminButton>
-                          <AdminButton
-                            size="icon"
-                            variant="ghost"
-                            title="Xóa"
-                            onClick={() => {
-                              setDeleteId(item.id)
-                              setIsDeleteModalOpen(true)
-                            }}
-                          >
-                            <Trash2 size={15} className="text-gray-500 hover:text-gray-900" />
-                          </AdminButton>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+              {filteredData.map((page) => (
+                <tr key={page.id}>
+                  <td className="font-semibold text-gray-900">{page.title}</td>
+                  <td className="font-mono text-xs text-gray-500">/{page.slug}</td>
+                  <td>
+                    <span
+                      className={`subtle-badge ${
+                        page.status === 'PUBLISHED' ? 'text-[#7f0019] bg-[#7f0019]/10' : ''
+                      }`}
+                    >
+                      {page.status === 'PUBLISHED' ? 'Đã xuất bản' : 'Bản nháp'}
+                    </span>
+                  </td>
+                  <td className="text-xs text-gray-500">
+                    {new Date(page.updated_at).toLocaleString('vi-VN')}
+                  </td>
+                  <td className="text-right whitespace-nowrap">
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <AdminButton
+                        size="icon"
+                        variant="ghost"
+                        title="Sửa trang nội dung"
+                        onClick={() => openEditModal(page)}
+                      >
+                        <Edit3 size={15} />
+                      </AdminButton>
+                      <AdminButton
+                        size="icon"
+                        variant="ghost"
+                        title="Xóa trang nội dung"
+                        onClick={() => {
+                          setDeleteId(page.id)
+                          setIsDeleteModalOpen(true)
+                        }}
+                      >
+                        <Trash2 size={15} className="text-gray-500 hover:text-gray-900" />
+                      </AdminButton>
+                    </div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
       </section>
 
-      {kind === 'products' && (
-        <EntityEditor
-          kind={kind}
-          open={open}
-          onOpenChange={setOpen}
-          onSuccess={fetchData}
-          editData={editData}
-        />
-      )}
-
-      {kind === 'pages' && (
-        <AdminModal
-          open={open}
-          onClose={() => !savingPage && setOpen(false)}
-          disableClose={savingPage}
-          size="lg"
-          title={editData ? 'Chỉnh sửa trang nội dung' : 'Thêm trang nội dung'}
-          description="Ví dụ slug: about, philosophy, returns, support, privacy, terms..."
-          onSubmit={handleSavePage}
-          footer={
-            <>
-              <AdminButton
-                variant="ghost"
-                type="button"
-                disabled={savingPage}
-                onClick={() => setOpen(false)}
-              >
-                Hủy
-              </AdminButton>
-              <AdminButton type="submit" disabled={savingPage}>
-                <Check /> {savingPage ? 'Đang lưu...' : 'Lưu trang'}
-              </AdminButton>
-            </>
-          }
-        >
-          <div className="form-grid">
-            <FormField label="Tiêu đề trang *" wide>
-              <input
-                value={pageTitle}
-                onChange={(e) => {
-                  const val = e.target.value
-                  setPageTitle(val)
-                  if (!editData) setPageSlug(toPageSlug(val))
-                }}
-                placeholder="VD: Câu chuyện thương hiệu"
-              />
-            </FormField>
-            <FormField label="Đường dẫn (slug) *">
-              <input
-                value={pageSlug}
-                onChange={(e) => setPageSlug(e.target.value)}
-                placeholder="about"
-              />
-            </FormField>
-            <FormField label="Trạng thái">
-              <CustomSelect
-                aria-label="Trạng thái trang"
-                value={pageStatus}
-                onChange={(e) => setPageStatus(e.target.value as 'PUBLISHED' | 'DRAFT')}
-              >
-                <option value="PUBLISHED">Đã xuất bản</option>
-                <option value="DRAFT">Bản nháp</option>
-              </CustomSelect>
-            </FormField>
-            <FormField label="Nội dung trang" wide>
-              <textarea
-                rows={8}
-                value={pageContent}
-                onChange={(e) => setPageContent(e.target.value)}
-                placeholder="Nhập nội dung hiển thị cho khách hàng..."
-              />
-            </FormField>
-          </div>
-        </AdminModal>
-      )}
+      <AdminModal
+        open={open}
+        onClose={() => !savingPage && setOpen(false)}
+        disableClose={savingPage}
+        size="lg"
+        title={editData ? 'Chỉnh sửa trang nội dung' : 'Thêm trang nội dung'}
+        description="Ví dụ slug: about, philosophy, returns, support, privacy, terms..."
+        onSubmit={handleSavePage}
+        footer={
+          <>
+            <AdminButton
+              variant="ghost"
+              type="button"
+              disabled={savingPage}
+              onClick={() => setOpen(false)}
+            >
+              Hủy
+            </AdminButton>
+            <AdminButton type="submit" disabled={savingPage}>
+              <Check /> {savingPage ? 'Đang lưu...' : 'Lưu trang'}
+            </AdminButton>
+          </>
+        }
+      >
+        <div className="form-grid">
+          <FormField label="Tiêu đề trang *" wide>
+            <input
+              value={pageTitle}
+              onChange={(e) => {
+                const val = e.target.value
+                setPageTitle(val)
+                if (!editData) setPageSlug(toPageSlug(val))
+              }}
+              placeholder="VD: Câu chuyện thương hiệu"
+            />
+          </FormField>
+          <FormField label="Đường dẫn (slug) *">
+            <input
+              value={pageSlug}
+              onChange={(e) => setPageSlug(e.target.value)}
+              placeholder="about"
+            />
+          </FormField>
+          <FormField label="Trạng thái">
+            <CustomSelect
+              aria-label="Trạng thái trang"
+              value={pageStatus}
+              onChange={(e) => setPageStatus(e.target.value as 'PUBLISHED' | 'DRAFT')}
+            >
+              <option value="PUBLISHED">Đã xuất bản</option>
+              <option value="DRAFT">Bản nháp</option>
+            </CustomSelect>
+          </FormField>
+          <FormField label="Nội dung trang" wide>
+            <textarea
+              rows={8}
+              value={pageContent}
+              onChange={(e) => setPageContent(e.target.value)}
+              placeholder="Nhập nội dung hiển thị cho khách hàng..."
+            />
+          </FormField>
+        </div>
+      </AdminModal>
 
       <Modal
         isOpen={isDeleteModalOpen}

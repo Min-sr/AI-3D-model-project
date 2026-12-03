@@ -10,7 +10,7 @@ from app.models.product import (
     ProductImage,
     ProductVariant,
 )
-from app.models.order import Order, OrderItem, OrderReturn, Review
+from app.models.order import Order, OrderItem, OrderReturn, ProductDestroyedLog, Review
 from app.models.site import (
     AdminNotification,
     CmsPage,
@@ -36,6 +36,7 @@ __all__ = [
     "Order",
     "OrderItem",
     "OrderReturn",
+    "ProductDestroyedLog",
     "Review",
     "SiteSetting",
     "CmsPage",

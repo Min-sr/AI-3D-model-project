@@ -22,8 +22,11 @@ export const userApi = {
   },
 
   // Đổi mật khẩu (khớp với BE: PUT /users/change-password)
-  changePassword: async (data: ChangePasswordData): Promise<{ message: string }> => {
+  changePassword: async (data: ChangePasswordData): Promise<{ message: string; access_token?: string }> => {
     const response = await apiClient.put('/users/change-password', data);
+    if (response.data?.access_token) {
+      localStorage.setItem('accessToken', response.data.access_token);
+    }
     return response.data;
   },
 };

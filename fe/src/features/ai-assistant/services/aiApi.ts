@@ -54,6 +54,7 @@ export const aiApi = {
     selected_size?: string
     fit_pref?: FitPref
     product_type?: AdvisorProductType
+    gender?: 'male' | 'female' | 'unisex'
   }): Promise<SizeAdviceResult | null> => {
     const res = await apiClient.post<SizeAdviceResult | null>(
       '/ai/size-advice',

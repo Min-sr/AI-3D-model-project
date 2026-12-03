@@ -3,10 +3,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_active_admin, get_current_user, get_db
-from app.core.security import get_password_hash, verify_password
+from app.core.security import create_access_token, get_password_hash, verify_password
 from app.models.user import User
 from app.schemas.user import (
     ChangePasswordRequest,
+    ChangePasswordResponse,
     MessageResponse,
     UserAdminUpdate,
     UserResponse,
@@ -42,7 +43,7 @@ async def update_profile(
 
 @router.put(
     "/change-password",
-    response_model=MessageResponse,
+    response_model=ChangePasswordResponse,
     summary="Đổi mật khẩu người dùng"
 )
 async def change_password(
@@ -63,8 +64,16 @@ async def change_password(
         )
 
     current_user.hashed_password = get_password_hash(password_data.new_password)
+    current_user.token_version = int(current_user.token_version or 0) + 1
     await db.commit()
-    return MessageResponse(message="Đổi mật khẩu thành công!")
+    new_token = create_access_token(
+        subject=current_user.id,
+        token_version=current_user.token_version,
+    )
+    return ChangePasswordResponse(
+        message="Đổi mật khẩu thành công!",
+        access_token=new_token,
+    )
 
 
 # --- Admin Endpoints ---
@@ -152,12 +161,12 @@ async def admin_update_user(
     if update_data.is_active is not None:
         user.is_active = update_data.is_active
         if update_data.is_active is False:
-            # Đánh dấu đã xác thực & thu hồi các token kích hoạt/đặt lại mật khẩu
-            # để tài khoản bị khóa không thể tự kích hoạt lại qua /register hoặc /verify-email.
+            # Đánh dấu đã xác thực & thu hồi các token kích hoạt/đặt lại mật khẩu/JWT cũ
             user.is_verified = True
             user.verification_token = None
             user.token_expires_at = None
             user.reset_password_token = None
+            user.token_version = int(user.token_version or 0) + 1
             user.reset_password_expires_at = None
     if "dob" in update_data.model_fields_set:
         user.dob = update_data.dob

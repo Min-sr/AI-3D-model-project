@@ -39,7 +39,14 @@ from app.api.v1.endpoints.ai_client import (
     ai_stylist_chat,
 )
 from app.api.v1.endpoints.orders import admin_update_order_status, create_order, vnpay_callback
-from app.api.v1.endpoints.products import create_product, update_product, upload_image
+from app.api.v1.endpoints.products import (
+    _is_valid_glb_magic,
+    _is_valid_video_magic,
+    _validate_safe_media_url,
+    create_product,
+    update_product,
+    upload_image,
+)
 
 
 def _dummy_request() -> Request:
@@ -124,7 +131,7 @@ class Phase1AuditTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calculate_effective_unit_price(sale_product, now=now), 300_000.0)
         self.assertEqual(calculate_effective_unit_price(expired_product, now=now), 400_000.0)
 
-        # Kiểm tra checkout lấy giá sale từ Product (bỏ qua bất kỳ variant.price cũ nào)
+        # Kiểm tra checkout lấy giá sale từ Product (cột product_variants.price đã bị loại bỏ)
         user = await self._create_user(role="customer")
         cat = await self._create_category()
         sale_product.category_id = cat.id
@@ -136,7 +143,6 @@ class Phase1AuditTests(unittest.IsolatedAsyncioTestCase):
             color="Trắng",
             size="M",
             sku=f"SKU-A2-{self.suffix}",
-            price=999_000,  # cố tình đặt giá variant khác để kiểm chứng checkout bỏ qua
             stock=10,
             status="ACTIVE",
         )
@@ -167,7 +173,8 @@ class Phase1AuditTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(float(res.order.items[0].unit_price), 300_000.0)
         self.assertEqual(float(res.order.total_amount), 600_000.0)
 
-    async def test_a3_create_and_update_force_variant_price_null(self) -> None:
+    async def test_a3_variant_price_column_removed_and_legacy_payload_ignored(self) -> None:
+        self.assertFalse(hasattr(ProductVariant, "price"))
         admin = await self._create_user(role="admin")
         cat = await self._create_category()
         bg = BackgroundTasks()
@@ -181,12 +188,14 @@ class Phase1AuditTests(unittest.IsolatedAsyncioTestCase):
                     price=250_000,
                     image_urls=["https://example.com/a.jpg"],
                     variants=[
-                        ProductVariantCreate(
-                            color="Đen",
-                            size="L",
-                            sku=f"SKU-A3-{self.suffix}",
-                            price=777_000,
-                            stock=5,
+                        ProductVariantCreate.model_validate(
+                            {
+                                "color": "Đen",
+                                "size": "L",
+                                "sku": f"SKU-A3-{self.suffix}",
+                                "price": 777_000,
+                                "stock": 5,
+                            }
                         )
                     ],
                 ),
@@ -198,7 +207,7 @@ class Phase1AuditTests(unittest.IsolatedAsyncioTestCase):
                 await self.db.execute(select(ProductVariant).where(ProductVariant.product_id == created.id))
             ).scalars().all()
             self.assertEqual(len(vars_after_create), 1)
-            self.assertIsNone(vars_after_create[0].price)
+            self.assertNotIn("price", vars_after_create[0].__dict__)
 
             await update_product(
                 created.id,
@@ -209,12 +218,14 @@ class Phase1AuditTests(unittest.IsolatedAsyncioTestCase):
                     price=260_000,
                     image_urls=["https://example.com/a.jpg"],
                     variants=[
-                        ProductVariantCreate(
-                            color="Đen",
-                            size="L",
-                            sku=f"SKU-A3-{self.suffix}",
-                            price=888_000,
-                            stock=8,
+                        ProductVariantCreate.model_validate(
+                            {
+                                "color": "Đen",
+                                "size": "L",
+                                "sku": f"SKU-A3-{self.suffix}",
+                                "price": 888_000,
+                                "stock": 8,
+                            }
                         )
                     ],
                 ),
@@ -225,7 +236,7 @@ class Phase1AuditTests(unittest.IsolatedAsyncioTestCase):
             vars_after_update = (
                 await self.db.execute(select(ProductVariant).where(ProductVariant.product_id == created.id))
             ).scalars().all()
-            self.assertIsNone(vars_after_update[0].price)
+            self.assertNotIn("price", vars_after_update[0].__dict__)
 
     async def test_a4_price_parser_sale_filter_and_distinct_on(self) -> None:
         self.assertEqual(_extract_max_price("áo dưới 300k"), 300_000.0)
@@ -439,14 +450,18 @@ class Phase1AuditTests(unittest.IsolatedAsyncioTestCase):
         await self.db.commit()
 
         after_dash = await get_admin_dashboard(admin, self.db, days=30)
-        self.assertEqual(after_dash.total_orders - before_dash.total_orders, 4)
+        # Chỉ đếm đơn hợp lệ (loại CANCELLED & UNPAID/FAILED): chỉ có o_refund được tính
+        self.assertEqual(after_dash.total_orders - before_dash.total_orders, 1)
         self.assertEqual(after_dash.total_revenue - before_dash.total_revenue, 300_000.0)
 
-        # B3: top_products trong Reports tính net revenue 300k cho sản phẩm hoàn tiền một phần
+        # B3: top_products trong Reports tính net revenue 300k & CANCELLED = 0đ trong revenue_by_status
         reports = await get_admin_reports(admin, self.db, days=30)
         prod_report = next((p for p in reports.top_products if p.product_id == prod.id), None)
         self.assertIsNotNone(prod_report)
         self.assertEqual(prod_report.revenue, 300_000.0)
+        cancelled_row = next((r for r in reports.revenue_by_status if r.status == "CANCELLED"), None)
+        self.assertIsNotNone(cancelled_row)
+        self.assertEqual(cancelled_row.total_amount, 0.0)
 
         # B4: Kiểm tra time-series không bị cắt còn 7 cột
         dash_1 = await get_admin_dashboard(admin, self.db, days=1)
@@ -832,20 +847,50 @@ class Phase1AuditTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(v.stock, 8)
 
     # ==========================================================
-    # NHÓM G: Config Security (Baseline trước Phase 2)
+    # NHÓM G: Config Security (Production Hardening)
     # ==========================================================
     def test_g_production_config_validation(self) -> None:
         with self.assertRaises(ValidationError):
             Settings(ENVIRONMENT="production", SECRET_KEY="", _env_file=None)
 
-        # Hiện tại Phase 1 chưa khóa VNPAY_ALLOW_MOCK=True ở production (sẽ bổ sung ở Phase 2)
-        prod_with_mock = Settings(
+        # Production phải chặn VNPAY_ALLOW_MOCK=True
+        with self.assertRaises(ValidationError):
+            Settings(
+                ENVIRONMENT="production",
+                SECRET_KEY="a" * 40,
+                POSTGRES_PASSWORD="StrongDbPassword123!",
+                VNPAY_ALLOW_MOCK=True,
+                _env_file=None,
+            )
+
+        # Production phải chặn mật khẩu DB mặc định 'postgres'
+        with self.assertRaises(ValidationError):
+            Settings(
+                ENVIRONMENT="production",
+                SECRET_KEY="a" * 40,
+                POSTGRES_PASSWORD="postgres",
+                VNPAY_ALLOW_MOCK=False,
+                _env_file=None,
+            )
+
+        prod_valid = Settings(
             ENVIRONMENT="production",
             SECRET_KEY="a" * 40,
-            VNPAY_ALLOW_MOCK=True,
+            POSTGRES_PASSWORD="StrongDbPassword123!",
+            VNPAY_ALLOW_MOCK=False,
             _env_file=None,
         )
-        self.assertTrue(prod_with_mock.VNPAY_ALLOW_MOCK)
+        self.assertFalse(prod_valid.VNPAY_ALLOW_MOCK)
+
+        # Kiểm tra magic bytes .glb / video và chặn URL nguy hiểm (javascript:)
+        self.assertTrue(_is_valid_glb_magic(b"glTF\x02\x00\x00\x00\x10\x00\x00\x00"))
+        self.assertFalse(_is_valid_glb_magic(b"<script>alert(1)</script>"))
+        self.assertTrue(_is_valid_video_magic(b"\x00\x00\x00\x18ftypmp42"))
+        self.assertFalse(_is_valid_video_magic(b"MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00"))
+        _validate_safe_media_url("https://res.cloudinary.com/demo/a.png")
+        _validate_safe_media_url("/models/ao-mau.glb")
+        with self.assertRaises(HTTPException):
+            _validate_safe_media_url("javascript:alert(1)")
 
 
 if __name__ == "__main__":

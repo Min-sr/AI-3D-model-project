@@ -129,16 +129,24 @@ async def create_order(
                 detail="Vui lòng chọn địa chỉ hoặc nhập đầy đủ họ tên, số điện thoại và địa chỉ nhận hàng.",
             )
 
-    # 2. Lấy giỏ hàng hiện tại của user
-    cart_stmt = (
-        select(Cart)
-        .where(Cart.user_id == current_user.id)
-        .options(
-            selectinload(Cart.items).selectinload(CartItem.product).selectinload(Product.images)
+    # 2. Khóa dòng Cart để chống double-click / race condition tạo 2 đơn từ cùng 1 giỏ
+    cart = (
+        await db.execute(
+            select(Cart).where(Cart.user_id == current_user.id).with_for_update()
         )
-    )
-    cart = (await db.execute(cart_stmt)).scalar_one_or_none()
-    if not cart or not cart.items:
+    ).scalar_one_or_none()
+    if not cart:
+        raise HTTPException(status_code=400, detail="Giỏ hàng của bạn đang trống!")
+
+    cart_items = (
+        await db.execute(
+            select(CartItem)
+            .where(CartItem.cart_id == cart.id)
+            .options(selectinload(CartItem.product).selectinload(Product.images))
+            .order_by(CartItem.id.asc())
+        )
+    ).scalars().all()
+    if not cart_items:
         raise HTTPException(status_code=400, detail="Giỏ hàng của bạn đang trống!")
 
     # 3. Kiểm tra & trừ tồn kho atomic, tính lại giá trên server
@@ -146,9 +154,9 @@ async def create_order(
     low_stock_alerts: list[tuple[str, str, str, int]] = []
     total_amount = 0.0
 
-    for cart_item in cart.items:
+    for cart_item in cart_items:
         product = cart_item.product
-        if not product or product.status != "ACTIVE":
+        if not product or product.status != "ACTIVE" or product.deleted_at is not None:
             raise HTTPException(
                 status_code=400,
                 detail=f"Sản phẩm '{product.name if product else cart_item.product_id}' hiện đã ngừng kinh doanh.",
@@ -259,6 +267,7 @@ async def vnpay_callback(
         select(Order)
         .where(Order.id == payload.order_id, Order.user_id == current_user.id)
         .options(selectinload(Order.items), selectinload(Order.return_request))
+        .with_for_update()
     )
     order = (await db.execute(stmt)).scalar_one_or_none()
     if not order:
@@ -418,6 +427,7 @@ async def admin_update_order_status(
             select(Order)
             .where(Order.id == order_id)
             .options(selectinload(Order.items), selectinload(Order.return_request))
+            .with_for_update()
         )
     ).scalar_one_or_none()
     if not order:
@@ -488,6 +498,7 @@ async def cancel_my_order(
         select(Order)
         .where(Order.id == order_id, Order.user_id == current_user.id)
         .options(selectinload(Order.items), selectinload(Order.return_request))
+        .with_for_update()
     )
     order = (await db.execute(stmt)).scalar_one_or_none()
     if not order:

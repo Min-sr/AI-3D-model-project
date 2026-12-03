@@ -17,7 +17,7 @@ from app.models.ai import (
     StyleTag,
 )
 from app.models.product import Category, Product, ProductVariant
-from app.models.site import SiteSetting
+from app.models.site import CmsPage, SiteSetting
 from app.services.embedding_service import (
     MODEL_NAME as EMBEDDING_MODEL_NAME,
     get_embedding_async,
@@ -25,6 +25,7 @@ from app.services.embedding_service import (
 from app.services.llm_service import (
     ParsedIntent,
     check_ollama_status,
+    detect_policy_topic,
     generate_stylist_reply,
     parse_user_query,
 )
@@ -45,6 +46,8 @@ class SearchQuery(BaseModel):
     tag_ids: Optional[List[int]] = None
     exclude_tag_ids: Optional[List[int]] = None
     max_price: Optional[float] = None
+    only_new: bool = False
+    gender: Optional[Literal["male", "female"]] = None
 
 
 class ProductSearchResult(BaseModel):
@@ -101,6 +104,7 @@ class SizeAdviceRequest(BaseModel):
     selected_size: Optional[str] = Field(None, max_length=20)
     fit_pref: Optional[str] = Field("Vừa vặn", max_length=30)
     product_type: Optional[Literal["TOP", "BOTTOM", "SET"]] = None
+    gender: Optional[Literal["male", "female", "unisex"]] = None
 
 
 class SizeAdviceResult(BaseModel):
@@ -157,6 +161,7 @@ class ChatResponse(BaseModel):
 async def _load_effective_size_rows(
     db: AsyncSession,
     product_id: Optional[int],
+    gender: Optional[str] = None,
 ) -> tuple[list[dict], Literal["product", "default"]]:
     if product_id is not None:
         meta = (
@@ -167,13 +172,33 @@ async def _load_effective_size_rows(
         if meta and meta.size_chart:
             return list(meta.size_chart), "product"
 
+    setting_key = "size_chart_default"
+    if gender == "male":
+        setting_key = "size_chart_default_male"
+    elif gender == "female":
+        setting_key = "size_chart_default_female"
+
     default_row = (
-        await db.execute(select(SiteSetting).where(SiteSetting.key == "size_chart_default"))
+        await db.execute(select(SiteSetting).where(SiteSetting.key == setting_key))
     ).scalar_one_or_none()
-    fallback = dict(DEFAULT_SETTINGS["size_chart_default"])
+    fallback = dict(DEFAULT_SETTINGS.get(setting_key) or DEFAULT_SETTINGS["size_chart_default"])
     if default_row and isinstance(default_row.value, dict):
         fallback = {**fallback, **default_row.value}
     return list(fallback.get("rows") or []), "default"
+
+
+def _infer_gender_from_cat(category: Optional[Category]) -> Optional[Literal["male", "female"]]:
+    cur = category
+    seen: set[int] = set()
+    while cur is not None and cur.id not in seen:
+        seen.add(cur.id)
+        tokens = set(re.split(r"[\s\-_/,]+", f"{cur.name or ''} {cur.slug or ''}".lower()))
+        if tokens & {"nữ", "nu", "women", "woman", "female"}:
+            return "female"
+        if tokens & {"nam", "men", "man", "male"}:
+            return "male"
+        cur = cur.parent
+    return None
 
 
 async def _resolve_size_advice(
@@ -187,6 +212,7 @@ async def _resolve_size_advice(
     selected_size: Optional[str] = None,
     fit_pref: Optional[str] = "Vừa vặn",
     product_type: Optional[Literal["TOP", "BOTTOM", "SET"]] = None,
+    gender: Optional[Literal["male", "female", "unisex"]] = None,
 ) -> Optional[SizeAdviceResult]:
     if (
         height_cm is None
@@ -196,16 +222,16 @@ async def _resolve_size_advice(
         and hip_cm is None
     ):
         return None
-    rows, source = await _load_effective_size_rows(db, product_id)
 
     category_name: Optional[str] = None
     product_name: Optional[str] = None
     available_sizes: list[str] = []
+    resolved_gender: Optional[str] = gender
     if product_id is not None:
         prod = (
             await db.execute(
                 select(Product)
-                .where(Product.id == product_id)
+                .where(Product.id == product_id, Product.deleted_at.is_(None))
                 .options(
                     selectinload(Product.category).selectinload(Category.parent),
                     selectinload(Product.variants),
@@ -220,6 +246,8 @@ async def _resolve_size_advice(
                     if prod.category.parent
                     else prod.category.name
                 )
+                if not resolved_gender:
+                    resolved_gender = _infer_gender_from_cat(prod.category)
             seen_sizes: set[str] = set()
             for v in prod.variants or []:
                 if getattr(v, "status", "ACTIVE") != "ACTIVE":
@@ -228,6 +256,8 @@ async def _resolve_size_advice(
                 if s and s.upper() != "NONE" and s.upper() not in seen_sizes:
                     seen_sizes.add(s.upper())
                     available_sizes.append(s)
+
+    rows, source = await _load_effective_size_rows(db, product_id, gender=resolved_gender)
 
     rec = recommend_size_from_rows(
         rows,
@@ -248,6 +278,37 @@ async def _resolve_size_advice(
     return SizeAdviceResult(**rec, source=source)
 
 
+async def _resolve_gender_category_ids(
+    db: AsyncSession,
+    gender: Optional[Literal["male", "female"]],
+) -> Optional[list[int]]:
+    """Tìm toàn bộ ID danh mục (cha + con) thuộc nhóm Nam hoặc Nữ."""
+    if not gender:
+        return None
+    all_cats = (await db.execute(select(Category))).scalars().all()
+    by_id = {c.id: c for c in all_cats}
+    matched_ids: list[int] = []
+    for cat in all_cats:
+        cur: Optional[Category] = cat
+        seen: set[int] = set()
+        resolved_g: Optional[str] = None
+        while cur is not None and cur.id not in seen:
+            seen.add(cur.id)
+            raw_tokens = set(
+                re.split(r"[\s\-_/,]+", f"{cur.name or ''} {cur.slug or ''}".lower())
+            )
+            if raw_tokens & {"nữ", "nu", "women", "woman", "female"}:
+                resolved_g = "female"
+                break
+            if raw_tokens & {"nam", "men", "man", "male"}:
+                resolved_g = "male"
+                break
+            cur = by_id.get(cur.parent_id) if cur.parent_id is not None else None
+        if resolved_g == gender:
+            matched_ids.append(cat.id)
+    return matched_ids
+
+
 async def _query_variant_candidates(
     db: AsyncSession,
     *,
@@ -262,14 +323,29 @@ async def _query_variant_candidates(
     max_price: Optional[float],
     preferred_size: Optional[str] = None,
     deduplicate_products: bool = False,
+    only_new: bool = False,
+    gender_cat_ids: Optional[List[int]] = None,
 ) -> list[ProductSearchResult]:
     vec_str = "[" + ",".join(f"{float(v):.8f}" for v in query_vec) + "]"
 
-    conditions = ["p.status = 'ACTIVE'"]
+    conditions = ["p.status = 'ACTIVE'", "p.deleted_at IS NULL"]
     params: dict[str, object] = {"vec": vec_str, "limit": fetch_limit}
 
     if only_in_stock:
         conditions.append("pv.stock > 0 AND pv.status = 'ACTIVE'")
+
+    if only_new:
+        conditions.append(
+            "p.is_new = true "
+            "AND (p.new_from IS NULL OR p.new_from <= NOW()) "
+            "AND (p.new_to IS NULL OR p.new_to >= NOW())"
+        )
+
+    if gender_cat_ids is not None:
+        if not gender_cat_ids:
+            return []
+        conditions.append("p.category_id = ANY(:gender_cat_ids)")
+        params["gender_cat_ids"] = gender_cat_ids
 
     if max_price is not None:
         conditions.append(f"{effective_price_sql_expr('p')} <= :max_price")
@@ -438,7 +514,7 @@ async def _load_context_product_result(
     """Lấy biến thể còn hàng của sản phẩm khách đang xem để AI đọc chất liệu & mô tả trực tiếp."""
     stmt = (
         select(Product)
-        .where(Product.id == product_id, Product.status == "ACTIVE")
+        .where(Product.id == product_id, Product.status == "ACTIVE", Product.deleted_at.is_(None))
         .options(
             selectinload(Product.images),
             selectinload(Product.ai_metadata),
@@ -488,7 +564,9 @@ async def _load_context_product_result(
     response_model=List[ProductSearchResult],
     summary="Tìm kiếm sản phẩm theo ngữ nghĩa bằng AI (RAG + pgvector)",
 )
+@limiter.limit("30/minute")
 async def semantic_search(
+    request: Request,
     payload: SearchQuery,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
@@ -503,6 +581,8 @@ async def semantic_search(
     if not query_vec:
         return []
 
+    gender_cat_ids = await _resolve_gender_category_ids(db, payload.gender)
+
     return await _query_variant_candidates(
         db,
         query_vec=query_vec,
@@ -514,6 +594,8 @@ async def semantic_search(
         tag_ids=payload.tag_ids,
         exclude_tag_ids=payload.exclude_tag_ids,
         max_price=payload.max_price,
+        only_new=payload.only_new,
+        gender_cat_ids=gender_cat_ids,
     )
 
 
@@ -541,7 +623,9 @@ async def get_ai_status(db: Annotated[AsyncSession, Depends(get_db)]):
     response_model=ParseQueryResponse,
     summary="Phân tích câu hỏi tiếng Việt sang JSON tham số (Ollama Qwen2.5-0.5B / Fallback)",
 )
+@limiter.limit("30/minute")
 async def parse_query_endpoint(
+    request: Request,
     payload: ParseQueryRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
@@ -573,12 +657,18 @@ async def size_advice_endpoint(
     payload: SizeAdviceRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    if payload.height_cm is None and payload.weight_kg is None:
+    has_full_hw = payload.height_cm is not None and payload.weight_kg is not None
+    has_body_measure = (
+        payload.chest_cm is not None
+        or payload.waist_cm is not None
+        or payload.hip_cm is not None
+    )
+    if not has_full_hw and not has_body_measure:
         raise HTTPException(
             status_code=400,
-            detail="Vui lòng nhập chiều cao (cm) và cân nặng (kg).",
+            detail="Cần nhập đủ chiều cao (cm) + cân nặng (kg) hoặc số đo vòng ngực/eo/mông.",
         )
-    return await _resolve_size_advice(
+    res = await _resolve_size_advice(
         db,
         product_id=payload.product_id,
         height_cm=payload.height_cm,
@@ -589,7 +679,14 @@ async def size_advice_endpoint(
         selected_size=payload.selected_size,
         fit_pref=payload.fit_pref,
         product_type=payload.product_type,
+        gender=payload.gender,
     )
+    if res is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Cần nhập đủ chiều cao (cm) + cân nặng (kg) hoặc số đo vòng phù hợp với loại sản phẩm.",
+        )
+    return res
 
 
 async def _extract_cheaper_reference_price(
@@ -623,12 +720,88 @@ async def _extract_cheaper_reference_price(
 
     if product_id is not None:
         prod = (
-            await db.execute(select(Product).where(Product.id == product_id, Product.status == "ACTIVE"))
+            await db.execute(
+                select(Product).where(
+                    Product.id == product_id,
+                    Product.status == "ACTIVE",
+                    Product.deleted_at.is_(None),
+                )
+            )
         ).scalar_one_or_none()
         if prod is not None:
             eff = calculate_effective_unit_price(prod)
             if eff > 0:
                 return max(1_000.0, eff - 1_000.0)
+    return None
+
+
+async def _load_policy_context(
+    db: AsyncSession,
+    topic: Optional[str],
+) -> Optional[str]:
+    """Truy xuất chính sách thật từ cms_pages (PUBLISHED) & site_settings để AI trả lời chuẩn."""
+    if not topic:
+        return None
+
+    pages = (
+        await db.execute(
+            select(CmsPage).where(CmsPage.status == "PUBLISHED").order_by(CmsPage.id.asc())
+        )
+    ).scalars().all()
+
+    slug_hints = {
+        "return_policy": ("returns", "doi-tra", "chinh-sach-doi-tra", "hoan-hang"),
+        "warranty": ("warranty", "bao-hanh", "support", "ho-tro"),
+        "payment": ("payment", "thanh-toan", "shipping", "support", "ho-tro"),
+        "contact": ("contact", "lien-he", "about", "support"),
+    }.get(topic, ())
+
+    matched_page = next(
+        (p for p in pages if (p.slug or "").lower() in slug_hints),
+        None,
+    )
+    if matched_page is None:
+        kw_map = {
+            "return_policy": ("đổi trả", "hoàn hàng", "168"),
+            "warranty": ("bảo hành", "đổi size"),
+            "payment": ("thanh toán", "vnpay", "cod", "giao hàng"),
+            "contact": ("liên hệ", "địa chỉ", "hotline"),
+        }.get(topic, ())
+        matched_page = next(
+            (
+                p
+                for p in pages
+                if any(kw in f"{p.title} {p.content}".lower() for kw in kw_map)
+            ),
+            None,
+        )
+
+    if matched_page and (matched_page.content or "").strip():
+        clean_content = " ".join(matched_page.content.split())
+        if len(clean_content) > 420:
+            clean_content = clean_content[:420].rsplit(" ", 1)[0] + "..."
+        return f"**{matched_page.title}**: {clean_content} (Xem chi tiết tại trang /{matched_page.slug})."
+
+    if topic == "contact":
+        info_row = (
+            await db.execute(select(SiteSetting).where(SiteSetting.key == "store_info"))
+        ).scalar_one_or_none()
+        info = dict(DEFAULT_SETTINGS["store_info"])
+        if info_row and isinstance(info_row.value, dict):
+            info = {**info, **info_row.value}
+        return (
+            f"Thông tin liên hệ **{info.get('store_name')}**: "
+            f"Hotline **{info.get('contact_phone')}**, email **{info.get('contact_email')}**, "
+            f"địa chỉ **{info.get('store_address')}**."
+        )
+
+    if topic == "return_policy":
+        return (
+            "MUJI hỗ trợ **hoàn hàng / hoàn tiền** cho đơn hàng đã **Hoàn thành** "
+            "(khách có **168 giờ = 7 ngày** sau khi Admin duyệt để hẹn shipper lấy hàng hoàn về kho)."
+        )
+    if topic == "payment":
+        return "MUJI hỗ trợ thanh toán **COD** (khi nhận hàng) và **VNPAY** trực tuyến."
     return None
 
 
@@ -675,18 +848,37 @@ async def ai_stylist_chat(
     )
 
     # Bước 2: Tư vấn Size trước nếu khách có cung cấp số đo để ưu tiên biến thể đúng size
+    policy_topic = detect_policy_topic(clean_message)
+    policy_context = await _load_policy_context(db, policy_topic)
+
     size_advice = await _resolve_size_advice(
         db,
         product_id=payload.product_id,
         height_cm=parsed.height_cm,
         weight_kg=parsed.weight_kg,
+        chest_cm=parsed.chest_cm,
+        waist_cm=parsed.waist_cm,
+        hip_cm=parsed.hip_cm,
+        fit_pref=parsed.fit_pref,
+        gender=parsed.gender,
     )
 
     # Bước 3: RAG pgvector tìm sản phẩm thật đang ACTIVE & còn tồn kho
     suggested: list[ProductSearchResult] = []
-    should_search = parsed.intent != "general_chat" or any(
-        [tag_ids, parsed.color, parsed.material, parsed.exclude_material, parsed.max_price]
+    has_product_criteria = any(
+        [
+            tag_ids,
+            parsed.color,
+            parsed.material,
+            parsed.exclude_material,
+            parsed.max_price,
+            parsed.only_new,
+            parsed.gender,
+        ]
     )
+    should_search = (
+        not policy_topic or has_product_criteria
+    ) and (parsed.intent != "general_chat" or has_product_criteria)
 
     if should_search:
         search_text = parsed.search_query or clean_message
@@ -701,6 +893,8 @@ async def ai_stylist_chat(
             and not tag_ids
             and not parsed.material
             and not parsed.exclude_material
+            and not parsed.gender
+            and not parsed.only_new
             and (parsed.color or parsed.max_price or parsed.height_cm or parsed.weight_kg)
             and len(clean_message.split()) <= 8
         ):
@@ -714,8 +908,9 @@ async def ai_stylist_chat(
         if query_vec:
             pref_size = size_advice.recommended_size if size_advice else None
             fetch_cap = max(payload.limit, 4) if payload.product_id is None else max(payload.limit + 1, 5)
+            gender_cat_ids = await _resolve_gender_category_ids(db, parsed.gender)
 
-            # Lượt 1: Khớp chặt theo tags + chất liệu + màu sắc + điều kiện phủ định
+            # Lượt 1: Khớp chặt theo tags + chất liệu + màu sắc + giới tính + hàng mới + điều kiện phủ định
             suggested = await _query_variant_candidates(
                 db,
                 query_vec=query_vec,
@@ -729,10 +924,12 @@ async def ai_stylist_chat(
                 max_price=parsed.max_price,
                 preferred_size=pref_size,
                 deduplicate_products=True,
+                only_new=parsed.only_new,
+                gender_cat_ids=gender_cat_ids,
             )
 
-            # Lượt 2: Nếu filter tag/màu/chất liệu cứng không ra kết quả, nới tag/màu nhưng giữ chặt ràng buộc phủ định & giá
-            if not suggested and (tag_ids or parsed.color or parsed.material):
+            # Lượt 2: Nếu filter tag/màu/chất liệu cứng không ra kết quả, nới tag/màu nhưng giữ chặt ràng buộc phủ định, giới tính & giá
+            if not suggested and (tag_ids or parsed.color or parsed.material or parsed.only_new):
                 suggested = await _query_variant_candidates(
                     db,
                     query_vec=query_vec,
@@ -746,6 +943,8 @@ async def ai_stylist_chat(
                     max_price=parsed.max_price,
                     preferred_size=pref_size,
                     deduplicate_products=True,
+                    only_new=False,
+                    gender_cat_ids=gender_cat_ids,
                 )
 
             suggested = suggested[: payload.limit]
@@ -769,6 +968,11 @@ async def ai_stylist_chat(
             product_id=suggested[0].product_id,
             height_cm=parsed.height_cm,
             weight_kg=parsed.weight_kg,
+            chest_cm=parsed.chest_cm,
+            waist_cm=parsed.waist_cm,
+            hip_cm=parsed.hip_cm,
+            fit_pref=parsed.fit_pref,
+            gender=parsed.gender,
         )
         if refined_size:
             size_advice = refined_size
@@ -780,6 +984,7 @@ async def ai_stylist_chat(
         [item.model_dump() for item in suggested],
         size_advice.model_dump() if size_advice else None,
         history=history_payload,
+        policy_context=policy_context,
     )
 
     return ChatResponse(

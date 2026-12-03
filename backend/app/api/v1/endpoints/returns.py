@@ -36,11 +36,14 @@ async def _load_return_or_404(
     return_id: int,
     *,
     with_items: bool = False,
+    for_update: bool = False,
 ) -> OrderReturn:
     order_opt = selectinload(OrderReturn.order)
     if with_items:
         order_opt = order_opt.selectinload(Order.items)
     stmt = select(OrderReturn).where(OrderReturn.id == return_id).options(order_opt)
+    if for_update:
+        stmt = stmt.with_for_update()
     ret = (await db.execute(stmt)).scalar_one_or_none()
     if not ret:
         raise HTTPException(status_code=404, detail="Không tìm thấy yêu cầu hoàn hàng.")
@@ -115,7 +118,7 @@ async def update_return_schedule(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    ret = await _load_return_or_404(db, return_id)
+    ret = await _load_return_or_404(db, return_id, for_update=True)
     updated = await schedule_pickup(db, ret, current_user.id, payload)
     return serialize_order_return(updated)
 
@@ -130,7 +133,7 @@ async def cancel_order_return(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    ret = await _load_return_or_404(db, return_id)
+    ret = await _load_return_or_404(db, return_id, for_update=True)
     updated = await cancel_return(db, ret, current_user.id)
     return serialize_order_return(updated)
 
@@ -171,7 +174,7 @@ async def admin_approve_return(
     _admin: Annotated[User, Depends(get_current_active_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    ret = await _load_return_or_404(db, return_id)
+    ret = await _load_return_or_404(db, return_id, for_update=True)
     updated = await approve_return(db, ret)
     return serialize_order_return(updated)
 
@@ -187,7 +190,7 @@ async def admin_reject_return(
     _admin: Annotated[User, Depends(get_current_active_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    ret = await _load_return_or_404(db, return_id)
+    ret = await _load_return_or_404(db, return_id, for_update=True)
     updated = await reject_return(db, ret, payload.reject_reason)
     return serialize_order_return(updated)
 
@@ -202,7 +205,7 @@ async def admin_mark_picked_up(
     _admin: Annotated[User, Depends(get_current_active_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    ret = await _load_return_or_404(db, return_id)
+    ret = await _load_return_or_404(db, return_id, for_update=True)
     updated = await mark_picked_up(db, ret)
     return serialize_order_return(updated)
 
@@ -217,7 +220,7 @@ async def admin_mark_received(
     _admin: Annotated[User, Depends(get_current_active_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    ret = await _load_return_or_404(db, return_id, with_items=True)
+    ret = await _load_return_or_404(db, return_id, with_items=True, for_update=True)
     updated = await mark_received(db, ret)
     return serialize_order_return(updated)
 
@@ -233,6 +236,6 @@ async def admin_refund_return(
     _admin: Annotated[User, Depends(get_current_active_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    ret = await _load_return_or_404(db, return_id)
+    ret = await _load_return_or_404(db, return_id, for_update=True)
     updated = await refund_return(db, ret, payload.refund_amount, payload.refund_note)
     return serialize_order_return(updated)

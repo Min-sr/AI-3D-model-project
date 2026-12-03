@@ -43,6 +43,9 @@ async def get_current_user(
     if user is None:
         raise credentials_exception
 
+    if payload.get("ver") != int(getattr(user, "token_version", 0)):
+        raise credentials_exception
+
     if not user.is_active:
         is_locked = user.is_verified or user.verification_token is None
         raise HTTPException(
@@ -74,6 +77,8 @@ async def get_optional_current_user(
 
     user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if user is None or not user.is_active:
+        return None
+    if payload.get("ver") != int(getattr(user, "token_version", 0)):
         return None
     return user
 

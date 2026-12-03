@@ -76,7 +76,6 @@ class ProductVariantResponse(BaseModel):
     color: str
     size: str
     sku: str
-    price: Optional[float] = None
     stock: int
     status: str
     class Config:
@@ -107,6 +106,8 @@ class ProductResponse(BaseModel):
     glb_config: Optional[dict[str, Any]] = None
     avatar_pose: Optional[dict[str, Any]] = None
     status: str
+    deleted_at: Optional[datetime] = None
+    destroyed_qty: int = 0
     created_at: datetime
     images: List[ProductImageResponse] = []
     variants: List[ProductVariantResponse] = []
@@ -121,7 +122,6 @@ class ProductVariantCreate(BaseModel):
     color: str
     size: str
     sku: str
-    price: Optional[float] = None
     stock: int = 0
 
 class ProductCreate(BaseModel):

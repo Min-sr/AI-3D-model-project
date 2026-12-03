@@ -319,7 +319,7 @@ async def get_product_size_chart(
     prod = (
         await db.execute(select(Product).where(Product.id == product_id))
     ).scalar_one_or_none()
-    if not prod or (
+    if not prod or prod.deleted_at is not None or (
         prod.status != "ACTIVE"
         and (not current_user or current_user.role.lower() != "admin")
     ):

@@ -9,7 +9,7 @@ from app.models.ai import (
     ProductVariantEmbedding,
     ProductVariantTag,
 )
-from app.models.product import Product, ProductVariant
+from app.models.product import Category, Product, ProductVariant
 from app.services.embedding_service import MODEL_NAME, get_embedding_async
 
 logger = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ async def sync_embeddings_for_product(db: AsyncSession, product_id: int) -> int:
         select(Product)
         .where(Product.id == product_id)
         .options(
-            selectinload(Product.category),
+            selectinload(Product.category).selectinload(Category.parent).selectinload(Category.parent),
             selectinload(Product.ai_metadata),
             selectinload(Product.variants)
             .selectinload(ProductVariant.variant_tags)
@@ -78,7 +78,15 @@ async def sync_embeddings_for_product(db: AsyncSession, product_id: int) -> int:
         for r in size_chart_rows
         if isinstance(r, dict) and str(r.get("size") or "").strip()
     )
-    category_name = product.category.name if product.category else ""
+    cat_parts: list[str] = []
+    cur_cat = product.category
+    seen_cat_ids: set[int] = set()
+    while cur_cat is not None and cur_cat.id not in seen_cat_ids:
+        seen_cat_ids.add(cur_cat.id)
+        if cur_cat.name:
+            cat_parts.append(cur_cat.name.strip())
+        cur_cat = cur_cat.__dict__.get("parent")
+    category_name = " - ".join(reversed(cat_parts))
 
     variant_ids = [v.id for v in product.variants]
     existing_by_vid: dict[int, ProductVariantEmbedding] = {}

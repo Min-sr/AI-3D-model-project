@@ -25,9 +25,22 @@ from app.schemas.admin import (
 router = APIRouter(prefix="/admin", tags=["Admin Analytics"])
 
 
+def _vn_period_start(days: int) -> tuple[datetime, datetime]:
+    vn_tz = timezone(timedelta(hours=7))
+    now_vn = datetime.now(vn_tz)
+    since = (
+        now_vn.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days - 1)
+    ).astimezone(timezone.utc)
+    return now_vn, since
+
+
+def _is_valid_revenue_order(order: Order) -> bool:
+    return order.status != "CANCELLED" and order.payment_status not in ("UNPAID", "FAILED")
+
+
 def _net_order_revenue(order: Order) -> float:
     """Tính doanh thu thực nhận của đơn: loại CANCELLED, UNPAID/FAILED và trừ tiền đã hoàn."""
-    if order.status == "CANCELLED" or order.payment_status in ("UNPAID", "FAILED"):
+    if not _is_valid_revenue_order(order):
         return 0.0
     total = float(order.total_amount)
     ret = order.return_request
@@ -67,10 +80,7 @@ async def get_admin_dashboard(
     days: int = Query(30, ge=1, le=365),
 ):
     vn_tz = timezone(timedelta(hours=7))
-    now_vn = datetime.now(vn_tz)
-    since = (
-        now_vn.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days - 1)
-    ).astimezone(timezone.utc)
+    now_vn, since = _vn_period_start(days)
 
     orders_in_period = (
         await db.execute(
@@ -81,12 +91,22 @@ async def get_admin_dashboard(
         )
     ).scalars().all()
 
-    total_revenue = float(sum(_net_order_revenue(o) for o in orders_in_period))
-    total_orders = len(orders_in_period)
+    valid_orders = [o for o in orders_in_period if _is_valid_revenue_order(o)]
+    total_revenue = float(sum(_net_order_revenue(o) for o in valid_orders))
+    total_orders = len(valid_orders)
 
-    total_products = int((await db.execute(select(func.count(Product.id)))).scalar() or 0)
+    total_products = int(
+        (await db.execute(select(func.count(Product.id)).where(Product.deleted_at.is_(None)))).scalar() or 0
+    )
     active_products = int(
-        (await db.execute(select(func.count(Product.id)).where(Product.status == "ACTIVE"))).scalar() or 0
+        (
+            await db.execute(
+                select(func.count(Product.id)).where(
+                    Product.status == "ACTIVE", Product.deleted_at.is_(None)
+                )
+            )
+        ).scalar()
+        or 0
     )
     total_customers = int(
         (await db.execute(select(func.count(User.id)).where(User.role == "customer"))).scalar() or 0
@@ -136,7 +156,7 @@ async def get_admin_dashboard(
             label = d.strftime("%d/%m")
             buckets[label] = {"label": label, "revenue": 0.0, "orders_count": 0}
 
-    for o in orders_in_period:
+    for o in valid_orders:
         dt_vn = o.created_at.astimezone(vn_tz)
         bucket_label = dt_vn.strftime("%H:00") if days == 1 else dt_vn.strftime("%d/%m")
         if bucket_label not in buckets:
@@ -167,7 +187,7 @@ async def get_admin_reports(
     db: Annotated[AsyncSession, Depends(get_db)],
     days: int = Query(30, ge=1, le=365),
 ):
-    since = datetime.now(timezone.utc) - timedelta(days=days)
+    _, since = _vn_period_start(days)
 
     orders = (
         await db.execute(
@@ -186,7 +206,8 @@ async def get_admin_reports(
     for o in orders:
         st_entry = status_map.setdefault(o.status, {"status": o.status, "orders_count": 0, "total_amount": 0.0})
         st_entry["orders_count"] += 1
-        st_entry["total_amount"] += float(o.total_amount) if o.status == "CANCELLED" else _net_order_revenue(o)
+        # Doanh thu thực nhận (đơn hủy/chưa thanh toán luôn tính 0đ doanh thu; tách riêng số lượng đơn CANCELLED)
+        st_entry["total_amount"] += 0.0 if o.status == "CANCELLED" else _net_order_revenue(o)
 
     _accumulate_product_sales(list(orders), prod_map)
 
@@ -201,7 +222,7 @@ async def get_admin_reports(
         await db.execute(
             select(ProductVariant)
             .join(Product)
-            .where(ProductVariant.stock <= 5, Product.status == "ACTIVE")
+            .where(ProductVariant.stock <= 5, Product.status == "ACTIVE", Product.deleted_at.is_(None))
             .options(selectinload(ProductVariant.product))
             .order_by(ProductVariant.stock.asc())
             .limit(15)
@@ -232,14 +253,15 @@ async def get_admin_reports(
     category_breakdown = []
     for cat in categories:
         cat_name = f"{cat.parent.name} - {cat.name}" if cat.parent else cat.name
+        active_prods = [p for p in cat.products if p.deleted_at is None]
         cat_stock = sum(
-            v.stock for p in cat.products for v in p.variants
+            v.stock for p in active_prods for v in p.variants
         )
         category_breakdown.append(
             CategoryReportItem(
                 category_id=cat.id,
                 category_name=cat_name,
-                products_count=len(cat.products),
+                products_count=len(active_prods),
                 total_stock=cat_stock,
             )
         )

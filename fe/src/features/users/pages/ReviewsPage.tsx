@@ -46,6 +46,7 @@ export function ReviewsPage() {
 
   const handleSubmit = async (e: FormEvent, item: ReviewableProductItem) => {
     e.preventDefault()
+    if (item.product_id == null) return
     setSubmitting(true)
     try {
       await reviewApi.createReview({
@@ -124,12 +125,28 @@ export function ReviewsPage() {
                     className="w-16 h-20 object-cover rounded bg-gray-100 shrink-0"
                   />
                   <div className="flex-1 min-w-[200px]">
-                    <Link
-                      to={`/product/${item.product_id}`}
-                      className="font-semibold text-gray-900 hover:text-[#7f0019] text-sm"
-                    >
-                      {item.product_name}
-                    </Link>
+                    {item.product_status === 'DELETED' ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-gray-700 text-sm">{item.product_name}</span>
+                        <span className="px-2 py-0.5 text-[11px] font-medium rounded bg-gray-100 text-gray-600">
+                          SP không còn tồn tại
+                        </span>
+                      </div>
+                    ) : item.product_status === 'HIDDEN' ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-gray-800 text-sm">{item.product_name}</span>
+                        <span className="px-2 py-0.5 text-[11px] font-medium rounded bg-amber-50 text-amber-700">
+                          SP tạm ngừng bán
+                        </span>
+                      </div>
+                    ) : (
+                      <Link
+                        to={`/product/${item.product_id}`}
+                        className="font-semibold text-gray-900 hover:text-[#7f0019] text-sm"
+                      >
+                        {item.product_name}
+                      </Link>
+                    )}
                     <p className="text-xs text-gray-400 mt-1">
                       Đơn {item.order_code}
                       {item.color ? ` · Màu ${item.color}` : ''}
@@ -140,7 +157,7 @@ export function ReviewsPage() {
                     </p>
                   </div>
 
-                  {!item.already_reviewed && (
+                  {!item.already_reviewed && item.product_id != null && (
                     <button
                       type="button"
                       onClick={() => {

@@ -78,6 +78,8 @@ class SiteSettingsPayload(BaseModel):
     appearance_sections: dict[str, Any] = Field(default_factory=dict)
     appearance_footer: dict[str, Any] = Field(default_factory=dict)
     size_chart_default: dict[str, Any] = Field(default_factory=dict)
+    size_chart_default_male: dict[str, Any] = Field(default_factory=dict)
+    size_chart_default_female: dict[str, Any] = Field(default_factory=dict)
     appearance_hero_slides: dict[str, Any] = Field(default_factory=dict)
     appearance_category_showcase: dict[str, Any] = Field(default_factory=dict)
     appearance_home_blocks: dict[str, Any] = Field(default_factory=dict)

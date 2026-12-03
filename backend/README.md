@@ -84,14 +84,17 @@ backend/
    pip install -r requirements.txt
    cp .env.example .env
    ```
-4. Seed dữ liệu mẫu (tài khoản Admin `admin@muji.com` / `admin123` và 10 danh mục):
+4. Seed dữ liệu mẫu (Admin `admin@muji.com` / `admin123`, Customer `customer@muji.com` / `123456`, danh mục, sản phẩm & bộ sưu tập):
    ```bash
    python seed.py
+   python seed_embeddings.py
    ```
+   *(Nếu nâng cấp từ DB cũ còn cột `product_variants.price`, chạy thêm migration `database/migrations/001_drop_variant_price.sql`; nếu cần dọn dữ liệu test cũ & nạp metadata 8 SP mẫu, chạy `python cleanup_db.py --dry-run` rồi `python cleanup_db.py`).*
 5. Chạy FastAPI Uvicorn:
    ```bash
    uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
    ```
+   *(Khi chạy Production: đặt `ENVIRONMENT=production` trong `.env` và bỏ `--reload`).*
 6. Tài liệu API:
    - Swagger UI: `http://localhost:8000/docs`
    - ReDoc: `http://localhost:8000/redoc`

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CreditCard, MapPin, ShoppingBag, Truck } from 'lucide-react'
 import { useCartStore } from '@/stores/cartStore'
@@ -30,6 +30,7 @@ export function CheckoutPage() {
   const [addresses, setAddresses] = useState<SavedAddress[]>([])
   const [loadingInit, setLoadingInit] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const submittingRef = useRef(false)
 
   const [useSavedAddress, setUseSavedAddress] = useState(true)
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null)
@@ -68,7 +69,7 @@ export function CheckoutPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (items.length === 0) return
+    if (submittingRef.current || items.length === 0) return
 
     if (useSavedAddress && !selectedAddressId) {
       showModal({ type: 'error', title: 'Thiếu địa chỉ', message: 'Vui lòng chọn địa chỉ nhận hàng.' })
@@ -83,6 +84,7 @@ export function CheckoutPage() {
       return
     }
 
+    submittingRef.current = true
     setSubmitting(true)
     try {
       const payload = useSavedAddress
@@ -123,6 +125,7 @@ export function CheckoutPage() {
       showModal({ type: 'error', title: 'Đặt hàng thất bại', message: msg })
       void fetchCart()
     } finally {
+      submittingRef.current = false
       setSubmitting(false)
     }
   }

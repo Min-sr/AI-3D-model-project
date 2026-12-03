@@ -16,6 +16,7 @@ class User(Base):
     # Sửa default của is_active thành False để bắt buộc xác thực mail
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     
     # Thêm 2 cột lưu token xác thực
     verification_token: Mapped[str | None] = mapped_column(String(255), nullable=True)

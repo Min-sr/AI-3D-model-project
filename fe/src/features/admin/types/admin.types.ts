@@ -1,6 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
 import {
-  Package,
   Layers3,
   ShoppingBag,
   Users,
@@ -8,7 +7,6 @@ import {
 } from 'lucide-react'
 
 export type ManagementKind =
-  | 'products'
   | 'categories'
   | 'orders'
   | 'customers'
@@ -24,14 +22,6 @@ export type ManagementConfig = {
 }
 
 export const MANAGEMENT_CONFIGS: Record<ManagementKind, ManagementConfig> = {
-  products: {
-    title: 'Sản phẩm',
-    subtitle: 'Quản lý những thiết kế và bộ sưu tập của cửa hàng.',
-    singular: 'sản phẩm',
-    icon: Package,
-    columns: ['SẢN PHẨM', 'SKU', 'DANH MỤC', 'GIÁ BÁN', 'TỒN KHO', 'TRẠNG THÁI'],
-    eyebrow: 'QUẢN LÝ CỬA HÀNG',
-  },
   categories: {
     title: 'Danh mục',
     subtitle: 'Sắp xếp sản phẩm thành những danh mục rõ ràng.',

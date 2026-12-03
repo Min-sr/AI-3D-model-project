@@ -27,6 +27,7 @@ class Order(Base):
     phone: Mapped[str] = mapped_column(String(20), nullable=False)
     shipping_address: Mapped[str] = mapped_column(String(500), nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     total_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
     payment_method: Mapped[str] = mapped_column(String(20), default="COD", nullable=False)  # COD | VNPAY
@@ -129,3 +130,17 @@ class Review(Base):
     user = relationship("User")
     product = relationship("Product")
     order = relationship("Order")
+
+
+class ProductDestroyedLog(Base):
+    __tablename__ = "product_destroyed_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"), nullable=True)
+    product_name_snapshot: Mapped[str] = mapped_column(String(255), nullable=False)
+    qty: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(String(100), nullable=False)  # HOAN_HANG_SP_DA_XOA | HONG | MAT
+    order_return_id: Mapped[int | None] = mapped_column(
+        ForeignKey("order_returns.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

@@ -305,6 +305,34 @@ class Phase3SizeAdvisorUnitTests(unittest.TestCase):
         self.assertEqual(res_exists["recommended_size"], "XS")
         self.assertTrue(res_exists["recommended_size_exists"])
 
+    def test_fit_status_respects_fit_pref_and_single_metric_warning(self):
+        # fit_pref='Thoải mái' / 'Rất rộng' phải giữ nguyên fit_status đúng (không bị ép thành 'Vừa vặn')
+        res_relaxed = recommend_size_from_rows(
+            TOP_CHART, height_cm=170, weight_kg=65, chest_cm=95, fit_pref="Thoải mái", product_type="TOP"
+        )
+        res_oversize = recommend_size_from_rows(
+            TOP_CHART, height_cm=170, weight_kg=65, chest_cm=95, fit_pref="Rất rộng", product_type="TOP"
+        )
+        assert res_relaxed is not None and res_oversize is not None
+        self.assertEqual(res_relaxed["fit_status"], "Thoải mái")
+        self.assertEqual(res_oversize["fit_status"], "Rộng thoải mái")
+
+        # Thiếu cân nặng & không có số đo vòng ngực -> trả None (chặn không gán ngầm 55kg)
+        res_height_only = recommend_size_from_rows(
+            TOP_CHART, height_cm=180, weight_kg=None, fit_pref="Vừa vặn", product_type="TOP"
+        )
+        self.assertIsNone(res_height_only)
+
+        # Thiếu cân nặng nhưng CÓ số đo vòng ngực 99cm (nằm trong L: 98-102) -> tính trực tiếp theo vòng ngực, bmi=None, không gán 55kg
+        res_hw_missing_with_chest = recommend_size_from_rows(
+            TOP_CHART, height_cm=178, weight_kg=None, chest_cm=99, fit_pref="Vừa vặn", product_type="TOP"
+        )
+        assert res_hw_missing_with_chest is not None
+        self.assertIsNone(res_hw_missing_with_chest["bmi"])
+        self.assertEqual(res_hw_missing_with_chest["recommended_size"], "L")
+        self.assertEqual(res_hw_missing_with_chest["warning_level"], "warning")
+        self.assertIn("số đo vòng", res_hw_missing_with_chest["warning"] or "")
+
 
 class Phase3EndpointAsyncTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:

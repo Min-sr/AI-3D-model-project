@@ -5,18 +5,22 @@ import unicodedata
 import uuid
 from typing import Callable, List, Literal, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile, File, HTTPException, status
-from sqlalchemy import and_, func, or_, select, text
+from fastapi.responses import JSONResponse
+from sqlalchemy import and_, delete, func, or_, select, text
 from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db, get_current_active_admin
-from app.models.order import Order, OrderItem
+from app.models.ai import ProductVariantEmbedding
+from app.models.order import Order, OrderItem, OrderReturn
 from app.models.product import Product, ProductImage, ProductVariant, Category
 from app.models.user import User
 from app.schemas.product import ProductResponse, ProductCreate, Product3dConfigUpdate
 from app.services.ai_sync_service import schedule_product_embedding_sync
 from app.services.cloudinary_service import upload_media_to_cloudinary
+from app.services.notifications import add_admin_notification
+from app.services.returns import restore_order_stock_once
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_VIDEO_BYTES = 50 * 1024 * 1024
@@ -69,6 +73,37 @@ def _is_valid_image_magic(contents: bytes) -> bool:
     if contents[4:8] == b"ftyp" and contents[8:12] in (b"avif", b"avis", b"heic", b"heix", b"mif1"):
         return True
     return False
+
+
+def _is_valid_video_magic(contents: bytes) -> bool:
+    """Kiểm tra magic bytes của file video (MP4/MOV/M4V/WebM/AVI) chống giả mạo MIME."""
+    if len(contents) < 12:
+        return False
+    if contents[4:8] == b"ftyp":  # MP4 / MOV / M4V
+        return True
+    if contents.startswith(b"\x1a\x45\xdf\xa3"):  # WebM / MKV (EBML)
+        return True
+    if contents[:4] == b"RIFF" and contents[8:12] == b"AVI ":  # AVI
+        return True
+    return False
+
+
+def _is_valid_glb_magic(contents: bytes) -> bool:
+    """Kiểm tra header nhị phân chuẩn glTF Binary (.glb): 4 byte đầu là b'glTF'."""
+    return len(contents) >= 12 and contents[:4] == b"glTF"
+
+
+def _validate_safe_media_url(url: str, label: str = "URL") -> None:
+    cleaned = (url or "").strip()
+    if not cleaned:
+        return
+    lower = cleaned.lower()
+    if lower.startswith(("https://", "http://", "/models/")):
+        return
+    raise HTTPException(
+        status_code=400,
+        detail=f"{label} không hợp lệ (chỉ chấp nhận https://, http:// hoặc /models/...).",
+    )
 
 
 async def _upload_media_endpoint(
@@ -218,7 +253,7 @@ async def get_products(
     now = datetime.now(timezone.utc)
     stmt = (
         select(Product)
-        .where(Product.status == "ACTIVE")
+        .where(Product.status == "ACTIVE", Product.deleted_at.is_(None))
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
@@ -350,7 +385,11 @@ async def get_product_detail_admin(
 async def get_product_detail(product_id: int, db: AsyncSession = Depends(get_db)):
     stmt = (
         select(Product)
-        .where(Product.id == product_id, Product.status == "ACTIVE")
+        .where(
+            Product.id == product_id,
+            Product.status == "ACTIVE",
+            Product.deleted_at.is_(None),
+        )
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
@@ -359,7 +398,7 @@ async def get_product_detail(product_id: int, db: AsyncSession = Depends(get_db)
     )
     product = (await db.execute(stmt)).scalar_one_or_none()
     if not product:
-        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
+        raise HTTPException(status_code=404, detail="Sản phẩm không còn tồn tại")
 
     _attach_category_meta(product)
     return product
@@ -405,6 +444,8 @@ async def upload_video(
         folder="fashion_store/videos",
         resource_type="video",
         response_key="video_url",
+        validator=_is_valid_video_magic,
+        invalid_detail="File video không hợp lệ (chỉ chấp nhận MP4, MOV, WebM, AVI).",
     )
 
 
@@ -424,10 +465,19 @@ async def upload_glb(
         folder="fashion_store/models_3d",
         resource_type="raw",
         response_key="glb_url",
+        validator=_is_valid_glb_magic,
+        invalid_detail="Tệp .glb không đúng định dạng glTF nhị phân hợp lệ.",
     )
 
 
 def _validate_product_input(product_in: ProductCreate) -> None:
+    for url in product_in.image_urls:
+        _validate_safe_media_url(url, "URL ảnh sản phẩm")
+    if product_in.glb_url:
+        _validate_safe_media_url(product_in.glb_url, "URL mô hình 3D")
+    if product_in.glb_config and product_in.glb_config.models_by_color:
+        for col_url in product_in.glb_config.models_by_color.values():
+            _validate_safe_media_url(col_url, "URL mô hình 3D theo màu")
     if product_in.is_sale and int(product_in.discount_percent or 0) < 1:
         raise HTTPException(
             status_code=400,
@@ -553,7 +603,6 @@ async def create_product(
                 color=variant.color,
                 size=variant.size,
                 sku=variant.sku,
-                price=None,
                 stock=variant.stock,
             ))
 
@@ -597,6 +646,8 @@ async def update_product(
     product = (await db.execute(stmt)).scalar_one_or_none()
     if not product:
         raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
+    if product.deleted_at is not None:
+        raise HTTPException(status_code=400, detail="Sản phẩm đã bị xóa vĩnh viễn, không thể chỉnh sửa.")
 
     _validate_product_input(product_in)
     await _validate_product_category(db, product_in)
@@ -703,7 +754,6 @@ async def update_product(
             ev.size = variant.size
             ev.sku = variant.sku
             ev.stock = variant.stock
-            ev.price = None
         else:
             db.add(ProductVariant(
                 product_id=product.id,
@@ -711,7 +761,6 @@ async def update_product(
                 size=variant.size,
                 sku=variant.sku,
                 stock=variant.stock,
-                price=None,
             ))
 
     try:
@@ -764,8 +813,15 @@ async def update_product_3d_config(
     product = (await db.execute(stmt)).scalar_one_or_none()
     if not product:
         raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
+    if product.deleted_at is not None:
+        raise HTTPException(status_code=400, detail="Sản phẩm đã bị xóa vĩnh viễn, không thể chỉnh sửa.")
 
     fields_set = payload.model_fields_set
+    if "glb_url" in fields_set and payload.glb_url:
+        _validate_safe_media_url(payload.glb_url, "URL mô hình 3D")
+    if "glb_config" in fields_set and payload.glb_config and payload.glb_config.models_by_color:
+        for col_url in payload.glb_config.models_by_color.values():
+            _validate_safe_media_url(col_url, "URL mô hình 3D theo màu")
     next_url_raw = (payload.glb_url or "").strip() or None if "glb_url" in fields_set else product.glb_url
     next_cfg_raw = (
         payload.glb_config.model_dump() if payload.glb_config is not None else None
@@ -801,20 +857,105 @@ async def update_product_3d_config(
 
 
 # ============================================================
-# 7. XÓA SẢN PHẨM — ADMIN
+# 7. XÓA MỀM SẢN PHẨM — ADMIN (Phụ lục A)
 # ============================================================
-@router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT,
-               summary="[Admin] Xóa sản phẩm")
+@router.delete(
+    "/{product_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="[Admin] Xóa mềm sản phẩm (giữ lịch sử đơn & review)",
+)
 async def delete_product(
     product_id: int,
+    confirm: bool = Query(False, description="Xác nhận hủy đơn chưa giao / giữ đơn đang giao khi xóa SP"),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_active_admin),   # ✅ BẢO VỆ
+    _: User = Depends(get_current_active_admin),
 ):
-    stmt = select(Product).where(Product.id == product_id)
+    stmt = (
+        select(Product)
+        .where(Product.id == product_id)
+        .options(selectinload(Product.variants))
+        .with_for_update()
+    )
     product = (await db.execute(stmt)).scalar_one_or_none()
-    if not product:
+    if not product or product.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
 
-    await db.delete(product)
+    order_ids_stmt = (
+        select(OrderItem.order_id)
+        .where(OrderItem.product_id == product_id)
+        .distinct()
+    )
+    affected_order_ids = list((await db.execute(order_ids_stmt)).scalars().all())
+
+    orders: list[Order] = []
+    if affected_order_ids:
+        orders = list(
+            (
+                await db.execute(
+                    select(Order)
+                    .where(Order.id.in_(affected_order_ids))
+                    .options(selectinload(Order.items), selectinload(Order.return_request))
+                    .with_for_update()
+                )
+            ).scalars().all()
+        )
+
+    unshipped_orders = [o for o in orders if o.status in ("PENDING", "CONFIRMED")]
+    shipping_orders = [o for o in orders if o.status == "SHIPPING"]
+
+    if (unshipped_orders or shipping_orders) and not confirm:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "requires_confirm": True,
+                "detail": (
+                    f"Sản phẩm đang liên quan tới {len(unshipped_orders)} đơn chưa giao "
+                    f"(sẽ tự hủy, hoàn kho & hoàn tiền 100% nếu đã thanh toán) "
+                    f"và {len(shipping_orders)} đơn đang giao (vẫn giao tiếp). "
+                    "Bạn có chắc chắn muốn xóa?"
+                ),
+                "unshipped_orders": [o.order_code for o in unshipped_orders],
+                "shipping_orders": [o.order_code for o in shipping_orders],
+            },
+        )
+
+    now = datetime.now(timezone.utc)
+
+    # Trường hợp A: Đơn chưa giao (PENDING / CONFIRMED) -> CANCELLED + hoàn kho + tự tạo refund 100% nếu PAID
+    for uo in unshipped_orders:
+        await restore_order_stock_once(db, uo)
+        uo.status = "CANCELLED"
+        uo.cancel_reason = "Sản phẩm không còn tồn tại"
+        if uo.payment_status == "PAID" and uo.return_request is None:
+            db.add(
+                OrderReturn(
+                    order_id=uo.id,
+                    user_id=uo.user_id,
+                    return_status="REFUNDED",
+                    reason="Sản phẩm trong đơn đã ngừng kinh doanh / bị xóa",
+                    refund_amount=float(uo.total_amount),
+                    refund_note="Tự động hoàn tiền 100% do sản phẩm bị xóa",
+                    approved_at=now,
+                    refunded_at=now,
+                    stock_restored=True,
+                )
+            )
+        add_admin_notification(
+            db,
+            event_type="ORDER_CANCELLED",
+            title=f"Đơn #{uo.order_code} tự hủy do xóa SP #{product.id}",
+            message=f"Đã hoàn kho và tự động xử lý hoàn tiền cho đơn #{uo.order_code} ({uo.payment_status}).",
+            link="/admin/orders",
+        )
+
+    # Soft delete vĩnh viễn qua deleted_at (KHÔNG đụng status)
+    product.deleted_at = now
+
+    variant_ids = [v.id for v in (product.variants or [])]
+    if variant_ids:
+        await db.execute(
+            delete(ProductVariantEmbedding).where(ProductVariantEmbedding.variant_id.in_(variant_ids))
+        )
+
     await db.commit()
     return None

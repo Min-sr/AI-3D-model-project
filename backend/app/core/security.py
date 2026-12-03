@@ -23,7 +23,12 @@ def get_password_hash(password: str) -> str:
     return hashed.decode("utf-8")
 
 
-def create_access_token(subject: Union[str, Any], expires_delta: timedelta | None = None) -> str:
+def create_access_token(
+    subject: Union[str, Any],
+    expires_delta: timedelta | None = None,
+    *,
+    token_version: int = 0,
+) -> str:
     """Create a signed JWT access token."""
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
@@ -32,6 +37,7 @@ def create_access_token(subject: Union[str, Any], expires_delta: timedelta | Non
     
     to_encode = {
         "sub": str(subject),
+        "ver": int(token_version),
         "exp": expire,
         "iat": datetime.now(timezone.utc)
     }

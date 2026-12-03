@@ -92,6 +92,7 @@ export interface Order {
   phone: string
   shipping_address: string
   note?: string | null
+  cancel_reason?: string | null
   total_amount: number
   payment_method: PaymentMethod
   payment_status: PaymentStatus
@@ -141,13 +142,14 @@ export interface ProductReviewsSummary {
 export interface ReviewableProductItem {
   order_id: number
   order_code: string
-  product_id: number
+  product_id: number | null
   product_name: string
   product_image?: string | null
   size?: string | null
   color?: string | null
   purchased_at: string
   already_reviewed: boolean
+  product_status?: 'ACTIVE' | 'HIDDEN' | 'DELETED'
   review?: Review | null
 }
 

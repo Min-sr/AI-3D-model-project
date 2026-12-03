@@ -19,10 +19,11 @@ export function ProductManagementPage() {
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('ALL')
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'HIDDEN'>('ALL')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'HIDDEN' | 'DELETED'>('ALL')
   const [minPrice, setMinPrice] = useState('')
   const [maxPrice, setMaxPrice] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
+  const [deleteConfirmWarning, setDeleteConfirmWarning] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [openEditor, setOpenEditor] = useState(false)
   const [editData, setEditData] = useState<any>(null)
@@ -98,12 +99,22 @@ export function ProductManagementPage() {
     if (!deleteId) return
     try {
       setDeleting(true)
-      await apiClient.delete(`/products/${deleteId}`)
+      const forceConfirm = Boolean(deleteConfirmWarning)
+      await apiClient.delete(`/products/${deleteId}`, {
+        params: forceConfirm ? { confirm: true } : undefined,
+        skipGlobalError: true,
+      })
       setDeleteId(null)
+      setDeleteConfirmWarning(null)
       await fetchProducts()
       showSuccess('Đã xóa sản phẩm thành công!')
-    } catch {
-      setDeleteId(null)
+    } catch (err: any) {
+      if (err?.response?.status === 409 && err?.response?.data?.requires_confirm) {
+        setDeleteConfirmWarning(err.response.data.detail)
+      } else {
+        setDeleteId(null)
+        setDeleteConfirmWarning(null)
+      }
     } finally {
       setDeleting(false)
     }
@@ -119,7 +130,12 @@ export function ProductManagementPage() {
     ) {
       return false
     }
-    if (statusFilter !== 'ALL' && p.status !== statusFilter) return false
+    const isDeleted = Boolean(p.deleted_at)
+    if (statusFilter === 'DELETED') {
+      if (!isDeleted) return false
+    } else if (statusFilter === 'ACTIVE' || statusFilter === 'HIDDEN') {
+      if (isDeleted || p.status !== statusFilter) return false
+    }
     if (categoryFilterIds && !categoryFilterIds.has(Number(p.category_id))) return false
 
     const priceNum = Number(p.price) || 0
@@ -247,12 +263,13 @@ export function ProductManagementPage() {
           <CustomSelect
             aria-label="Lọc theo trạng thái"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'HIDDEN')}
+            onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'HIDDEN' | 'DELETED')}
             className="w-full px-3 py-2 border border-gray-300 rounded text-sm bg-white outline-none focus:border-gray-900"
           >
             <option value="ALL">Tất cả trạng thái</option>
             <option value="ACTIVE">Đang bán</option>
-            <option value="HIDDEN">Đã ẩn</option>
+            <option value="HIDDEN">Tạm ẩn</option>
+            <option value="DELETED">Đã xóa</option>
           </CustomSelect>
         </div>
       </div>
@@ -322,32 +339,38 @@ export function ProductManagementPage() {
                       </td>
                       <td className="py-3 px-4">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-                          product.status === 'ACTIVE'
-                            ? 'bg-green-50 text-green-700 border border-green-200'
-                            : 'bg-gray-100 text-gray-600 border border-gray-200'
+                          product.deleted_at
+                            ? 'bg-red-50 text-red-700 border border-red-200'
+                            : product.status === 'ACTIVE'
+                              ? 'bg-green-50 text-green-700 border border-green-200'
+                              : 'bg-gray-100 text-gray-600 border border-gray-200'
                         }`}>
-                          {product.status === 'ACTIVE' ? 'Đang bán' : 'Đã ẩn'}
+                          {product.deleted_at ? 'Đã xóa' : product.status === 'ACTIVE' ? 'Đang bán' : 'Tạm ẩn'}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <AdminButton
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => { setEditData(product); setOpenEditor(true); }}
-                            title="Sửa sản phẩm"
-                          >
-                            <Edit3 size={15} />
-                          </AdminButton>
-                          <AdminButton
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => setDeleteId(product.id)}
-                            title="Xóa sản phẩm"
-                          >
-                            <Trash2 size={15} className="text-gray-500 hover:text-gray-900" />
-                          </AdminButton>
-                        </div>
+                        {!product.deleted_at ? (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <AdminButton
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => { setEditData(product); setOpenEditor(true); }}
+                              title="Sửa sản phẩm"
+                            >
+                              <Edit3 size={15} />
+                            </AdminButton>
+                            <AdminButton
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => { setDeleteConfirmWarning(null); setDeleteId(product.id); }}
+                              title="Xóa sản phẩm"
+                            >
+                              <Trash2 size={15} className="text-gray-500 hover:text-gray-900" />
+                            </AdminButton>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-gray-400 italic">Lưu trữ vĩnh viễn</span>
+                        )}
                       </td>
                     </tr>
                   )
@@ -361,13 +384,16 @@ export function ProductManagementPage() {
       {/* Delete Confirmation Modal */}
       <Modal
         isOpen={Boolean(deleteId)}
-        onClose={() => !deleting && setDeleteId(null)}
-        title="Xác nhận xóa sản phẩm?"
+        onClose={() => { if (!deleting) { setDeleteId(null); setDeleteConfirmWarning(null); } }}
+        title={deleteConfirmWarning ? 'Cảnh báo đơn hàng đang hoạt động' : 'Xác nhận xóa sản phẩm?'}
         type="confirm"
-        actionText={deleting ? 'Đang xóa...' : 'Đồng ý xóa'}
+        actionText={deleting ? 'Đang xóa...' : deleteConfirmWarning ? 'Xác nhận xóa & hủy đơn chưa giao' : 'Đồng ý xóa'}
         onConfirm={handleDelete}
       >
-        <p>Hành động này sẽ xóa vĩnh viễn sản phẩm và tất cả các biến thể, hình ảnh liên quan.</p>
+        <p>
+          {deleteConfirmWarning ||
+            'Sản phẩm sẽ bị xóa mềm vĩnh viễn khỏi gian hàng nhưng vẫn giữ lại lịch sử đơn hàng và đánh giá cũ.'}
+        </p>
       </Modal>
       <ProductModalEditor 
         open={openEditor} 

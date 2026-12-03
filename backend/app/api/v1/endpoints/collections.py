@@ -116,7 +116,7 @@ async def get_collection_by_slug(
     ordered_products: list[Product] = []
     for item in sorted(col.items, key=lambda it: it.sort_order):
         p = item.product
-        if p and p.status == "ACTIVE":
+        if p and p.status == "ACTIVE" and p.deleted_at is None:
             p.category_name = _build_category_name(p.category)
             ordered_products.append(p)
 

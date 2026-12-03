@@ -8,8 +8,8 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.order import Order, OrderReturn
-from app.models.product import ProductVariant
+from app.models.order import Order, OrderReturn, ProductDestroyedLog
+from app.models.product import Product, ProductVariant
 from app.schemas.order import OrderReturnCreate, OrderReturnResponse, OrderReturnScheduleUpdate
 from app.services.notifications import add_admin_notification
 
@@ -347,6 +347,23 @@ async def mark_received(db: AsyncSession, order_return: OrderReturn) -> OrderRet
     if order is not None and not order_return.stock_restored and not order.stock_restored:
         for item in order.items:
             if item.product_id is not None:
+                prod = (
+                    await db.execute(
+                        select(Product).where(Product.id == item.product_id).with_for_update()
+                    )
+                ).scalar_one_or_none()
+                if prod is not None and prod.deleted_at is not None:
+                    prod.destroyed_qty = int(prod.destroyed_qty or 0) + int(item.quantity)
+                    db.add(
+                        ProductDestroyedLog(
+                            product_id=prod.id,
+                            product_name_snapshot=item.product_name,
+                            qty=int(item.quantity),
+                            reason="HOAN_HANG_SP_DA_XOA",
+                            order_return_id=order_return.id,
+                        )
+                    )
+                    continue
                 variant = await find_variant_for_update(db, item.product_id, item.size, item.color)
                 if variant:
                     variant.stock += item.quantity

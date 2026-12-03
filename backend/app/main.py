@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 import logging
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -11,6 +12,7 @@ from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import init_db
 from app.core.rate_limit import limiter
+from app.services.order_ttl import run_vnpay_ttl_job
 
 logger = logging.getLogger(__name__)
 is_production = settings.ENVIRONMENT == "production"
@@ -24,7 +26,19 @@ async def lifespan(app: FastAPI):
         print(">> Database tables and extensions checked/initialized successfully.")
     except Exception as e:
         print(f">> [Notice] Database init deferred (DB might not be running yet): {e}")
-    yield
+
+    scheduler = AsyncIOScheduler(timezone="UTC")
+    scheduler.add_job(
+        run_vnpay_ttl_job,
+        "interval",
+        minutes=max(1, int(settings.VNPAY_TTL_CHECK_MINUTES)),
+        id="vnpay_ttl_cleanup",
+    )
+    scheduler.start()
+    try:
+        yield
+    finally:
+        scheduler.shutdown(wait=False)
 
 
 app = FastAPI(

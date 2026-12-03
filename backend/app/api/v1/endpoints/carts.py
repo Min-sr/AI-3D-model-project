@@ -100,7 +100,7 @@ async def add_to_cart(
     prod = (
         await db.execute(select(Product).where(Product.id == data.product_id))
     ).scalar_one_or_none()
-    if not prod:
+    if not prod or prod.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Sản phẩm không tồn tại")
     if prod.status != "ACTIVE":
         raise HTTPException(status_code=400, detail="Sản phẩm này hiện đã ngừng kinh doanh.")
@@ -174,7 +174,7 @@ async def update_cart_item(
     if not item:
         raise HTTPException(status_code=404, detail="Không tìm thấy món hàng này")
 
-    if not item.product or item.product.status != "ACTIVE":
+    if not item.product or item.product.status != "ACTIVE" or item.product.deleted_at is not None:
         raise HTTPException(status_code=400, detail="Sản phẩm này hiện đã ngừng kinh doanh.")
 
     variant = await _find_matching_variant(
@@ -229,7 +229,7 @@ async def check_stock(
     updated = False
 
     for item in list(cart.items):
-        if not item.product or item.product.status != "ACTIVE":
+        if not item.product or item.product.status != "ACTIVE" or item.product.deleted_at is not None:
             prod_name = item.product.name if item.product else f"#{item.product_id}"
             invalid_items.append({
                 "item_id": item.id,

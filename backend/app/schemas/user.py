@@ -64,6 +64,11 @@ class TokenResponse(BaseModel):
 
 class MessageResponse(BaseModel):
     message: str
+
+
+class ChangePasswordResponse(MessageResponse):
+    access_token: str
+    token_type: str = "bearer"
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 

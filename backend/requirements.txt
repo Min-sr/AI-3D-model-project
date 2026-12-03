@@ -10,7 +10,7 @@ pyjwt[crypto]>=2.8.0
 bcrypt>=4.1.2
 python-multipart>=0.0.9
 email-validator>=2.1.0
-alembic>=1.13.1
+apscheduler>=3.10.4
 
 # Các thư viện cho Mail
 fastapi-mail

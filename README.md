@@ -1,10 +1,13 @@
 # Fashion Store (MUJI Style + AI Stylist)
 
-Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BAAI/bge-m3` + `pgvector` + Local LLM `Qwen2.5-0.5B` LoRA via Ollama)** & **Tư vấn Size**:
-- `fe/`: React 19 + TypeScript + Vite + Tailwind CSS
-- `backend/`: FastAPI + Async SQLAlchemy 2.0 + PostgreSQL (`pgvector`) + Sentence-Transformers + Ollama Client
+Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BAAI/bge-m3` + `pgvector` + Local LLM `Qwen2.5-0.5B` LoRA via Ollama)**, **Thử đồ 3D Three.js** & **Tư vấn Size**:
+- `fe/`: React 19 + TypeScript + Vite + Tailwind CSS + Three.js
+- `backend/`: FastAPI + Async SQLAlchemy 2.0 + PostgreSQL (`pgvector`) + Sentence-Transformers + Ollama Client (kiến trúc Modular Monolith)
 - `backend/training/`: Pipeline dataset & Fine-tune LoRA (`Qwen2.5-0.5B-Instruct` → `.gguf` → Ollama `muji-stylist`)
-- `ai-service/`: Thư mục dự phòng cho microservice AI độc lập (mở rộng sau)
+
+> **Phạm vi nghiệp vụ (Out of Scope):**
+> - **Guest cart (giỏ hàng không đăng nhập):** Không áp dụng; người dùng bắt buộc đăng nhập để thêm/lưu giỏ hàng.
+> - **Voucher / Mã giảm giá:** Nằm ngoài phạm vi đồ án (chỉ áp dụng giảm giá trực tiếp trên từng sản phẩm).
 
 ---
 
@@ -14,24 +17,9 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 
 ```text
 52300043_52300134/
-|-- ai-service/                                      # Microservice AI độc lập (dự phòng mở rộng sau)
-|   |-- app/
-|   |   |-- api/
-|   |   |   `-- .gitkeep                             # [No Code] - Dự phòng endpoints API cho AI service rời
-|   |   |-- rag/
-|   |   |   `-- .gitkeep                             # [No Code] - Dự phòng module truy xuất vector RAG
-|   |   |-- schemas/
-|   |   |   `-- .gitkeep                             # [No Code] - Dự phòng Pydantic schemas AI service
-|   |   |-- services/
-|   |   |   `-- .gitkeep                             # [No Code] - Dự phòng service embedding & LLM
-|   |   |-- config.py                                # [No Code] - Dự phòng cấu hình AI service
-|   |   `-- main.py                                  # [No Code] - Dự phòng entrypoint FastAPI AI service
-|   |-- tests/
-|   |   `-- .gitkeep                                 # [No Code] - Dự phòng unit test AI service
-|   |-- .env.example                                 # [No Code] - Dự phòng mẫu biến môi trường AI service
-|   |-- Dockerfile                                   # [No Code] - Dự phòng Dockerfile AI service
-|   `-- requirements.txt                             # [No Code] - Dự phòng dependencies AI service
-|
+|-- .github/
+|   `-- workflows/
+|       `-- ci.yml                                   # Pipeline CI tự động kiểm tra FE lint/build/test & BE test/coverage
 |-- backend/                                         # Máy chủ API FastAPI + PostgreSQL pgvector + AI Stylist
 |   |-- app/
 |   |   |-- api/
@@ -105,21 +93,27 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   `-- train_lora.py                            # Script fine-tune LoRA Qwen/Qwen2.5-0.5B-Instruct & merge weights
 |   |-- .env                                         # [Local - Gitignored] - Biến môi trường thực tế của Backend
 |   |-- .env.example                                 # Mẫu cấu hình .env Backend (DB, JWT, Mail, Cloudinary, Ollama)
+|   |-- cleanup_db.py                                # Script dọn dữ liệu test & seed trang chính sách CMS mặc định
 |   |-- Dockerfile                                   # Đóng gói container Backend FastAPI
 |   |-- README.md                                    # Hướng dẫn cài đặt và chạy Backend
 |   |-- requirements.txt                             # Danh sách thư viện Python runtime cho Backend
 |   |-- seed.py                                      # Seed dữ liệu mẫu: Admin, 10 danh mục, sản phẩm & kích hoạt seed AI tags/size
-|   `-- seed_embeddings.py                           # Script CLI tạo vector embedding hàng loạt cho toàn bộ sản phẩm hiện có
+|   |-- seed_embeddings.py                           # Script CLI tạo vector embedding hàng loạt cho toàn bộ sản phẩm hiện có
+|   `-- tests/                                       # Bộ kiểm thử unit, integration & concurrency Backend
 |
-|-- database/                                        # Khởi tạo và tài liệu PostgreSQL + pgvector
+|-- database/                                        # Khởi tạo, migration và tài liệu PostgreSQL + pgvector
 |   |-- init/
 |   |   |-- 01-init.sql                              # Script SQL khởi tạo extension vector, toàn bộ bảng (kể cả bảng AI) & seed danh mục
 |   |   `-- .gitkeep                                 # [No Code] - Giữ thư mục init
+|   |-- migrations/
+|   |   |-- 001_drop_variant_price.sql               # Migration xóa cột giá dư ở biến thể sản phẩm
+|   |   `-- 002_soft_delete_token_ver_and_order_cancel.sql # Migration thêm deleted_at, destroyed_qty, token_version, cancel_reason, product_destroyed_log
 |   |-- seeds/
 |   |   `-- .gitkeep                                 # [No Code] - Dự phòng file SQL seed rời
 |   `-- README.md                                    # Hướng dẫn Docker DB, backup/restore & reset volume
-|
-|-- docs/                                            # Tài liệu thiết kế và đặc tả kỹ thuật
+
+|-- docs/                                            # Tài liệu thiết kế, luồng nghiệp vụ và đặc tả kỹ thuật
+|   |-- flows/                                       # Tài liệu chi tiết 7 luồng nghiệp vụ & công thức (cart, checkout, payment, refund, admin, ai, size-calculation)
 |   |-- api-specification.md                         # Đặc tả danh sách API của hệ thống
 |   |-- architecture.md                              # Mô tả kiến trúc tổng thể & luồng nghiệp vụ
 |   |-- database-design.md                           # Thiết kế lược đồ cơ sở dữ liệu PostgreSQL + pgvector
@@ -170,7 +164,6 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |   |   |   |-- AdminSidebar.tsx             # [No Code] - Dự phòng sidebar Admin tách riêng
 |   |   |   |   |   |-- AppearanceTabs.tsx           # 5 tab cấu hình giao diện động (Banner Slider, Danh mục, Block SP, Lookbook/Tech, Footer)
 |   |   |   |   |   |-- ConnectionNote.tsx           # Banner thông báo trạng thái kết nối API
-|   |   |   |   |   |-- EntityEditor.tsx             # Adapter mở ProductModalEditor trong trang quản lý sản phẩm
 |   |   |   |   |   |-- FormField.tsx                # Wrapper nhãn và ô nhập liệu biểu mẫu Admin
 |   |   |   |   |   |-- PageHeading.tsx              # Tiêu đề và phần mô tả đầu mỗi trang Admin
 |   |   |   |   |   |-- ProductAiTabs.tsx            # 3 tab cấu hình AI trong modal sản phẩm (Ngữ cảnh RAG, Style Tags đối lập, Bảng Size)
@@ -298,6 +291,7 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |-- routes/
 |   |   |   |-- AdminRoute.tsx                       # Guard kiểm tra quyền Admin
 |   |   |   |-- ProtectedRoute.tsx                   # Guard kiểm tra đã đăng nhập
+|   |   |   |-- lazyPages.ts                         # Code-splitting các trang nặng qua React.lazy()
 |   |   |   `-- index.tsx                            # Cấu hình toàn bộ router ứng dụng
 |   |   |-- services/
 |   |   |   `-- apiClient.ts                         # Axios instance cấu hình baseURL & interceptor gắn JWT
@@ -308,8 +302,7 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |   `-- wishlistStore.ts                     # Zustand store danh sách yêu thích
 |   |   |-- styles/
 |   |   |   |-- admin.css                            # Stylesheet giao diện khu vực Admin
-|   |   |   |-- index.css                            # Stylesheet chính Tailwind CSS
-|   |   |   `-- variables.css                        # [No Code] - Dự phòng biến CSS theme rời
+|   |   |   `-- index.css                            # Stylesheet chính Tailwind CSS
 |   |   |-- types/
 |   |   |   `-- api.types.ts                         # [No Code] - Dự phòng type response API dùng chung
 |   |   |-- utils/
@@ -386,3 +379,20 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 | :--- | :--- | :--- | :--- |
 | **Admin** | `admin@muji.com` | `admin123` | Truy cập trang quản trị `/admin` |
 | **Khách hàng** | `customer@muji.com` | `123456` | Đã xác thực email sẵn để test mua hàng / VNPAY |
+
+### 4. Chạy kiểm thử & đo độ phủ (Coverage)
+```powershell
+# Backend tests + coverage
+cd backend
+.\venv\Scripts\python.exe -m coverage run --source=app -m unittest discover -s tests -v
+.\venv\Scripts\python.exe -m coverage report --show-missing
+
+# Frontend lint, build & tests
+cd ..\fe
+npx oxlint
+npm run build
+node --test tests\*.test.mjs
+```
+
+### 5. Tài liệu luồng nghiệp vụ chi tiết
+- [Giỏ hàng](docs/flows/cart.md) · [Đặt hàng](docs/flows/checkout.md) · [Thanh toán](docs/flows/payment.md) · [Hoàn hàng 168h](docs/flows/refund.md) · [Quản trị Admin](docs/flows/admin.md) · [AI Stylist & RAG](docs/flows/ai.md) · [Tính Size](docs/flows/size-calculation.md)

@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     VNPAY_HASH_SECRET: str = ""
     VNPAY_URL: str = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
     VNPAY_RETURN_URL: str = ""
+    VNPAY_EXPIRE_MINUTES: int = 30
+    VNPAY_TTL_CHECK_MINUTES: int = 10
 
     # AI Stylist / Ollama Local LLM (Giai đoạn 4-5)
     OLLAMA_BASE_URL: str = "http://localhost:11434"
@@ -57,6 +59,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def assemble_db_url(self) -> "Settings":
+        if not self.DATABASE_URL:
+            self.DATABASE_URL = (
+                f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
+                f"@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+            )
         if self.ENVIRONMENT == "production":
             if (
                 self.SECRET_KEY == "supersecretjwtkey_please_change_in_production_min_32_chars"
@@ -66,11 +73,14 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Production yêu cầu SECRET_KEY ngẫu nhiên tối thiểu 32 ký tự trong biến môi trường."
                 )
-        if not self.DATABASE_URL:
-            self.DATABASE_URL = (
-                f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
-                f"@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
-            )
+            if self.VNPAY_ALLOW_MOCK:
+                raise ValueError(
+                    "Production bắt buộc tắt chế độ giả lập thanh toán (VNPAY_ALLOW_MOCK=False)."
+                )
+            if self.POSTGRES_PASSWORD == "postgres" or "postgres:postgres@" in self.DATABASE_URL:
+                raise ValueError(
+                    "Production không được sử dụng mật khẩu PostgreSQL mặc định ('postgres')."
+                )
         return self
 
     class Config:

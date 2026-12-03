@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
     role VARCHAR(20) DEFAULT 'customer' NOT NULL,
     is_active BOOLEAN DEFAULT FALSE NOT NULL,
     is_verified BOOLEAN DEFAULT FALSE NOT NULL,
+    token_version INTEGER NOT NULL DEFAULT 0,
     verification_token VARCHAR(255),
     token_expires_at TIMESTAMP WITH TIME ZONE,
     reset_password_token VARCHAR(255),
@@ -54,9 +55,14 @@ CREATE TABLE IF NOT EXISTS products (
     material VARCHAR(100),
     glb_url VARCHAR(500),
     status VARCHAR(20) DEFAULT 'ACTIVE',
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    destroyed_qty INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE INDEX IF NOT EXISTS idx_products_deleted_at
+    ON products(deleted_at) WHERE deleted_at IS NULL;
 
 -- ==========================================
 -- 4. BẢNG BIẾN THỂ (PRODUCT VARIANTS)
@@ -67,7 +73,6 @@ CREATE TABLE IF NOT EXISTS product_variants (
     color VARCHAR(50) NOT NULL,
     size VARCHAR(20) NOT NULL,
     sku VARCHAR(100) UNIQUE NOT NULL,
-    price NUMERIC(12, 2),
     stock INTEGER DEFAULT 0,
     status VARCHAR(20) DEFAULT 'ACTIVE'
 );
@@ -152,6 +157,7 @@ CREATE TABLE IF NOT EXISTS orders (
     phone VARCHAR(20) NOT NULL,
     shipping_address VARCHAR(500) NOT NULL,
     note TEXT,
+    cancel_reason TEXT,
     total_amount NUMERIC(12, 2) NOT NULL,
     payment_method VARCHAR(20) NOT NULL DEFAULT 'COD',
     payment_status VARCHAR(20) NOT NULL DEFAULT 'UNPAID',
@@ -161,62 +167,6 @@ CREATE TABLE IF NOT EXISTS orders (
     stock_restored BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
-);
-
--- ==========================================
--- 18. BẢNG BỘ SƯU TẬP (COLLECTIONS & COLLECTION_PRODUCTS)
--- ==========================================
-CREATE TABLE IF NOT EXISTS collections (
-    id SERIAL PRIMARY KEY,
-    eyebrow VARCHAR(100) NOT NULL DEFAULT 'Bộ sưu tập',
-    title VARCHAR(200) NOT NULL,
-    slug VARCHAR(150) UNIQUE NOT NULL,
-    description TEXT,
-    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS collection_products (
-    collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
-    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (collection_id, product_id)
-);
-
--- ==========================================
--- 19. BẢNG THÔNG BÁO QUẢN TRỊ VIÊN (ADMIN NOTIFICATIONS)
--- ==========================================
-CREATE TABLE IF NOT EXISTS admin_notifications (
-    id SERIAL PRIMARY KEY,
-    event_type VARCHAR(50) NOT NULL DEFAULT 'SYSTEM',
-    title VARCHAR(255) NOT NULL,
-    message TEXT NOT NULL DEFAULT '',
-    link VARCHAR(255) NOT NULL DEFAULT '/admin',
-    is_read BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_admin_notifications_read_created
-    ON admin_notifications (is_read, created_at DESC);
-
--- ==========================================
--- 20. BẢNG CHIẾN DỊCH GỬI EMAIL BẢN TIN (NEWSLETTER CAMPAIGNS)
--- ==========================================
-CREATE TABLE IF NOT EXISTS newsletter_campaigns (
-    id SERIAL PRIMARY KEY,
-    subject VARCHAR(255) NOT NULL,
-    body_html TEXT NOT NULL DEFAULT '',
-    mode VARCHAR(20) NOT NULL DEFAULT 'all',
-    target_emails JSONB NOT NULL DEFAULT '[]'::jsonb,
-    recipient_count INTEGER NOT NULL DEFAULT 0,
-    sent_count INTEGER NOT NULL DEFAULT 0,
-    failed_count INTEGER NOT NULL DEFAULT 0,
-    status VARCHAR(30) NOT NULL DEFAULT 'QUEUED',
-    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    completed_at TIMESTAMP WITH TIME ZONE
 );
 
 -- ==========================================
@@ -391,6 +341,16 @@ CREATE TABLE IF NOT EXISTS order_returns (
     stock_restored BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS product_destroyed_log (
+    id SERIAL PRIMARY KEY,
+    product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+    product_name_snapshot VARCHAR(255) NOT NULL,
+    qty INTEGER NOT NULL,
+    reason VARCHAR(100) NOT NULL,
+    order_return_id INTEGER REFERENCES order_returns(id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ==========================================

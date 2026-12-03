@@ -104,6 +104,7 @@ class OrderResponse(BaseModel):
     phone: str
     shipping_address: str
     note: Optional[str] = None
+    cancel_reason: Optional[str] = None
     total_amount: float
     payment_method: str
     payment_status: str
@@ -166,11 +167,12 @@ class ProductReviewsSummaryResponse(BaseModel):
 class ReviewableProductItem(BaseModel):
     order_id: int
     order_code: str
-    product_id: int
+    product_id: Optional[int] = None
     product_name: str
     product_image: Optional[str] = None
     size: Optional[str] = None
     color: Optional[str] = None
     purchased_at: datetime
     already_reviewed: bool = False
+    product_status: Literal["ACTIVE", "HIDDEN", "DELETED"] = "ACTIVE"
     review: Optional[ReviewResponse] = None

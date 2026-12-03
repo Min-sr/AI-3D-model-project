@@ -43,6 +43,7 @@ from app.models.user import User, Wishlist
 from app.schemas.order import OrderStatusUpdate, VnpayCallbackRequest
 from app.schemas.user import ForgotPasswordRequest, UserRegister
 from app.services.email import EmailRateLimitError, MAX_NEWSLETTER_EMAILS_PER_DAY, SYSTEM_QUOTA_KEY
+from app.services.ai_sync_service import sync_embeddings_for_product
 from app.services.media_helpers import get_primary_image_url
 
 
@@ -439,6 +440,61 @@ class Phase2AuditTests(unittest.IsolatedAsyncioTestCase):
             limit=50,
         )
         self.assertEqual([p.id for p in best_list], [p_top.id, p_mid.id])
+
+    async def test_ai_sync_includes_parent_gender_and_chat_filters_gender_and_new(self) -> None:
+        parent_men = Category(name="Nam", slug=f"nam-p2-{self.suffix}", status="ACTIVE")
+        parent_women = Category(name="Nữ", slug=f"nu-p2-{self.suffix}", status="ACTIVE")
+        self.db.add_all([parent_men, parent_women])
+        await self.db.flush()
+
+        cat_men_top = Category(name="Áo", slug=f"nam-ao-p2-{self.suffix}", parent_id=parent_men.id, status="ACTIVE")
+        cat_women_top = Category(name="Áo", slug=f"nu-ao-p2-{self.suffix}", parent_id=parent_women.id, status="ACTIVE")
+        self.db.add_all([cat_men_top, cat_women_top])
+        await self.db.flush()
+
+        p_men = Product(category_id=cat_men_top.id, name="Áo Sơ Mi Oxford", slug=f"men-ox-{self.suffix}", price=350_000, is_new=True, status="ACTIVE")
+        p_women = Product(category_id=cat_women_top.id, name="Áo Kiểu Lụa", slug=f"wom-lk-{self.suffix}", price=350_000, is_new=False, status="ACTIVE")
+        self.db.add_all([p_men, p_women])
+        await self.db.flush()
+
+        v_men = ProductVariant(product_id=p_men.id, color="Trắng", size="M", sku=f"MEN-{self.suffix}", stock=5, status="ACTIVE")
+        v_women = ProductVariant(product_id=p_women.id, color="Trắng", size="M", sku=f"WOM-{self.suffix}", stock=5, status="ACTIVE")
+        self.db.add_all([v_men, v_women])
+        await self.db.commit()
+
+        vec = [0.01] * 1024
+        vec[0] = 0.99
+        with patch("app.services.ai_sync_service.get_embedding_async", new=AsyncMock(return_value=vec)):
+            synced = await sync_embeddings_for_product(self.db, p_men.id)
+            self.assertEqual(synced, 1)
+
+        emb = (
+            await self.db.execute(
+                select(ProductVariantEmbedding).where(ProductVariantEmbedding.variant_id == v_men.id)
+            )
+        ).scalar_one()
+        self.assertIn("Danh mục: Nam - Áo.", emb.source_text)
+
+        self.db.add(ProductVariantEmbedding(variant_id=v_women.id, source_text="ao kieu nu", embedding=vec))
+        await self.db.commit()
+
+        with (
+            patch("app.api.v1.endpoints.ai_client.get_embedding_async", new=AsyncMock(return_value=vec)),
+            patch("app.services.llm_service.settings.OLLAMA_BASE_URL", "http://127.0.0.1:1"),
+        ):
+            res = await ai_stylist_chat(
+                _dummy_request("/api/v1/ai/chat"),
+                ChatRequest(message="Tìm áo nam hàng mới về cao 1m70 nặng 65kg mặc thoải mái"),
+                self.db,
+            )
+            self.assertEqual(res.parsed.gender, "male")
+            self.assertTrue(res.parsed.only_new)
+            self.assertEqual(res.parsed.fit_pref, "Thoải mái")
+            assert res.size_advice is not None
+            self.assertEqual(res.size_advice.fit_status, "Thoải mái")
+            pids = [item.product_id for item in res.suggested_products]
+            self.assertIn(p_men.id, pids)
+            self.assertNotIn(p_women.id, pids)
 
 
 if __name__ == "__main__":

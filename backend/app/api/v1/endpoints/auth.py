@@ -183,7 +183,7 @@ async def login(
             detail="Tài khoản chưa được xác thực. Vui lòng kiểm tra email để kích hoạt!"
         )
 
-    access_token = create_access_token(subject=user.id)
+    access_token = create_access_token(subject=user.id, token_version=int(user.token_version or 0))
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
@@ -272,8 +272,9 @@ async def reset_password(
     if user.reset_password_expires_at and user.reset_password_expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="Link đặt lại mật khẩu đã hết hạn!")
 
-    # Cập nhật mật khẩu mới
+    # Cập nhật mật khẩu mới & tăng token_version để vô hiệu hóa toàn bộ JWT cũ
     user.hashed_password = get_password_hash(data.new_password)
+    user.token_version = int(user.token_version or 0) + 1
     user.reset_password_token = None
     user.reset_password_expires_at = None
     await db.commit()

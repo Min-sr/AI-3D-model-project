@@ -77,6 +77,26 @@ DEFAULT_SETTINGS: dict[str, dict] = {
             {"size": "XXL", "height_min": 178, "height_max": 190, "weight_min": 78, "weight_max": 92, "chest_min": 104, "chest_max": 114, "waist_min": 90, "waist_max": 99, "hip_min": 106, "hip_max": 115, "note": "Rất rộng"},
         ],
     },
+    "size_chart_default_male": {
+        "unit": "cm / kg",
+        "rows": [
+            {"size": "S", "height_min": 158, "height_max": 166, "weight_min": 48, "weight_max": 57, "chest_min": 84, "chest_max": 90, "waist_min": 69, "waist_max": 75, "hip_min": 86, "hip_max": 92, "note": "Form Nam dáng gọn"},
+            {"size": "M", "height_min": 164, "height_max": 173, "weight_min": 56, "weight_max": 66, "chest_min": 89, "chest_max": 96, "waist_min": 74, "waist_max": 81, "hip_min": 90, "hip_max": 97, "note": "Chuẩn phổ thông Nam"},
+            {"size": "L", "height_min": 170, "height_max": 179, "weight_min": 65, "weight_max": 75, "chest_min": 95, "chest_max": 103, "waist_min": 80, "waist_max": 87, "hip_min": 95, "hip_max": 102, "note": "Thoải mái Nam"},
+            {"size": "XL", "height_min": 175, "height_max": 185, "weight_min": 74, "weight_max": 86, "chest_min": 102, "chest_max": 110, "waist_min": 86, "waist_max": 94, "hip_min": 100, "hip_max": 109, "note": "Rộng rãi Nam"},
+            {"size": "XXL", "height_min": 180, "height_max": 192, "weight_min": 84, "weight_max": 98, "chest_min": 108, "chest_max": 118, "waist_min": 92, "waist_max": 102, "hip_min": 106, "hip_max": 116, "note": "Big size Nam"},
+        ],
+    },
+    "size_chart_default_female": {
+        "unit": "cm / kg",
+        "rows": [
+            {"size": "XS", "height_min": 145, "height_max": 154, "weight_min": 37, "weight_max": 44, "chest_min": 74, "chest_max": 80, "waist_min": 58, "waist_max": 64, "hip_min": 82, "hip_max": 87, "note": "Nhỏ gọn Nữ"},
+            {"size": "S", "height_min": 150, "height_max": 160, "weight_min": 43, "weight_max": 51, "chest_min": 78, "chest_max": 86, "waist_min": 62, "waist_max": 69, "hip_min": 85, "hip_max": 91, "note": "Dáng gọn Nữ"},
+            {"size": "M", "height_min": 156, "height_max": 166, "weight_min": 50, "weight_max": 58, "chest_min": 84, "chest_max": 91, "waist_min": 68, "waist_max": 75, "hip_min": 90, "hip_max": 96, "note": "Chuẩn phổ thông Nữ"},
+            {"size": "L", "height_min": 162, "height_max": 172, "weight_min": 57, "weight_max": 67, "chest_min": 90, "chest_max": 98, "waist_min": 74, "waist_max": 82, "hip_min": 95, "hip_max": 103, "note": "Thoải mái Nữ"},
+            {"size": "XL", "height_min": 166, "height_max": 178, "weight_min": 66, "weight_max": 78, "chest_min": 96, "chest_max": 105, "waist_min": 81, "waist_max": 90, "hip_min": 101, "hip_max": 109, "note": "Rộng rãi Nữ"},
+        ],
+    },
     "appearance_hero_slides": {
         "enabled": True,
         "autoplay": False,
@@ -279,7 +299,7 @@ async def _load_products_by_ids_ordered(db: AsyncSession, ordered_ids: list[int]
         return []
     stmt = (
         select(Product)
-        .where(Product.id.in_(ordered_ids), Product.status == "ACTIVE")
+        .where(Product.id.in_(ordered_ids), Product.status == "ACTIVE", Product.deleted_at.is_(None))
         .options(
             selectinload(Product.images),
             selectinload(Product.variants),
@@ -326,6 +346,7 @@ async def _resolve_home_block_products(
             Order.created_at >= cutoff,
             OrderItem.product_id.is_not(None),
             Product.status == "ACTIVE",
+            Product.deleted_at.is_(None),
         ]
         if cat_slug:
             target_cat = next((c for c in all_categories if c.slug == cat_slug), None)
@@ -353,6 +374,7 @@ async def _resolve_home_block_products(
             select(Product)
             .where(
                 Product.status == "ACTIVE",
+                Product.deleted_at.is_(None),
                 Product.is_new.is_(True),
                 or_(Product.new_from.is_(None), Product.new_from <= now),
                 or_(Product.new_to.is_(None), Product.new_to >= now),
@@ -373,6 +395,7 @@ async def _resolve_home_block_products(
             select(Product)
             .where(
                 Product.status == "ACTIVE",
+                Product.deleted_at.is_(None),
                 Product.is_sale.is_(True),
                 Product.discount_percent > 0,
                 or_(Product.sale_from.is_(None), Product.sale_from <= now),
@@ -407,7 +430,7 @@ async def _resolve_home_block_products(
         stmt = (
             select(Product)
             .outerjoin(sold_sub, sold_sub.c.product_id == Product.id)
-            .where(Product.status == "ACTIVE", Product.category_id.in_(cat_ids))
+            .where(Product.status == "ACTIVE", Product.deleted_at.is_(None), Product.category_id.in_(cat_ids))
             .options(
                 selectinload(Product.images),
                 selectinload(Product.variants),

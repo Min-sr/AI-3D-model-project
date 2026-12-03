@@ -3,8 +3,7 @@
 ## 1. Cấu Hình Chung
 - **Base URL Dev**: `http://localhost:8000/api/v1` *(backend cũng mount alias `/api` tương ứng)*
 - **Health Check**: `GET /health` và `GET /`
-- **Swagger UI**: `http://localhost:8000/docs`
-- **ReDoc**: `http://localhost:8000/redoc`
+- **Swagger UI / ReDoc** *(chỉ bật khi `ENVIRONMENT=development`)*: `GET /docs`, `GET /redoc`
 - **Authentication**: Header `Authorization: Bearer <access_token>` (JWT HS256).
 
 ---
@@ -12,11 +11,11 @@
 ## 2. Auth (`/auth`)
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/auth/register` | Public | Đăng ký tài khoản & gửi email xác thực |
+| `POST` | `/auth/register` | Public | Đăng ký tài khoản & gửi email xác thực (Rate limit) |
 | `POST` | `/auth/verify-email` | Public | Xác thực email qua token |
-| `POST` | `/auth/login` | Public | Đăng nhập & nhận JWT Access Token |
+| `POST` | `/auth/login` | Public | Đăng nhập & nhận JWT Access Token (Rate limit) |
 | `GET` | `/auth/me` | User | Lấy thông tin người dùng hiện tại |
-| `POST` | `/auth/forgot-password` | Public | Gửi email đặt lại mật khẩu |
+| `POST` | `/auth/forgot-password` | Public | Gửi email đặt lại mật khẩu (Rate limit, phản hồi trung tính chống enumeration) |
 | `POST` | `/auth/reset-password` | Public | Đặt mật khẩu mới theo token |
 
 ---
@@ -31,60 +30,66 @@
 | `PATCH` | `/users/{user_id}` | Admin | Cập nhật vai trò (`customer`/`admin`) hoặc `is_active` (chặn tự khóa/hạ quyền chính mình) |
 | `GET` / `POST` | `/addresses/` | User | Lấy sổ địa chỉ / Thêm địa chỉ giao hàng |
 | `PUT` / `DELETE` | `/addresses/{address_id}` | User | Cập nhật / Xóa địa chỉ |
-| `GET` | `/wishlists/` | User | Danh sách sản phẩm yêu thích (`List[ProductResponse]`) |
-| `GET` | `/wishlists/ids` | User | Danh sách ID sản phẩm yêu thích |
+| `GET` | `/wishlists/` | User | Danh sách sản phẩm yêu thích `ACTIVE` (`List[ProductResponse]`) |
+| `GET` | `/wishlists/ids` | User | Danh sách ID sản phẩm yêu thích `ACTIVE` |
 | `POST` / `DELETE` | `/wishlists/{product_id}` | User | Thêm / Xóa sản phẩm khỏi wishlist |
 
 ---
 
-## 4. Categories & Products (`/categories`, `/products`)
+## 4. Categories, Collections & Products
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/categories/` | Public | Danh sách danh mục (`is_root`, `parent_id`, `include_inactive`) |
-| `POST` | `/categories/` | Admin | Tạo danh mục mới |
-| `PUT` | `/categories/{category_id}` | Admin | Cập nhật danh mục (chặn `parent_id == category_id` & vòng lặp cha-con) |
-| `DELETE` | `/categories/{category_id}` | Admin | Xóa danh mục (cascade danh mục con) |
-| `GET` | `/products/` | Public | Danh sách sản phẩm `ACTIVE` (`category_id`, `is_sale`, `keyword`, `skip`, `limit`) |
+| `POST` / `PUT` / `DELETE` | `/categories/` / `/categories/{category_id}` | Admin | Tạo / Cập nhật (chống vòng lặp) / Xóa danh mục |
+| `GET` | `/collections/{slug}` | Public | Xem chi tiết bộ sưu tập & danh sách sản phẩm |
+| `GET` / `POST` | `/admin/collections` | Admin | Danh sách / Tạo bộ sưu tập |
+| `PUT` / `DELETE` | `/admin/collections/{collection_id}` | Admin | Cập nhật / Xóa bộ sưu tập |
+| `PUT` | `/admin/collections/{collection_id}/products` | Admin | Gán danh sách sản phẩm vào bộ sưu tập |
+| `GET` | `/products/` | Public | Danh sách sản phẩm `ACTIVE` (`category_id`, `is_sale`, `keyword`, `sort`, `skip`, `limit`) |
 | `GET` | `/products/{product_id}` | Public | Chi tiết sản phẩm `ACTIVE` (404 nếu bị ẩn) |
+| `GET` | `/products/{product_id}/size-chart` | Public / Admin | Lấy bảng size riêng của sản phẩm (fallback `size_chart_default`) |
 | `GET` | `/products/admin/all` | Admin | Toàn bộ sản phẩm (kể cả đã ẩn) |
 | `GET` | `/products/admin/{product_id}` | Admin | Chi tiết sản phẩm (kể cả đã ẩn) |
-| `POST` | `/products/upload-image` | Admin | Upload ảnh lên Cloudinary |
-| `POST` | `/products/` | Admin | Tạo sản phẩm + ảnh + biến thể |
-| `PUT` | `/products/{product_id}` | Admin | Cập nhật sản phẩm + ảnh + biến thể |
-| `DELETE` | `/products/{product_id}` | Admin | Xóa sản phẩm |
+| `POST` | `/products/upload-image` | Admin | Upload ảnh lên Cloudinary (≤5MB, kiểm tra magic bytes) |
+| `POST` | `/products/upload-video` | Admin | Upload video lên Cloudinary (≤50MB, kiểm tra magic bytes) |
+| `POST` | `/products/upload-glb` | Admin | Upload file 3D `.glb` lên Cloudinary (≤25MB, kiểm tra header `glTF`) |
+| `POST` / `PUT` / `DELETE` | `/products/` / `/products/{product_id}` | Admin | Tạo / Cập nhật / Xóa sản phẩm & đồng bộ embedding |
+| `PUT` | `/products/{product_id}/3d-config` | Admin | Lưu `glb_url`, `glb_config`, `avatar_pose` cho Thử đồ 3D |
 
 ---
 
-## 5. Carts, Orders & Reviews (`/carts`, `/orders`, `/reviews`)
+## 5. Carts, Orders, Returns (168h) & Reviews
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/carts/` | User | Lấy giỏ hàng hiện tại |
-| `POST` | `/carts/items` | User | Thêm biến thể `(product_id, size, color)` vào giỏ |
-| `PUT` | `/carts/items/{item_id}` | User | Cập nhật số lượng (`ge=1`, kiểm tra tồn kho) |
-| `DELETE` | `/carts/items/{item_id}` | User | Xóa item khỏi giỏ |
-| `GET` | `/carts/check-stock` | User | Đồng bộ tồn kho & tự xóa item đã ẩn/hết hàng |
-| `POST` | `/orders/` | User | Tạo đơn (`COD` / `VNPAY`), tính lại giá & trừ tồn kho atomic |
-| `GET` | `/orders/` | User | Lịch sử đơn hàng của tôi |
-| `GET` | `/orders/{order_id}` | User | Chi tiết đơn hàng (kèm trạng thái `is_reviewed` từng item) |
+| `GET` / `POST` / `PUT` / `DELETE` | `/carts/` & `/carts/items/*` | User | Lấy, thêm, cập nhật, xóa sản phẩm trong giỏ |
+| `GET` | `/carts/check-stock` | User | Đồng bộ tồn kho & tự loại bỏ item hết hàng / đã ẩn |
+| `POST` | `/orders/` | User | Tạo đơn (`COD` / `VNPAY`), tính giá sale hiệu lực & trừ tồn kho atomic |
+| `GET` / `GET` | `/orders/` & `/orders/{order_id}` | User | Lịch sử & chi tiết đơn hàng |
 | `POST` | `/orders/{order_id}/cancel` | User | Hủy đơn khi `PENDING` & hoàn tồn kho |
-| `POST` | `/orders/vnpay-callback` | Public | Xác nhận kết quả thanh toán VNPAY (HMAC-SHA512 hoặc Sandbox Simulator) |
-| `GET` | `/orders/admin/all` | Admin | Danh sách toàn bộ đơn hàng (`status`, `keyword`) |
-| `PATCH` | `/orders/admin/{order_id}/status` | Admin | Chuyển trạng thái đơn hàng (tự hoàn kho nếu hủy) |
-| `GET` | `/reviews/product/{product_id}` | Public | Danh sách đánh giá của sản phẩm |
-| `GET` | `/reviews/me` | User | Danh sách sản phẩm đã mua (`COMPLETED`) & trạng thái đánh giá |
-| `POST` | `/reviews/` | User | Tạo đánh giá sản phẩm (1–5 sao, bắt buộc đơn `COMPLETED`) |
+| `POST` | `/orders/vnpay-callback` | Public | Xác nhận kết quả VNPAY (HMAC-SHA512 hoặc Sandbox Simulator khi dev) |
+| `GET` / `PATCH` | `/orders/admin/all` & `/orders/admin/{order_id}/status` | Admin | Quản lý đơn (chuyển tiến từng bước, tự hoàn kho nếu hủy) |
+| `POST` / `GET` | `/orders/{order_id}/returns` | User | Gửi / Xem yêu cầu hoàn hàng & hoàn tiền |
+| `PATCH` / `POST` | `/returns/{return_id}/schedule` & `/returns/{return_id}/cancel` | User | Hẹn lịch shipper trong 168h / Hủy yêu cầu trước khi `PICKED_UP` |
+| `GET` / `PATCH` | `/admin/returns` & `/admin/returns/{return_id}/{approve\|reject\|picked-up\|received\|refund}` | Admin | Duyệt, từ chối, xác nhận lấy hàng, nhận hàng (hoàn kho) & hoàn tiền |
+| `GET` / `POST` | `/reviews/product/{product_id}`, `/reviews/me`, `/reviews/` | Public / User | Xem đánh giá & gửi đánh giá đơn `COMPLETED` |
 
 ---
 
-## 6. Admin Analytics, Settings, CMS Pages & Newsletter
+## 6. AI Client, AI Admin, Analytics, Settings, CMS & Newsletter
 | Method | Endpoint | Quyền | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/admin/dashboard` | Admin | KPI tổng quan, đơn gần đây, top bán chạy, doanh thu 7 ngày (`days`) |
-| `GET` | `/admin/reports` | Admin | Doanh thu theo trạng thái, top sản phẩm, biến thể tồn kho thấp, danh mục (`days`) |
-| `GET` | `/settings/public` | Public | Lấy `store_info`, `appearance_banner`, `appearance_sections`, `appearance_footer` |
-| `GET` / `PUT` | `/settings/admin` | Admin | Xem / Lưu cài đặt cửa hàng & giao diện |
-| `GET` | `/pages/` | Public / Admin | Danh sách trang nội dung (`include_draft`) |
-| `GET` | `/pages/{slug}` | Public | Xem trang CMS đã xuất bản (`PUBLISHED`) theo `slug` |
-| `POST` / `PUT` / `DELETE` | `/pages/` / `/pages/{page_id}` | Admin | Tạo / Cập nhật / Xóa trang nội dung CMS |
-| `POST` | `/newsletter/subscribe` | Public | Đăng ký email nhận bản tin |
-| `GET` | `/newsletter/subscribers` | Admin | Danh sách email đã đăng ký nhận bản tin |
+| `GET` | `/ai/status` | Public | Trạng thái model embedding (`BAAI/bge-m3`), số vector & Ollama |
+| `POST` | `/ai/parse` | Public | Parse NLU câu hỏi tiếng Việt (Rate limit 30/phút) |
+| `POST` | `/ai/search` | Public | Tìm kiếm vector `pgvector` + filter giá sale/giới tính/hàng mới/tags (Rate limit 30/phút) |
+| `POST` | `/ai/size-advice` | Public | Tư vấn size theo chiều cao, cân nặng, 3 vòng, gu mặc & tồn kho thật |
+| `POST` | `/ai/chat` | Public | Trợ lý AI Stylist (NLU + RAG + Size Advisor + `history`, Rate limit) |
+| `GET` | `/style-tags/` | Public | Danh sách `style_tags` & cặp đối lập |
+| `POST` / `DELETE` | `/admin/style-tags` & `/admin/style-tags/{tag_id}` | Admin | Tạo / Xóa style tag |
+| `GET` / `PATCH` | `/admin/products/{product_id}/ai-info` | Admin | Quản lý `ai_context`, `size_chart`, `variant_tags` & sync embedding |
+| `GET` | `/admin/dashboard` & `/admin/reports` | Admin | KPI tổng quan, doanh thu, top bán chạy, tồn kho thấp |
+| `GET` / `PATCH` | `/admin/notifications` & `/admin/notifications/{read-all\|{id}/read}` | Admin | Xem & đánh dấu đã đọc thông báo |
+| `GET` | `/settings/public` & `/home-feed` | Public | Cài đặt giao diện & feed trang chủ động |
+| `GET` / `PUT` | `/settings/admin` (`/admin/appearance`) | Admin | Cập nhật cài đặt cửa hàng, giao diện & `size_chart_default` |
+| `GET` / `POST` / `PUT` / `DELETE` | `/pages/` & `/pages/{slug\|id}` | Public / Admin | CMS Pages (`include_draft=true` yêu cầu Admin) |
+| `POST` | `/newsletter/subscribe` | Public | Đăng ký nhận bản tin (Rate limit) |
+| `GET` / `POST` | `/newsletter/subscribers`, `/newsletter/campaigns`, `/newsletter/send` | Admin | Danh sách subscriber & gửi chiến dịch email có hạn mức |

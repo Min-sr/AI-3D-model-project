@@ -157,6 +157,13 @@ export function ProductSizeGuideModal({
       return
     }
 
+    const inferredGender = (() => {
+      const t = `${category || ''} ${productName || ''}`.toLowerCase()
+      if (/\b(nữ|nu|female|woman|women|váy|đầm)\b/.test(t)) return 'female' as const
+      if (/\b(nam|male|man|men)\b/.test(t)) return 'male' as const
+      return 'unisex' as const
+    })()
+
     try {
       setAdvising(true)
       setAdviceErrorState(null)
@@ -169,6 +176,7 @@ export function ProductSizeGuideModal({
         hip_cm: hip,
         fit_pref: fitPref,
         product_type: inferredProductType,
+        gender: inferredGender,
       })
       setAdviceState({ productId, result: res })
       if (!res) {
