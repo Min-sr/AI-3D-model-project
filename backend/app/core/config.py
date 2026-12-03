@@ -51,7 +51,9 @@ class Settings(BaseSettings):
     VNPAY_EXPIRE_MINUTES: int = 30
     VNPAY_TTL_CHECK_MINUTES: int = 10
 
-    # AI Stylist / Ollama Local LLM (Giai đoạn 4-5)
+    # AI Stylist / Embedding & Ollama Local LLM (Giai đoạn 4-5)
+    EMBEDDING_MODEL: str = "BAAI/bge-m3"
+    EMBEDDING_MODEL_PATH: str = ""  # Đường dẫn thư mục model local (tùy chọn, ưu tiên hơn EMBEDDING_MODEL nếu đặt)
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "muji-stylist"
     OLLAMA_CHAT_MODEL: str = ""  # Để trống để dùng template chuẩn DB, tránh model 0.5B NLU tự bịa câu

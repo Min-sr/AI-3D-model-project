@@ -17,7 +17,7 @@ const FALLBACK_ITEMS: CategoryShowcaseItem[] = [
     cta_text: 'Xem thêm',
     images: ['https://images.unsplash.com/photo-1469334031218-e382a71b716b?w=900&q=80'],
     autoplay: false,
-    interval_seconds: 35,
+    interval_seconds: 5,
   },
   {
     id: 'cat-nam',
@@ -28,7 +28,7 @@ const FALLBACK_ITEMS: CategoryShowcaseItem[] = [
     cta_text: 'Xem thêm',
     images: ['https://images.unsplash.com/photo-1490578474895-699cd4e2cf59?w=900&q=80'],
     autoplay: false,
-    interval_seconds: 35,
+    interval_seconds: 5,
   },
   {
     id: 'cat-phu-kien',
@@ -39,7 +39,7 @@ const FALLBACK_ITEMS: CategoryShowcaseItem[] = [
     cta_text: 'Xem thêm',
     images: ['https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=900&q=80'],
     autoplay: false,
-    interval_seconds: 35,
+    interval_seconds: 5,
   },
 ]
 
@@ -56,17 +56,46 @@ function ShowcaseTile({
 }) {
   const images = item.images.filter(Boolean)
   const [imgIdx, setImgIdx] = useState(0)
+  const [animate, setAnimate] = useState(true)
+  const hasMultiple = images.length > 1
+  const renderedImages = hasMultiple ? [...images, images[0]] : images
 
   useEffect(() => {
-    if (!item.autoplay || images.length <= 1) return
-    const sec = Math.max(30, Number(item.interval_seconds || 35))
+    if (!item.autoplay || !hasMultiple) return
+    const rawSec = Number(item.interval_seconds || 5)
+    const sec = Math.min(15, Math.max(3, Number.isFinite(rawSec) ? rawSec : 5))
     const timer = window.setInterval(() => {
-      setImgIdx((prev) => (prev + 1) % images.length)
+      setAnimate(true)
+      setImgIdx((prev) => (prev >= images.length ? 1 : prev + 1))
     }, sec * 1000)
     return () => window.clearInterval(timer)
-  }, [item.autoplay, item.interval_seconds, images.length])
+  }, [item.autoplay, item.interval_seconds, hasMultiple, images.length])
 
-  const src = images[imgIdx % Math.max(1, images.length)] || ''
+  useEffect(() => {
+    if (!hasMultiple || imgIdx !== images.length) return
+    const fallbackTimer = window.setTimeout(() => {
+      setAnimate(false)
+      setImgIdx(0)
+    }, 760)
+    return () => window.clearTimeout(fallbackTimer)
+  }, [hasMultiple, imgIdx, images.length])
+
+  useEffect(() => {
+    if (animate) return
+    let raf1 = 0
+    let raf2 = 0
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setAnimate(true)
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(raf1)
+      window.cancelAnimationFrame(raf2)
+    }
+  }, [animate])
+
+  const boundedIdx = hasMultiple ? Math.min(imgIdx, images.length) : 0
 
   return (
     <Link
@@ -74,12 +103,28 @@ function ShowcaseTile({
       className={`group relative overflow-hidden bg-gray-100 block ${className}`}
       style={{ aspectRatio }}
     >
-      {src && (
-        <img
-          src={src}
-          alt={item.title}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-        />
+      {renderedImages.length > 0 && (
+        <div
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && hasMultiple && boundedIdx === images.length) {
+              setAnimate(false)
+              setImgIdx(0)
+            }
+          }}
+          className={`flex w-full h-full will-change-transform ${
+            animate ? 'transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]' : 'transition-none'
+          }`}
+          style={{ transform: `translateX(-${boundedIdx * 100}%)` }}
+        >
+          {renderedImages.map((src, idx) => (
+            <img
+              key={`${src}-${idx}`}
+              src={src}
+              alt={item.title}
+              className="w-full h-full shrink-0 object-cover group-hover:scale-105 transition-transform duration-700"
+            />
+          ))}
+        </div>
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
       <div className="absolute bottom-5 left-5">

@@ -4,32 +4,33 @@
 Hệ thống sử dụng **PostgreSQL 16** tích hợp extension **pgvector** (`pgvector/pgvector:pg16`):
 - Script khởi tạo chuẩn nằm tại [database/init/01-init.sql](../database/init/01-init.sql), kèm script nâng cấp trong [database/migrations/](../database/migrations/), đồng bộ với SQLAlchemy 2.0 models trong `backend/app/models/`.
 - Extension `vector` kích hoạt sẵn cho tìm kiếm tương đồng HNSW cosine 1024 chiều (`BAAI/bge-m3`).
-- Toàn bộ **25 bảng** đang vận hành trên database `fashion_store`:
-  1. `users` — Tài khoản người dùng & Admin
+- Toàn bộ **26 bảng** đang vận hành trên database `fashion_store`:
+  1. `users` — Tài khoản người dùng & Admin (kèm `token_version` thu hồi JWT khi đổi/reset mật khẩu)
   2. `addresses` — Sổ địa chỉ giao hàng
   3. `wishlists` — Danh sách yêu thích
   4. `categories` — Danh mục đa cấp (tự tham chiếu `parent_id`)
-  5. `products` — Sản phẩm, khung giờ `is_new` / `is_sale` & cấu hình 3D (`glb_url`, `glb_config`, `avatar_pose`)
+  5. `products` — Sản phẩm, khung giờ `is_new` / `is_sale`, xóa mềm (`deleted_at`, `destroyed_qty`) & cấu hình 3D (`glb_url`, `glb_config`, `avatar_pose`)
   6. `product_variants` — Biến thể (`color`, `size`, `sku`, `stock`, `status`) — giá bán dùng thống nhất từ `products.price`
   7. `product_images` — Ảnh sản phẩm (`is_primary`, `sort_order`)
   8. `collections` — Bộ sưu tập (`eyebrow`, `title`, `slug`, `status`, `sort_order`)
   9. `collection_products` — Bảng nối N-N giữa `collections` và `products`
   10. `carts` — Giỏ hàng gắn duy nhất theo `user_id`
   11. `cart_items` — Sản phẩm trong giỏ (`UNIQUE(cart_id, product_id, size, color)`)
-  12. `orders` — Đơn hàng (`COD` / `VNPAY`, `payment_status`, `status`)
+  12. `orders` — Đơn hàng (`COD` / `VNPAY`, `payment_status`, `status`, `stock_restored`, `cancel_reason`)
   13. `order_items` — Snapshot sản phẩm tại thời điểm đặt hàng
   14. `order_returns` — Quy trình hoàn hàng / trả tiền 168 giờ (`REQUESTED`..`REFUNDED`, `stock_restored`)
-  15. `reviews` — Đánh giá từng sản phẩm sau khi đơn `COMPLETED` (`UNIQUE(user_id, product_id, order_id)`)
-  16. `product_ai_metadata` — Ngữ cảnh AI (`ai_context`) & bảng size riêng (`size_chart` JSON)
-  17. `style_tags` — Nhãn phong cách / bối cảnh & cặp đối lập 2 chiều (`opposite_tag_id`)
-  18. `product_variant_tags` — Bảng nối N-N giữa `product_variants` và `style_tags`
-  19. `product_variant_embeddings` — Vector embedding `vector(1024)` + `source_text` cho từng biến thể (chỉ mục HNSW)
-  20. `site_settings` — Cấu hình cửa hàng, banner, lookbook, footer & `size_chart_default` dạng `JSONB`
-  21. `cms_pages` — Trang nội dung tĩnh quản trị qua CMS (`slug`, `PUBLISHED`/`DRAFT`)
-  22. `admin_notifications` — Thông báo vận hành cho Admin (`is_read`, `event_type`)
-  23. `newsletter_subscribers` — Email đăng ký nhận bản tin
-  24. `newsletter_campaigns` — Lịch sử chiến dịch gửi bản tin (`mode`, `target_emails`, `sent_count`, `failed_count`)
-  25. `email_quota_counters` — Bộ đếm hạn mức gửi email theo ngày/kênh (`auth` vs `newsletter`)
+  15. `product_destroyed_log` — Nhật ký ghi nhận hàng hoàn về đối với sản phẩm đã xóa mềm (`destroyed_qty`)
+  16. `reviews` — Đánh giá từng sản phẩm sau khi đơn `COMPLETED` (`UNIQUE(user_id, product_id, order_id)`)
+  17. `product_ai_metadata` — Ngữ cảnh AI (`ai_context`) & bảng size riêng (`size_chart` JSON)
+  18. `style_tags` — Nhãn phong cách / bối cảnh & cặp đối lập 2 chiều (`opposite_tag_id`)
+  19. `product_variant_tags` — Bảng nối N-N giữa `product_variants` và `style_tags`
+  20. `product_variant_embeddings` — Vector embedding `vector(1024)` + `source_text` cho từng biến thể (chỉ mục HNSW)
+  21. `site_settings` — Cấu hình cửa hàng, banner, lookbook, footer & `size_chart_default` dạng `JSONB`
+  22. `cms_pages` — Trang nội dung tĩnh quản trị qua CMS (`slug`, `PUBLISHED`/`DRAFT`)
+  23. `admin_notifications` — Thông báo vận hành cho Admin (`is_read`, `event_type`)
+  24. `newsletter_subscribers` — Email đăng ký nhận bản tin
+  25. `newsletter_campaigns` — Lịch sử chiến dịch gửi bản tin (`mode`, `target_emails`, `sent_count`, `failed_count`)
+  26. `email_quota_counters` — Bộ đếm hạn mức gửi email theo ngày/kênh (`auth` vs `newsletter`)
 
 ---
 

@@ -100,7 +100,7 @@ DEFAULT_SETTINGS: dict[str, dict] = {
     "appearance_hero_slides": {
         "enabled": True,
         "autoplay": False,
-        "interval_seconds": 35,
+        "interval_seconds": 5,
         "slides": [
             {
                 "id": "hero-1",
@@ -129,7 +129,7 @@ DEFAULT_SETTINGS: dict[str, dict] = {
                 "cta_text": "Xem thêm",
                 "images": ["https://images.unsplash.com/photo-1469334031218-e382a71b716b?w=900&q=80"],
                 "autoplay": False,
-                "interval_seconds": 35,
+                "interval_seconds": 5,
             },
             {
                 "id": "cat-nam",
@@ -140,7 +140,7 @@ DEFAULT_SETTINGS: dict[str, dict] = {
                 "cta_text": "Xem thêm",
                 "images": ["https://images.unsplash.com/photo-1490578474895-699cd4e2cf59?w=900&q=80"],
                 "autoplay": False,
-                "interval_seconds": 35,
+                "interval_seconds": 5,
             },
             {
                 "id": "cat-phu-kien",
@@ -151,7 +151,7 @@ DEFAULT_SETTINGS: dict[str, dict] = {
                 "cta_text": "Xem thêm",
                 "images": ["https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=900&q=80"],
                 "autoplay": False,
-                "interval_seconds": 35,
+                "interval_seconds": 5,
             },
         ],
     },
@@ -469,12 +469,40 @@ async def _resolve_home_block_products(
     return [], {}
 
 
+def _clamp_slide_interval(raw: Any, default: int = 5) -> int:
+    try:
+        val = int(raw) if raw is not None else default
+    except (TypeError, ValueError):
+        val = default
+    return min(15, max(3, val))
+
+
 async def _load_all_settings(db: AsyncSession) -> SiteSettingsPayload:
     rows = (await db.execute(select(SiteSetting))).scalars().all()
     data: dict[str, Any] = {k: dict(v) for k, v in DEFAULT_SETTINGS.items()}
     for row in rows:
         if row.key in data and isinstance(row.value, dict):
             data[row.key] = {**data[row.key], **row.value}
+
+    hero_cfg = data.get("appearance_hero_slides")
+    if isinstance(hero_cfg, dict) and "interval_seconds" in hero_cfg:
+        data["appearance_hero_slides"] = {
+            **hero_cfg,
+            "interval_seconds": _clamp_slide_interval(hero_cfg.get("interval_seconds")),
+        }
+
+    showcase_cfg = data.get("appearance_category_showcase")
+    if isinstance(showcase_cfg, dict) and isinstance(showcase_cfg.get("items"), list):
+        normalized_items = [
+            {
+                **item,
+                "interval_seconds": _clamp_slide_interval(item.get("interval_seconds")),
+            }
+            if isinstance(item, dict) and "interval_seconds" in item
+            else item
+            for item in showcase_cfg["items"]
+        ]
+        data["appearance_category_showcase"] = {**showcase_cfg, "items": normalized_items}
 
     blocks_cfg = data.get("appearance_home_blocks", {}).get("blocks")
     if isinstance(blocks_cfg, list):

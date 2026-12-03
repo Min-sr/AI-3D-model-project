@@ -86,10 +86,11 @@ export function HeroSlidesTab({
           />
           Tự động chuyển slide (bỏ tick = khách bấm tay)
         </label>
-        <FormField label="Chu kỳ chuyển (tối thiểu 30 giây)">
+        <FormField label="Chu kỳ chuyển (3 – 15 giây)">
           <input
             type="number"
-            min={30}
+            min={3}
+            max={15}
             disabled={!autoplay}
             value={intervalSeconds}
             onChange={(e) => setIntervalSeconds(Number(e.target.value))}
@@ -291,8 +292,8 @@ export function CategoryShowcaseTab({
       </div>
 
       <p className="text-xs text-gray-500">
-        Khách hàng trên trang chủ sẽ chỉ thấy ảnh cố định (hoặc tự chuyển theo chu kỳ ≥ 30 giây nếu
-        bật), không có nút tự bấm đổi ảnh.
+        Khách hàng trên trang chủ sẽ chỉ thấy ảnh cố định (hoặc tự chuyển lướt nhẹ theo chu kỳ 3–15
+        giây nếu bật), không có nút tự bấm đổi ảnh.
       </p>
 
       <div className="form-grid">
@@ -400,10 +401,11 @@ export function CategoryShowcaseTab({
                 Tự chuyển ảnh 2, 3 (tắt = giữ cố định ảnh 1)
               </label>
 
-              <FormField label="Chu kỳ chuyển ảnh (≥ 30s)">
+              <FormField label="Chu kỳ chuyển ảnh (3 – 15s)">
                 <input
                   type="number"
-                  min={30}
+                  min={3}
+                  max={15}
                   disabled={!item.autoplay}
                   value={item.interval_seconds}
                   onChange={(e) => updateItem(idx, { interval_seconds: Number(e.target.value) })}
@@ -496,7 +498,7 @@ export function CategoryShowcaseTab({
               cta_text: 'Xem thêm',
               images: [],
               autoplay: false,
-              interval_seconds: 35,
+              interval_seconds: 5,
             },
           ])
         }

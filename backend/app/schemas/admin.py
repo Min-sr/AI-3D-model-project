@@ -92,18 +92,18 @@ class SiteSettingsPayload(BaseModel):
         hero = self.appearance_hero_slides or {}
         if hero.get("autoplay"):
             interval = int(hero.get("interval_seconds") or 0)
-            if interval < 30:
+            if interval < 3 or interval > 15:
                 raise ValueError(
-                    "Thời gian tự động chuyển slide Banner trang chủ tối thiểu phải từ 30 giây trở lên."
+                    "Thời gian tự động chuyển slide Banner trang chủ phải từ 3 đến 15 giây."
                 )
 
         showcase = self.appearance_category_showcase or {}
         for idx, item in enumerate(showcase.get("items") or []):
             if isinstance(item, dict) and item.get("autoplay"):
                 interval = int(item.get("interval_seconds") or 0)
-                if interval < 30:
+                if interval < 3 or interval > 15:
                     raise ValueError(
-                        f"Thời gian tự chuyển ảnh danh mục số {idx + 1} tối thiểu phải từ 30 giây trở lên."
+                        f"Thời gian tự chuyển ảnh danh mục số {idx + 1} phải từ 3 đến 15 giây."
                     )
 
         blocks_cfg = self.appearance_home_blocks or {}

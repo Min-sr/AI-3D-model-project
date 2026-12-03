@@ -408,3 +408,16 @@ CREATE TABLE IF NOT EXISTS newsletter_campaigns (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
     completed_at TIMESTAMP WITH TIME ZONE
 );
+
+-- ==========================================
+-- 21. BẢNG ĐẾM HẠN MỨC EMAIL (EMAIL QUOTA COUNTERS)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS email_quota_counters (
+    id SERIAL PRIMARY KEY,
+    channel VARCHAR(30) NOT NULL,
+    quota_date DATE NOT NULL,
+    recipient_key VARCHAR(255) NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    last_sent_at TIMESTAMP WITH TIME ZONE,
+    CONSTRAINT uq_email_quota_counter UNIQUE (channel, quota_date, recipient_key)
+);

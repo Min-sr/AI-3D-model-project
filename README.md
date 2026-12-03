@@ -5,9 +5,22 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 - `backend/`: FastAPI + Async SQLAlchemy 2.0 + PostgreSQL (`pgvector`) + Sentence-Transformers + Ollama Client (kiến trúc Modular Monolith)
 - `backend/training/`: Pipeline dataset & Fine-tune LoRA (`Qwen2.5-0.5B-Instruct` → `.gguf` → Ollama `muji-stylist`)
 
-> **Phạm vi nghiệp vụ (Out of Scope):**
+> **Phạm vi nghiệp vụ (Out of Scope / Known Limitations):**
 > - **Guest cart (giỏ hàng không đăng nhập):** Không áp dụng; người dùng bắt buộc đăng nhập để thêm/lưu giỏ hàng.
-> - **Voucher / Mã giảm giá:** Nằm ngoài phạm vi đồ án (chỉ áp dụng giảm giá trực tiếp trên từng sản phẩm).
+> - **Voucher / Mã giảm giá:** Nằm ngoài phạm vi đồ án (chỉ áp dụng giảm giá trực tiếp theo `%` & khung giờ trên từng sản phẩm).
+> - **Rate limit đa worker:** Mặc định dùng `memory://` (`slowapi`) cho 1 process Uvicorn; nếu scale nhiều worker cần cấu hình thêm `REDIS_URL`.
+
+---
+
+## Yêu Cầu Hệ Thống
+
+| Thành phần | Phiên bản tối thiểu / khuyến nghị | Ghi chú |
+| :--- | :--- | :--- |
+| **Python** | `3.11+` | Đã kiểm thử với Python `3.11.9` |
+| **Node.js & npm** | `Node 22+` | Đã kiểm thử với Node `v24.14.0` |
+| **PostgreSQL + pgvector** | `PostgreSQL 16` (`pgvector/pgvector:pg16`) | Chạy qua Docker Compose |
+| **Docker & Docker Compose** | `Docker 24+` / `Compose v2` | Dùng để khởi chạy DB hoặc full-stack |
+| **Ollama (tùy chọn)** | Bản mới nhất | Chạy local model `muji-stylist` (nếu tắt, hệ thống tự fallback sang rule-based NLU) |
 
 ---
 
@@ -113,19 +126,29 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   `-- README.md                                    # Hướng dẫn Docker DB, backup/restore & reset volume
 
 |-- docs/                                            # Tài liệu thiết kế, luồng nghiệp vụ và đặc tả kỹ thuật
-|   |-- flows/                                       # Tài liệu chi tiết 7 luồng nghiệp vụ & công thức (cart, checkout, payment, refund, admin, ai, size-calculation)
+|   |-- flows/                                       # Tài liệu chi tiết 7 luồng nghiệp vụ & sơ đồ Mermaid (cart, checkout, payment, refund, admin, ai, size-calculation)
 |   |-- api-specification.md                         # Đặc tả danh sách API của hệ thống
 |   |-- architecture.md                              # Mô tả kiến trúc tổng thể & luồng nghiệp vụ
+|   |-- ASSETS.md                                    # Thống kê tài nguyên nặng (AI GGUF, BAAI/bge-m3, GLB, Cloudinary)
 |   |-- database-design.md                           # Thiết kế lược đồ cơ sở dữ liệu PostgreSQL + pgvector
-|   `-- reports/
-|       `-- .gitkeep                                 # [No Code] - Dự phòng lưu báo cáo đồ án
+|   |-- SECURITY_AUDIT.md                            # Báo cáo rà soát bảo mật Git, secrets, .gitignore & .env.example
+|   |-- SECURITY_CHECKLIST.md                        # Checklist bảo mật & cấu hình Production
+|   |-- TECH_STACK.md                                # Đối chiếu công nghệ & phiên bản thực tế với requirements.txt / package.json
+|   `-- reports/                                     # Báo cáo kiểm thử concurrency & coverage
+|       |-- .gitkeep                                 # [No Code] - Giữ cấu trúc thư mục reports trên Git
+|       |-- concurrency_test.log                     # Log chứng minh test concurrency 2 luồng đặt hàng stock=1
+|       `-- coverage_report.txt                      # Báo cáo độ phủ test Backend
 |
 |-- fe/                                              # Ứng dụng Frontend React 19 + TypeScript + Vite
 |   |-- public/
 |   |   |-- images/
 |   |   |   `-- .gitkeep                             # [No Code] - Dự phòng ảnh tĩnh public
-|   |   |-- models/
-|   |   |   `-- .gitkeep                             # [No Code] - Dự phòng file 3D .glb/.gltf
+|   |   |-- models/                                  # Tài nguyên 3D .glb mặc định cho avatar & sản phẩm demo
+|   |   |   |-- .gitkeep                             # [No Code] - Giữ cấu trúc thư mục models
+|   |   |   |-- ao-mau.glb                           # Mô hình áo mẫu 3D (~906 KB)
+|   |   |   |-- avatar-female.glb                    # Avatar nữ 3D (~422 KB)
+|   |   |   |-- avatar-male.glb                      # Avatar nam 3D (~264 KB)
+|   |   |   `-- quan-mau.glb                         # Mô hình quần mẫu 3D (~2.67 MB)
 |   |   |-- favicon.ico                              # [No Code] - File favicon .ico trống (đang dùng favicon.svg)
 |   |   |-- favicon.svg                              # Biểu tượng favicon SVG trên tab trình duyệt
 |   |   `-- icons.svg                                # Tập sprite icon SVG dùng cho giao diện
@@ -221,7 +244,7 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 |   |   |   |   |-- components/
 |   |   |   |   |   |-- BrandStorySection.tsx        # Section câu chuyện thương hiệu trang chủ (đọc site_settings)
 |   |   |   |   |   |-- CategoriesGridSection.tsx    # Lưới danh mục nổi bật trên trang chủ
-|   |   |   |   |   |-- HeroSection.tsx              # Banner slider trang chủ (ảnh/video, bấm tay hoặc tự chuyển ≥ 30s)
+|   |   |   |   |   |-- HeroSection.tsx              # Banner slider trang chủ (ảnh/video, bấm tay hoặc tự chuyển lướt nhẹ 3–15s)
 |   |   |   |   |   |-- HomeProductCarousel.tsx      # Carousel hiển thị 4 SP + nút < > trượt tối đa 10 SP & nút Xem thêm
 |   |   |   |   |   |-- LookbookVideoSection.tsx     # Khu vực lookbook & video modal phát video thực từ Cloudinary
 |   |   |   |   |   |-- NewsletterSection.tsx        # Form đăng ký nhận bản tin qua API /newsletter/subscribe
@@ -345,9 +368,20 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
 - `backend/venv/`, `backend/training/venv_train/`, `fe/node_modules/`, `fe/dist/`, `__pycache__/`: Môi trường cài đặt thư viện và file build.
 - `backend/training/outputs/*` (ngoại trừ `.gitkeep`) và `*.gguf` nặng (như `muji-stylist-qwen2.5-0.5b-q8_0.gguf` ~531MB): File trọng số model nặng vượt giới hạn 100MB của GitHub nên lưu local/Drive/Colab riêng. File `backend/training/Modelfile.gguf` là file text cấu hình nên **vẫn được giữ lại trên Git** (`!backend/training/Modelfile.gguf`).
 
-### 2. Cài đặt thư viện & Khởi chạy nhanh
-1. **Database**: `docker compose up -d`
-2. **Backend + Embedding (`BAAI/bge-m3`)**:
+### 2. Cài đặt & Khởi chạy từng bước (trong 15 phút)
+
+1. **Clone & tạo cấu hình gốc**:
+   ```bash
+   git clone <repo-url>
+   cd 52300043_52300134
+   cp .env.example .env
+   ```
+2. **Khởi chạy PostgreSQL + pgvector** (tự chạy `database/init/01-init.sql` khi khởi tạo volume lần đầu):
+   ```bash
+   docker compose up -d postgres
+   ```
+   *(Nếu nâng cấp từ DB cũ chưa có migration mới nhất, chạy các file trong `database/migrations/001_*.sql` và `002_*.sql`.)*
+3. **Backend + Embedding (`BAAI/bge-m3`)**:
    ```bash
    cd backend
    python -m venv venv
@@ -360,27 +394,55 @@ Monorepo cửa hàng thời trang tối giản tích hợp **AI Stylist (RAG `BA
    uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
    ```
    *(Lưu ý khi chạy Production: đổi `ENVIRONMENT=production` trong `.env` và bỏ `--reload` ở lệnh `uvicorn`).*
-3. **Ollama Model (`muji-stylist`)**:
+4. **Ollama Model (`muji-stylist` — tùy chọn)**:
    - Cài [Ollama](https://ollama.com/download), đặt file `muji-stylist-qwen2.5-0.5b-q8_0.gguf` vào `backend/training/outputs/` (hoặc train lại theo [backend/training/README.md](backend/training/README.md)), rồi chạy:
    ```bash
    cd backend/training
    ollama create muji-stylist -f Modelfile.gguf
    ```
-4. **Frontend**:
+5. **Frontend**:
    ```bash
    cd fe
    cp .env.example .env
    npm install
    npm run dev
    ```
+   Mở `http://localhost:5173` (API Swagger Dev tại `http://localhost:8000/docs`).
 
-### 3. Tài khoản test mặc định (sau khi chạy `python backend/seed.py`)
+### 3. Khởi chạy toàn bộ bằng Docker Compose
+```bash
+cp .env.example .env
+cp backend/.env.example backend/.env
+docker compose up -d --build
+```
+- Frontend Nginx: `http://localhost` (port `80`) · Backend API: `http://localhost:8000` · PostgreSQL: `localhost:5432`.
+
+### 4. Bảng Biến Môi Trường (`.env.example` & `backend/.env.example`)
+
+| Biến môi trường | Vị trí | Mặc định / Mẫu | Ý nghĩa |
+| :--- | :--- | :--- | :--- |
+| `ENVIRONMENT` | `backend/.env` | `development` | `development` \| `production` (production khóa secret yếu, tắt `/docs`, tắt VNPAY mock) |
+| `SECRET_KEY` | `.env`, `backend/.env` | `CHANGE_ME_MIN_32_RANDOM_CHARS` | Khóa ký JWT HS256 (bắt buộc ≥ 32 ký tự ngẫu nhiên ở production) |
+| `ALGORITHM` / `ACCESS_TOKEN_EXPIRE_MINUTES` | `backend/.env` | `HS256` / `1440` | Thuật toán & thời gian sống JWT (phút) |
+| `POSTGRES_SERVER`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL` | `.env`, `backend/.env` | `localhost`, `5432`, `postgres`, `CHANGE_ME`, `fashion_store` | Thông số kết nối PostgreSQL + pgvector (`asyncpg`) |
+| `BACKEND_CORS_ORIGINS` | `backend/.env` | `["http://localhost:5173", ...]` | Danh sách origin Frontend được phép gọi API |
+| `FRONTEND_URL` | `backend/.env` | `http://localhost:5173` | URL Frontend dùng cho link xác thực email / quên mật khẩu |
+| `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_PORT`, `MAIL_SERVER` | `backend/.env` | `smtp.gmail.com:587` | Cấu hình SMTP gửi mail xác thực, quên mật khẩu & newsletter |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | `backend/.env` | `your_cloud_*` | Tài khoản Cloudinary lưu ảnh, video & file 3D `.glb` |
+| `VNPAY_ALLOW_MOCK`, `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_URL`, `VNPAY_RETURN_URL` | `backend/.env` | `true` / Sandbox URL | Cấu hình cổng thanh toán VNPAY (production bắt buộc `VNPAY_ALLOW_MOCK=false`) |
+| `VNPAY_EXPIRE_MINUTES`, `VNPAY_TTL_CHECK_MINUTES` | `backend/.env` | `30` / `10` | Thời hạn hủy tự động đơn VNPAY bỏ dở (phút) & chu kỳ job APScheduler |
+| `REDIS_URL` | `backend/.env` | *(trống)* | Backend lưu rate limit đa worker (`slowapi`); để trống dùng `memory://` |
+| `EMBEDDING_MODEL`, `EMBEDDING_MODEL_PATH` | `backend/.env` | `BAAI/bge-m3` / *(trống)* | ID model HuggingFace hoặc đường dẫn thư mục local chứa model embedding |
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `OLLAMA_CHAT_MODEL`, `OLLAMA_TIMEOUT_SECONDS` | `backend/.env` | `http://localhost:11434`, `muji-stylist`, *(trống)*, `20.0` | Endpoint và tên model Ollama cho NLU AI Stylist |
+| `VITE_API_BASE_URL` | `.env`, `fe/.env` | `http://localhost:8000/api/v1` | URL gốc gọi API Backend từ Frontend |
+
+### 5. Tài khoản test mặc định (sau khi chạy `python backend/seed.py`)
 | Vai trò | Email | Mật khẩu | Ghi chú |
 | :--- | :--- | :--- | :--- |
 | **Admin** | `admin@muji.com` | `admin123` | Truy cập trang quản trị `/admin` |
 | **Khách hàng** | `customer@muji.com` | `123456` | Đã xác thực email sẵn để test mua hàng / VNPAY |
 
-### 4. Chạy kiểm thử & đo độ phủ (Coverage)
+### 6. Chạy kiểm thử & đo độ phủ (Coverage)
 ```powershell
 # Backend tests + coverage
 cd backend
@@ -394,5 +456,10 @@ npm run build
 node --test tests\*.test.mjs
 ```
 
-### 5. Tài liệu luồng nghiệp vụ chi tiết
-- [Giỏ hàng](docs/flows/cart.md) · [Đặt hàng](docs/flows/checkout.md) · [Thanh toán](docs/flows/payment.md) · [Hoàn hàng 168h](docs/flows/refund.md) · [Quản trị Admin](docs/flows/admin.md) · [AI Stylist & RAG](docs/flows/ai.md) · [Tính Size](docs/flows/size-calculation.md)
+### 7. Tài liệu kỹ thuật, bảo mật & luồng nghiệp vụ
+- **Luồng nghiệp vụ (`docs/flows/`):** [Giỏ hàng](docs/flows/cart.md) · [Đặt hàng](docs/flows/checkout.md) · [Thanh toán](docs/flows/payment.md) · [Hoàn hàng 168h](docs/flows/refund.md) · [Quản trị Admin](docs/flows/admin.md) · [AI Stylist & RAG](docs/flows/ai.md) · [Tính Size](docs/flows/size-calculation.md)
+- **Kiến trúc & Đặc tả:** [Kiến trúc hệ thống](docs/architecture.md) · [Ngăn xếp công nghệ](docs/TECH_STACK.md) · [Thiết kế DB](docs/database-design.md) · [Đặc tả API](docs/api-specification.md) · [Tài nguyên nặng & Cloud](docs/ASSETS.md)
+- **Rà soát bảo mật & kiểm thử:** [Báo cáo Git & Secret Audit](docs/SECURITY_AUDIT.md) · [Checklist bảo mật Production](docs/SECURITY_CHECKLIST.md) · [Log Concurrency](docs/reports/concurrency_test.log) · [Coverage Report](docs/reports/coverage_report.txt)
+
+### 8. Ảnh chụp màn hình giao diện (Screenshots)
+> *Chưa đính kèm ảnh chụp màn hình runtime (Dashboard Admin, Trang sản phẩm & Thử đồ 3D, Chat AI Stylist) trong repo; khuyến nghị bổ sung ảnh vào `docs/reports/` sau khi khởi chạy local để đính kèm slide/báo cáo bảo vệ.*

@@ -152,3 +152,23 @@ test('AiStylistPage renders full ChatGPT-style workspace with conversation histo
   const layoutSrc = readSrc('layouts/MainLayout.tsx')
   assert.match(layoutSrc, /\{!isAiStylistPage && <Footer \/>\}/)
 })
+
+test('Banner & Danh mục phong cách trang chủ dùng chu kỳ 3-15s và hiệu ứng lướt nhẹ', () => {
+  const heroSrc = readSrc('features/home/components/HeroSection.tsx')
+  assert.match(heroSrc, /Math\.min\(15,\s*Math\.max\(3,/)
+  assert.match(heroSrc, /translateX\(-\$\{boundedTrackIdx \* 100\}%\)/)
+  assert.match(heroSrc, /\[\.\.\.slides,\s*slides\[0\]\]/)
+  assert.match(heroSrc, /transition-transform duration-700/)
+
+  const catSrc = readSrc('features/home/components/CategoriesGridSection.tsx')
+  assert.match(catSrc, /Math\.min\(15,\s*Math\.max\(3,/)
+  assert.match(catSrc, /translateX\(-\$\{boundedIdx \* 100\}%\)/)
+  assert.match(catSrc, /\[\.\.\.images,\s*images\[0\]\]/)
+  assert.match(catSrc, /transition-transform duration-700/)
+
+  const tabsSrc = readSrc('features/admin/components/AppearanceTabs.tsx')
+  assert.match(tabsSrc, /min=\{3\}[\s\S]*max=\{15\}/)
+
+  const appSrc = readSrc('features/admin/pages/AppearancePage.tsx')
+  assert.match(appSrc, /heroInterval < 3 \|\| heroInterval > 15/)
+})

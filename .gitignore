@@ -18,17 +18,28 @@ dist-ssr
 # --- Môi trường (RẤT QUAN TRỌNG) ---
 # Không bao giờ được push file .env chứa mật khẩu lên Git
 .env
+*.env
 .env.*
 !.env.example
 !**/.env.example
+
+# --- Test Coverage & Local DB ---
+.coverage
+coverage.xml
+htmlcov/
+*.db
+*.sqlite
+*.sqlite3
 
 # --- File Storage (Uploads) ---
 # Không push ảnh, file GLB người dùng upload lên Git
 uploads/
 backend/uploads/
+backend/models/
 
 # --- IDE / OS ---
 .idea
+.idea/
 .vscode/
 !.vscode/extensions.json
 .DS_Store
@@ -45,4 +56,8 @@ backend/training/outputs/*
 backend/training/.tools/
 backend/training/venv_train/
 *.gguf
+*.pkl
+*.pt
+*.h5
+*.onnx
 !backend/training/Modelfile.gguf

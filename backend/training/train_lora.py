@@ -11,11 +11,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
-BASE_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
-DEFAULT_DATA = Path(__file__).resolve().parent / "train_data.jsonl"
-DEFAULT_OUT = Path(__file__).resolve().parent / "outputs" / "muji-stylist-qwen2.5-0.5b"
+BASE_MODEL = os.getenv("BASE_MODEL", "Qwen/Qwen2.5-0.5B-Instruct")
+DEFAULT_DATA = Path(os.getenv("DATA_PATH", str(Path(__file__).resolve().parent / "train_data.jsonl")))
+DEFAULT_OUT = Path(
+    os.getenv("MODEL_PATH", str(Path(__file__).resolve().parent / "outputs" / "muji-stylist-qwen2.5-0.5b"))
+)
 
 
 def validate_jsonl(data_path: Path) -> list[dict]:

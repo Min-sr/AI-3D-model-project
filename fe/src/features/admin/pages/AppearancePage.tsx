@@ -73,7 +73,7 @@ export function AppearancePage() {
   // 1. Hero slides
   const [heroEnabled, setHeroEnabled] = useState(true)
   const [heroAutoplay, setHeroAutoplay] = useState(false)
-  const [heroInterval, setHeroInterval] = useState(35)
+  const [heroInterval, setHeroInterval] = useState(5)
   const [heroSlides, setHeroSlides] = useState<HeroSlideItem[]>([])
 
   // 2. Category showcase
@@ -145,7 +145,7 @@ export function AppearancePage() {
         const h = res.appearance_hero_slides
         setHeroEnabled(h?.enabled ?? res.appearance_banner?.enabled ?? true)
         setHeroAutoplay(h?.autoplay ?? false)
-        setHeroInterval(Math.max(30, h?.interval_seconds ?? 35))
+        setHeroInterval(Math.min(15, Math.max(3, Number(h?.interval_seconds ?? 5))))
         setHeroSlides(
           h?.slides?.length
             ? h.slides
@@ -168,7 +168,12 @@ export function AppearancePage() {
         setShowcaseEnabled(sc?.enabled ?? true)
         setShowcaseEyebrow(sc?.eyebrow || 'Danh mục')
         setShowcaseHeading(sc?.heading || 'Phong cách của bạn')
-        setShowcaseItems(sc?.items || [])
+        setShowcaseItems(
+          (sc?.items || []).map((item) => ({
+            ...item,
+            interval_seconds: Math.min(15, Math.max(3, Number(item.interval_seconds ?? 5))),
+          }))
+        )
 
         setHomeBlocks(res.appearance_home_blocks?.blocks || [])
 
@@ -241,15 +246,16 @@ export function AppearancePage() {
   }
 
   const handleSave = async () => {
-    if (heroAutoplay && heroInterval < 30) {
-      showError('Thời gian tự động chuyển slide Banner tối thiểu phải từ 30 giây trở lên.')
+    if (heroAutoplay && (heroInterval < 3 || heroInterval > 15)) {
+      showError('Thời gian tự động chuyển slide Banner phải từ 3 đến 15 giây.')
       setTab('Banner trang chủ')
       return
     }
     for (let i = 0; i < showcaseItems.length; i++) {
-      if (showcaseItems[i].autoplay && showcaseItems[i].interval_seconds < 30) {
+      const sec = showcaseItems[i].interval_seconds
+      if (showcaseItems[i].autoplay && (sec < 3 || sec > 15)) {
         showError(
-          `Thời gian tự chuyển ảnh ở danh mục "${showcaseItems[i].title}" tối thiểu phải từ 30 giây.`
+          `Thời gian tự chuyển ảnh ở danh mục "${showcaseItems[i].title}" phải từ 3 đến 15 giây.`
         )
         setTab('Danh mục Phong cách')
         return
@@ -278,7 +284,7 @@ export function AppearancePage() {
         appearance_hero_slides: {
           enabled: heroEnabled,
           autoplay: heroAutoplay,
-          interval_seconds: Math.max(30, heroInterval),
+          interval_seconds: Math.min(15, Math.max(3, heroInterval)),
           slides: heroSlides,
         },
         appearance_category_showcase: {
@@ -474,7 +480,7 @@ export function AppearancePage() {
             config={{
               enabled: heroEnabled,
               autoplay: heroAutoplay,
-              interval_seconds: Math.max(30, heroInterval),
+              interval_seconds: Math.min(15, Math.max(3, heroInterval)),
               slides: heroSlides,
             }}
           />

@@ -3,10 +3,13 @@ import logging
 import threading
 from typing import List
 
+from app.core.config import settings
+
 logger = logging.getLogger(__name__)
 
 # Load model 1 lần duy nhất để tối ưu RAM (~2GB cho BAAI/bge-m3, vector 1024 chiều)
-MODEL_NAME = "BAAI/bge-m3"
+# Ưu tiên đường dẫn local EMBEDDING_MODEL_PATH (nếu cấu hình), mặc định dùng HuggingFace ID từ EMBEDDING_MODEL.
+MODEL_NAME = settings.EMBEDDING_MODEL_PATH.strip() or settings.EMBEDDING_MODEL
 _model = None
 _model_lock = threading.Lock()
 
