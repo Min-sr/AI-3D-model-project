@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Box, Loader2, Ruler, Sparkles, User, X } from 'lucide-react'
 import type { FitPref, SizeAdviceResult } from '@/features/ai-assistant/types/ai.types'
 import { tryOnApi } from '../services/tryOnApi'
@@ -17,6 +17,7 @@ interface SizeInputModalProps {
   productName: string
   category?: string
   lockedGender?: AvatarGender | null
+  defaultGender?: AvatarGender | null
   initialMeasurements?: Partial<BodyMeasurements>
   onSubmitSuccess: (payload: {
     measurements: BodyMeasurements
@@ -37,6 +38,7 @@ export function SizeInputModal({
   productName,
   category,
   lockedGender = null,
+  defaultGender = null,
   initialMeasurements,
   onSubmitSuccess,
 }: SizeInputModalProps) {
@@ -55,10 +57,13 @@ export function SizeInputModal({
   const [hipCm, setHipCm] = useState(() =>
     initialMeasurements?.hip_cm ? String(initialMeasurements.hip_cm) : ''
   )
-  const [gender, setGender] = useState<AvatarGender>(
-    () => lockedGender ?? initialMeasurements?.gender ?? inferDefaultGender(category, productName)
-  )
-  const effectiveGender = lockedGender ?? gender
+  const [genderOverride, setGenderOverride] = useState<AvatarGender | null>(null)
+  const effectiveGender =
+    lockedGender ??
+    genderOverride ??
+    initialMeasurements?.gender ??
+    defaultGender ??
+    inferDefaultGender(category, productName)
   const [fitPref, setFitPref] = useState<FitPref>(
     () => initialMeasurements?.fit_pref ?? 'Vừa vặn'
   )
@@ -66,14 +71,19 @@ export function SizeInputModal({
   const [errorMsg, setErrorMsg] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
+  const handleClose = useCallback(() => {
+    setGenderOverride(null)
+    onClose()
+  }, [onClose])
+
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') handleClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
+  }, [open, handleClose])
 
   // Tính BMI live để hiển thị cảnh báo mềm nếu số đo bất thường (VD: 140cm - 100kg) nhưng vẫn cho thử đồ
   const liveBmiInfo = useMemo(() => {
@@ -142,6 +152,7 @@ export function SizeInputModal({
         productId,
         measurements,
       })
+      setGenderOverride(null)
       onSubmitSuccess({ measurements, advice })
     } catch {
       setErrorMsg('Không thể kết nối máy chủ tư vấn Size. Vui lòng thử lại.')
@@ -155,7 +166,7 @@ export function SizeInputModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[1px]"
       role="presentation"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget) handleClose()
       }}
     >
       <div
@@ -176,7 +187,7 @@ export function SizeInputModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Đóng modal nhập số đo"
             className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
           >
@@ -208,7 +219,7 @@ export function SizeInputModal({
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setGender(opt.id)}
+                    onClick={() => setGenderOverride(opt.id)}
                     className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                       effectiveGender === opt.id
                         ? 'border-[#7f0019] bg-[#7f0019]/5 text-[#7f0019]'
@@ -367,7 +378,7 @@ export function SizeInputModal({
           <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-gray-100 pt-4">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="w-full sm:w-auto rounded-lg border border-gray-200 px-4 py-2.5 text-xs font-medium text-gray-600 hover:border-gray-400"
             >
               Hủy

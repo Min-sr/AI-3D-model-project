@@ -53,10 +53,11 @@ class Settings(BaseSettings):
 
     EMBEDDING_MODEL: str = "BAAI/bge-m3"
     EMBEDDING_MODEL_PATH: str = ""  
-    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
     OLLAMA_MODEL: str = "muji-stylist"
     OLLAMA_CHAT_MODEL: str = "" 
-    OLLAMA_TIMEOUT_SECONDS: float = 20.0
+    OLLAMA_TIMEOUT_SECONDS: float = 12.0
+    OLLAMA_KEEP_ALIVE: str = "-1"
 
     @model_validator(mode="after")
     def assemble_db_url(self) -> "Settings":

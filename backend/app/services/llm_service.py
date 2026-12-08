@@ -28,6 +28,29 @@ OPPOSING_PAIRS: list[tuple[str, str]] = [
     ("Trong sáng", "Gợi cảm"),
 ]
 
+# Các cặp mùa / bối cảnh xung khắc ngữ nghĩa khi tìm kiếm thay thế
+CONFLICTING_TAG_PAIRS: list[tuple[str, str]] = OPPOSING_PAIRS + [
+    ("Mùa hè", "Mùa đông"),
+    ("Mùa hè", "Ấm áp"),
+    ("Mùa đông", "Mát mẻ"),
+    ("Du lịch / Đi biển", "Mùa đông"),
+    ("Du lịch / Đi biển", "Ấm áp"),
+    ("Ở nhà", "Dự tiệc"),
+    ("Ở nhà", "Đi làm / Công sở"),
+]
+
+
+def get_conflicting_tags(tags: list[str]) -> list[str]:
+    """Trả về danh sách các tag đối lập/xung khắc với nhóm tag khách đang yêu cầu."""
+    requested = {t.strip() for t in tags if t and t.strip()}
+    conflicts: list[str] = []
+    for a, b in CONFLICTING_TAG_PAIRS:
+        if a in requested and b not in requested and b not in conflicts:
+            conflicts.append(b)
+        if b in requested and a not in requested and a not in conflicts:
+            conflicts.append(a)
+    return conflicts
+
 TAG_KEYWORDS: dict[str, tuple[str, ...]] = {
     "Đơn giản": ("đơn giản", "cơ bản", "basic", "dễ mặc", "nhẹ nhàng"),
     "Quý phái": ("quý phái", "sang trọng", "sang chảnh", "kiêu sa"),
@@ -48,7 +71,7 @@ TAG_KEYWORDS: dict[str, tuple[str, ...]] = {
     "Đi làm / Công sở": ("đi làm", "công sở", "văn phòng", "office"),
     "Đi học": ("đi học", "lên giảng đường", "đi thêm"),
     "Đi chơi / Dạo phố": ("đi chơi", "dạo phố", "cà phê", "cuối tuần", "hẹn hò"),
-    "Dự tiệc": ("dự tiệc", "tiệc cưới", "đám cưới", "party", "sinh nhật"),
+    "Dự tiệc": ("dự tiệc", "đi tiệc", "dạ tiệc", "tiệc cưới", "đám cưới", "party", "sinh nhật"),
     "Ở nhà": ("ở nhà", "mặc nhà", "ngủ"),
     "Mùa hè": ("mùa hè", "nắng nóng", "ngày hè"),
     "Mùa đông": ("mùa đông", "đà lạt", "trời rét", "mùa lạnh"),
@@ -57,17 +80,71 @@ TAG_KEYWORDS: dict[str, tuple[str, ...]] = {
 
 MATERIAL_KEYWORDS: tuple[str, ...] = (
     "len", "cotton", "linen", "lụa", "kaki", "nỉ", "jean", "denim",
-    "polyester", "thô", "lông", "thun", "vải gió",
+    "polyester", "thô", "lông", "canvas", "poplin", "vải gió", "vải thun", "chất thun",
 )
 
 COLOR_KEYWORDS: tuple[str, ...] = (
-    "xanh navy", "xanh rêu", "hồng pastel", "trắng", "đen", "be",
-    "xám", "nâu", "hồng", "đỏ", "vàng", "xanh",
+    "trắng ngà", "xanh nhạt", "xanh navy", "xanh rêu", "hồng pastel", "nâu nhạt",
+    "trắng", "đen", "be", "kem", "xám", "nâu", "hồng", "đỏ", "vàng", "xanh", "tím", "cam",
 )
+
+# Thứ tự từ cụm dài đến từ đơn để nhận diện đúng loại trang phục khách tìm
+# Các kiểu đặc thù đứng trước loại tổng quát ("áo", "quần", "đầm", "giày", "túi") để không nhận nhầm
+ITEM_TYPE_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("áo sơ mi", ("áo sơ mi", "sơ mi", "so mi", "sơmi")),
+    ("áo dài", ("áo dài",)),
+    ("áo vest", ("áo vest", "bộ vest", "vest")),
+    ("áo blazer", ("áo blazer", "blazer")),
+    ("áo phao", ("áo phao",)),
+    ("áo croptop", ("áo croptop", "croptop", "crop top")),
+    ("áo hai dây", ("áo hai dây", "áo 2 dây")),
+    ("áo ba lỗ", ("áo ba lỗ", "ba lỗ", "tank top")),
+    ("áo trễ vai", ("áo trễ vai", "trễ vai")),
+    ("áo khoác", ("áo khoác", "khoác", "hoodie", "jacket", "cardigan")),
+    ("áo polo", ("áo polo", "polo")),
+    ("áo len", ("áo len", "sweater")),
+    ("áo thun", ("áo thun", "áo phông", "t-shirt", "tshirt", "áo cộc tay")),
+    ("quần short", ("quần short", "quần đùi", "quần sọt", "quần sooc", "short")),
+    ("quần jean", ("quần jean", "quần jeans", "quần bò", "jeans")),
+    ("quần kaki", ("quần kaki", "quần chinos", "chinos")),
+    ("quần ống rộng", ("quần ống rộng", "quần suông", "ống rộng", "ống suông")),
+    ("quần jogger", ("quần jogger", "jogger")),
+    ("quần yếm", ("quần yếm", "yếm")),
+    ("quần legging", ("quần legging", "legging")),
+    ("quần tây", ("quần tây", "quần âu")),
+    ("váy dạ hội", ("váy dạ hội", "đầm dạ hội", "dạ hội", "váy cưới")),
+    ("đầm body", ("đầm body", "váy body", "bodycon")),
+    ("đầm maxi", ("đầm maxi", "váy maxi", "maxi")),
+    ("chân váy", ("chân váy", "váy xếp ly", "váy midi")),
+    ("đầm", ("đầm", "váy liền", "váy suông", "váy")),
+    ("set đồ", ("set đồ", "nguyên bộ", "bộ đồ", "combo đồ", "set bộ")),
+    ("túi tote", ("túi tote", "túi vải", "tote")),
+    ("balo", ("balo", "ba lô")),
+    ("túi đeo chéo", ("túi đeo chéo",)),
+    ("túi", ("túi xách", "túi đeo", "túi")),
+    ("giày cao gót", ("giày cao gót", "cao gót")),
+    ("giày tây", ("giày tây", "giày da")),
+    ("dép", ("dép", "sandal", "xăng đan")),
+    ("giày", ("giày sneaker", "sneaker", "giày thể thao", "giày")),
+    ("mũ", ("mũ lưỡi trai", "mũ bucket", "nón", "mũ")),
+    ("áo", ("áo",)),
+    ("quần", ("quần",)),
+)
+
+IntentType = Literal[
+    "search_product",
+    "size_advice",
+    "outfit_advice",
+    "general_chat",
+    "feedback_dislike",
+    "feedback_like",
+    "price_objection",
+]
 
 
 class ParsedIntent(BaseModel):
-    intent: Literal["search_product", "size_advice", "outfit_advice", "general_chat"] = "search_product"
+    intent: IntentType = "search_product"
+    item_type: Optional[str] = None
     tags: list[str] = Field(default_factory=list)
     exclude_tags: list[str] = Field(default_factory=list)
     exclude_material: Optional[str] = None
@@ -208,9 +285,13 @@ def _extract_three_rounds(
 
 
 def _extract_gender(lower_text: str) -> Optional[Literal["male", "female"]]:
-    if re.search(r"\b(?:đồ\s+nữ|áo\s+nữ|quần\s+nữ|nữ\s+giới|cho\s+nữ|chân\s+váy|váy)\b", lower_text):
-        return "female"
-    if re.search(r"\b(?:đồ\s+nam|áo\s+nam|quần\s+nam|nam\s+giới|cho\s+nam)\b", lower_text):
+    if re.search(
+        r"\b(?:đồ\s+nữ|áo\s+nữ|quần\s+nữ|nữ\s+giới|cho\s+(?:bạn\s+)?nữ|của\s+nữ|chân\s+váy|váy\s+liền|váy\s+suông|đầm|váy)\b",
+        lower_text,
+    ):
+        if not re.search(r"\bnam\b", lower_text):
+            return "female"
+    if re.search(r"\b(?:đồ\s+nam|áo\s+nam|quần\s+nam|nam\s+giới|cho\s+(?:bạn\s+)?nam|của\s+nam)\b", lower_text):
         return "male"
     if re.search(r"\bnữ\b", lower_text) and not re.search(r"\bnam\b", lower_text):
         return "female"
@@ -236,6 +317,61 @@ def _extract_only_new(lower_text: str) -> bool:
     )
 
 
+DISLIKE_CUES: tuple[str, ...] = (
+    "xấu quá", "xấu thế", "xấu òm", "xấu vãi", "xấu điên", "xấu",
+    "cái này mà đẹp gì", "đẹp gì", "chả đẹp", "không đẹp", "ko đẹp", "k đẹp",
+    "nhìn kỳ", "kỳ quá", "sến quá", "sến", "già quá", "quê quá", "nhà quê",
+    "nhàm chán", "tệ quá", "dở quá", "chán quá", "không hợp gu", "ko hợp gu", "ko hợp",
+    "không thích mẫu này", "không thích cái này", "ko thích mẫu này", "ko thích cái này",
+    "không thích lắm", "ko thích lắm", "đổi mẫu khác", "mẫu khác đi", "cái khác đi",
+)
+
+LIKE_CUES: tuple[str, ...] = (
+    "đẹp quá", "đẹp lắm", "đẹp ghê", "xinh quá", "xinh lắm", "xinh ghê",
+    "ưng quá", "ưng ghê", "ưng ý", "tuyệt vời", "ổn áp", "quá đẹp", "rất đẹp",
+    "hợp gu", "thích mẫu này", "thích cái này", "chốt mẫu này", "chốt đơn",
+    "ok đó", "okela", "xuất sắc",
+)
+
+PRICE_OBJECTION_CUES: tuple[str, ...] = (
+    "đắt quá", "mắc quá", "hơi đắt", "hơi mắc", "hơi chát", "chát quá",
+    "giá cao", "cao quá", "vượt ngân sách", "rẻ hơn", "thấp hơn",
+    "giá mềm hơn", "ít tiền hơn", "rẻ chút", "rẻ nữa", "mềm hơn",
+)
+
+CARE_OR_INFO_CUES: tuple[str, ...] = (
+    "giặt máy", "có nhăn không", "bị nhăn", "bảo quản", "có nóng không",
+    "có co không", "bạn là ai", "bạn tên gì", "mấy giờ mở", "mở cửa",
+)
+
+OUT_OF_DOMAIN_CUES: tuple[str, ...] = (
+    "laptop", "điện thoại", "iphone", "macbook", "máy tính", "tai nghe",
+    "xe máy", "ô tô", "tủ lạnh", "tivi", "trà sữa", "cơm tấm", "bánh mì",
+    "đồng hồ thông minh", "mỹ phẩm", "nước hoa", "mũ bảo hiểm",
+)
+
+_NEG_CUES: tuple[str, ...] = (
+    "không", "chứ không", "tránh", "đừng", "ghét", "dị ứng", "khỏi", "ko", "k", "hok",
+)
+
+
+def _is_cue_negated(lower_text: str, keyword: str) -> bool:
+    for cue in _NEG_CUES:
+        if re.search(rf"\b{re.escape(cue)}\b[^,.?!;]*\b{re.escape(keyword)}\b", lower_text):
+            return True
+    return False
+
+
+def _extract_item_type(lower_text: str) -> Optional[str]:
+    for canonical, aliases in ITEM_TYPE_RULES:
+        for alias in aliases:
+            if re.search(rf"\b{re.escape(alias)}\b", lower_text):
+                if _is_cue_negated(lower_text, alias):
+                    continue
+                return canonical
+    return None
+
+
 def _rule_based_parse(message: str, allowed_tags: set[str]) -> ParsedIntent:
     """Bộ phân tích tiếng Việt rule-based dự phòng khi Ollama chưa bật."""
     lower = message.lower().strip()
@@ -245,31 +381,23 @@ def _rule_based_parse(message: str, allowed_tags: set[str]) -> ParsedIntent:
     only_new = _extract_only_new(lower)
     fit_pref = _extract_fit_pref(lower)
     max_price = _extract_max_price(lower)
-
-    neg_cues = ("không", "tránh", "đừng", "ghét", "dị ứng", "khỏi", "chứ không")
+    item_type = _extract_item_type(lower)
 
     exclude_material: Optional[str] = None
     material: Optional[str] = None
     for mat in MATERIAL_KEYWORDS:
         if not re.search(rf"\b{re.escape(mat)}\b", lower):
             continue
-        is_negated = any(
-            re.search(rf"(?:{cue})[^,.?!;]*\b{re.escape(mat)}\b", lower)
-            for cue in neg_cues
-        )
+        is_negated = _is_cue_negated(lower, mat)
         if is_negated and not exclude_material:
             exclude_material = mat
         elif not is_negated and not material:
-            material = mat
+            material = "thun" if mat in ("vải thun", "chất thun") else mat
 
     color: Optional[str] = None
     for col in COLOR_KEYWORDS:
         if re.search(rf"\b{re.escape(col)}\b", lower):
-            is_negated = any(
-                re.search(rf"(?:{cue})[^,.?!;]*\b{re.escape(col)}\b", lower)
-                for cue in neg_cues
-            )
-            if not is_negated:
+            if not _is_cue_negated(lower, col):
                 color = col
                 break
 
@@ -281,36 +409,62 @@ def _rule_based_parse(message: str, allowed_tags: set[str]) -> ParsedIntent:
         for kw in keywords:
             if not re.search(rf"\b{re.escape(kw)}\b", lower):
                 continue
-            is_negated = any(
-                re.search(rf"(?:{cue})[^,.?!;]*\b{re.escape(kw)}\b", lower)
-                for cue in neg_cues
-            )
-            if is_negated:
+            if _is_cue_negated(lower, kw):
                 neg_tags.append(tag_name)
             else:
                 pos_tags.append(tag_name)
             break
 
+    # Hỗ trợ các StyleTag mới do Admin tự thêm trong DB (không nằm trong 24 tag mặc định)
+    for extra_tag in allowed_tags:
+        if extra_tag in TAG_KEYWORDS:
+            continue
+        aliases = [part.strip().lower() for part in extra_tag.split("/") if part.strip()]
+        for kw in aliases:
+            if len(kw) < 2 or not re.search(rf"\b{re.escape(kw)}\b", lower):
+                continue
+            if _is_cue_negated(lower, kw):
+                neg_tags.append(extra_tag)
+            else:
+                pos_tags.append(extra_tag)
+            break
+
     clean_tags, clean_exclude = _sanitize_tags(pos_tags, neg_tags, allowed_tags)
 
     need_outfit = any(kw in lower for kw in ("phối đồ", "mix đồ", "set đồ", "bộ đồ", "mặc với"))
-    is_greeting = (
-        not clean_tags
-        and not height_cm
-        and not weight_kg
-        and not chest_cm
-        and not waist_cm
-        and not hip_cm
-        and not material
-        and not exclude_material
-        and not color
-        and not gender
-        and not only_new
-        and any(kw in lower for kw in ("xin chào", "chào", "hello", "hi ", "cảm ơn", "đổi size", "giao hàng", "làm gì"))
+    has_explicit_search_criteria = bool(
+        clean_tags
+        or item_type
+        or material
+        or exclude_material
+        or color
+        or gender
+        or only_new
+        or max_price
     )
 
-    if is_greeting:
-        intent: Literal["search_product", "size_advice", "outfit_advice", "general_chat"] = "general_chat"
+    is_dislike = any(re.search(rf"\b{re.escape(cue)}\b", lower) for cue in DISLIKE_CUES)
+    is_like = any(re.search(rf"\b{re.escape(cue)}\b", lower) for cue in LIKE_CUES)
+    is_price_obj = any(cue in lower for cue in PRICE_OBJECTION_CUES)
+    is_care_question = any(cue in lower for cue in CARE_OR_INFO_CUES)
+    is_out_of_domain = any(re.search(rf"\b{re.escape(cue)}\b", lower) for cue in OUT_OF_DOMAIN_CUES)
+    is_greeting = any(
+        kw in lower
+        for kw in ("xin chào", "chào", "hello", "hi ", "cảm ơn", "cam on", "thank", "đổi size", "giao hàng", "làm gì")
+    )
+
+    if is_dislike and not has_explicit_search_criteria:
+        intent: IntentType = "feedback_dislike"
+    elif is_price_obj and not item_type and not clean_tags and not material and not color:
+        intent = "price_objection"
+    elif is_like and not has_explicit_search_criteria and height_cm is None and weight_kg is None:
+        intent = "feedback_like"
+    elif is_out_of_domain and not item_type and not clean_tags:
+        intent = "general_chat"
+    elif is_care_question and height_cm is None and weight_kg is None and not max_price:
+        intent = "general_chat"
+    elif not has_explicit_search_criteria and height_cm is None and weight_kg is None and chest_cm is None and waist_cm is None and hip_cm is None and is_greeting:
+        intent = "general_chat"
     elif (
         height_cm is not None
         or weight_kg is not None
@@ -329,6 +483,7 @@ def _rule_based_parse(message: str, allowed_tags: set[str]) -> ParsedIntent:
 
     return ParsedIntent(
         intent=intent,
+        item_type=item_type,
         tags=clean_tags,
         exclude_tags=clean_exclude,
         exclude_material=exclude_material,
@@ -349,12 +504,18 @@ def _rule_based_parse(message: str, allowed_tags: set[str]) -> ParsedIntent:
     )
 
 
+def _ollama_base_url() -> str:
+    """Chuẩn hóa URL Ollama, đổi localhost -> 127.0.0.1 để tránh delay IPv6 ::1 trên Windows."""
+    raw = (settings.OLLAMA_BASE_URL or "http://127.0.0.1:11434").strip().rstrip("/")
+    return re.sub(r"^(https?://)localhost(?=(?::\d+)?(?:$|/))", r"\g<1>127.0.0.1", raw, flags=re.IGNORECASE)
+
+
 async def check_ollama_status() -> dict[str, Any]:
     """Kiểm tra nhanh trạng thái Ollama Server local và model đang cấu hình."""
-    base_url = settings.OLLAMA_BASE_URL.rstrip("/")
+    base_url = _ollama_base_url()
     target_model = settings.OLLAMA_MODEL
     try:
-        async with httpx.AsyncClient(timeout=2.5) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(connect=1.0, read=2.0, write=1.0, pool=1.0)) as client:
             res = await client.get(f"{base_url}/api/tags")
             res.raise_for_status()
             data = res.json()
@@ -407,12 +568,32 @@ def _coerce_str_list(val: Any) -> list[str]:
 
 def _coerce_intent(
     val: Any,
-    default: Literal["search_product", "size_advice", "outfit_advice", "general_chat"],
-) -> Literal["search_product", "size_advice", "outfit_advice", "general_chat"]:
-    allowed = {"search_product", "size_advice", "outfit_advice", "general_chat"}
+    default: IntentType,
+) -> IntentType:
+    allowed = {
+        "search_product",
+        "size_advice",
+        "outfit_advice",
+        "general_chat",
+        "feedback_dislike",
+        "feedback_like",
+        "price_objection",
+    }
     if isinstance(val, str) and val.strip() in allowed:
         return val.strip()  # type: ignore[return-value]
     return default
+
+
+def _ollama_timeout(read_seconds: float | None = None) -> httpx.Timeout:
+    read_val = settings.OLLAMA_TIMEOUT_SECONDS if read_seconds is None else read_seconds
+    return httpx.Timeout(connect=1.0, read=read_val, write=2.0, pool=2.0)
+
+
+def _resolve_keep_alive() -> int | str:
+    raw = str(settings.OLLAMA_KEEP_ALIVE or "-1").strip()
+    if re.fullmatch(r"-?\d+", raw):
+        return int(raw)
+    return raw
 
 
 async def parse_user_query(
@@ -428,14 +609,16 @@ async def parse_user_query(
     system_prompt = (
         "Bạn là bộ phân tích yêu cầu thời trang cho cửa hàng MUJI. "
         "Hãy trích xuất câu nói hiện tại của khách hàng thành JSON thuần theo schema: "
-        '{"intent": "search_product|size_advice|outfit_advice|general_chat", '
-        '"tags": [], "exclude_tags": [], "exclude_material": null, '
+        '{"intent": "search_product|size_advice|outfit_advice|general_chat|feedback_dislike|feedback_like|price_objection", '
+        '"item_type": null, "tags": [], "exclude_tags": [], "exclude_material": null, '
         '"material": null, "color": null, "gender": null, "only_new": false, '
         '"fit_pref": null, "height_cm": null, "weight_kg": null, '
         '"chest_cm": null, "waist_cm": null, "hip_cm": null, '
         '"max_price": null, "need_outfit": false, "search_query": ""}. '
         "gender chỉ nhận 'male', 'female' hoặc null; fit_pref chỉ nhận 'Vừa vặn', 'Thoải mái', 'Rất rộng' hoặc null. "
         "Nếu khách đổi ý định (ví dụ chuyển từ đi biển sang đi làm), CHỈ trích xuất theo ý định mới ở câu hiện tại và KHÔNG giữ tag cũ. "
+        "Nếu khách chê sản phẩm vừa tư vấn (xấu quá, cái này mà đẹp gì, sến quá...), dùng intent 'feedback_dislike'; "
+        "nếu khen/chốt dùng 'feedback_like'; nếu chê đắt/đòi rẻ hơn dùng 'price_objection'. "
         "Chỉ sử dụng tag hợp lệ trong danh mục chuẩn và chỉ trả về JSON."
     )
     if extra_tags:
@@ -455,10 +638,11 @@ async def parse_user_query(
                 + f"\n\nCâu hiện tại của khách: {message}"
             )
 
-    base_url = settings.OLLAMA_BASE_URL.rstrip("/")
+    base_url = _ollama_base_url()
     raw_content = ""
+    fallback = _rule_based_parse(message, allowed_set)
     try:
-        async with httpx.AsyncClient(timeout=settings.OLLAMA_TIMEOUT_SECONDS) as client:
+        async with httpx.AsyncClient(timeout=_ollama_timeout()) as client:
             res = await client.post(
                 f"{base_url}/api/chat",
                 json={
@@ -469,7 +653,8 @@ async def parse_user_query(
                     ],
                     "format": "json",
                     "stream": False,
-                    "options": {"temperature": 0.1},
+                    "keep_alive": _resolve_keep_alive(),
+                    "options": {"temperature": 0.1, "num_predict": 180, "num_ctx": 2048},
                 },
             )
             res.raise_for_status()
@@ -484,9 +669,17 @@ async def parse_user_query(
             _coerce_str_list(parsed_raw.get("exclude_tags")),
             allowed_set,
         )
+        # Nếu khách nêu rõ mùa/bối cảnh (vd: "đi tiệc", "mùa đông") mà 0.5B gán nhầm tag khác hoặc bỏ sót -> ưu tiên fallback.tags rõ ràng
+        if fallback.tags and not set(fallback.tags).issubset(set(clean_tags)):
+            explicit_contexts = {
+                "Dự tiệc", "Mùa đông", "Mùa hè", "Du lịch / Đi biển",
+                "Đi làm / Công sở", "Đi học", "Đi chơi / Dạo phố", "Ở nhà",
+            }
+            if any(t in explicit_contexts for t in fallback.tags):
+                clean_tags = list(dict.fromkeys(fallback.tags + [t for t in clean_tags if t not in explicit_contexts]))
+                clean_tags, clean_exclude = _sanitize_tags(clean_tags, clean_exclude, allowed_set)
 
-        # Bổ sung chiều cao/cân nặng/ngân sách bằng regex nếu model nhỏ bỏ sót con số
-        fallback = _rule_based_parse(message, allowed_set)
+        raw_item_type = parsed_raw.get("item_type")
         raw_ex_mat = parsed_raw.get("exclude_material")
         raw_mat = parsed_raw.get("material")
         raw_col = parsed_raw.get("color")
@@ -502,8 +695,23 @@ async def parse_user_query(
         if isinstance(raw_fit, str) and raw_fit.strip() in ("Vừa vặn", "Thoải mái", "Rất rộng"):
             resolved_fit = raw_fit.strip()  # type: ignore[assignment]
 
+        resolved_intent = _coerce_intent(parsed_raw.get("intent"), fallback.intent)
+        # Model cũ chưa train reaction intents: ưu tiên rule nếu khách vừa chê/khen/chê đắt rõ ràng
+        if fallback.intent in ("feedback_dislike", "feedback_like", "price_objection") and resolved_intent in (
+            "search_product",
+            "general_chat",
+        ):
+            resolved_intent = fallback.intent
+
+        resolved_item_type = (
+            raw_item_type.strip().lower()
+            if isinstance(raw_item_type, str) and raw_item_type.strip()
+            else None
+        ) or fallback.item_type
+
         return ParsedIntent(
-            intent=_coerce_intent(parsed_raw.get("intent"), fallback.intent),
+            intent=resolved_intent,
+            item_type=resolved_item_type,
             tags=clean_tags or fallback.tags,
             exclude_tags=clean_exclude or fallback.exclude_tags,
             exclude_material=(raw_ex_mat.strip() if isinstance(raw_ex_mat, str) and raw_ex_mat.strip() else None)
@@ -531,7 +739,7 @@ async def parse_user_query(
             exc,
             raw_content[:200],
         )
-        return _rule_based_parse(message, allowed_set)
+        return fallback
 
 
 def detect_policy_topic(
@@ -589,6 +797,11 @@ def detect_policy_topic(
     return None
 
 
+def _pick_variant(seed_text: str, options: tuple[str, ...]) -> str:
+    idx = sum(ord(ch) for ch in (seed_text or "")) % len(options)
+    return options[idx]
+
+
 def _truncate_clean(text: str, max_len: int) -> str:
     cleaned = " ".join((text or "").split()).strip()
     if len(cleaned) <= max_len:
@@ -597,28 +810,89 @@ def _truncate_clean(text: str, max_len: int) -> str:
     return f"{cut}..."
 
 
+def _format_product_list_summary(products: list[dict[str, Any]], limit: int = 3) -> str:
+    return ", ".join(
+        f"**{p['name']}** ({p['color']} - size {p['size']}, "
+        + f"{int(p['price']):,}".replace(",", ".")
+        + "đ)"
+        for p in products[:limit]
+    )
+
+
+def _build_general_chat_reply(message: str) -> str:
+    lower = message.lower()
+    if any(re.search(rf"\b{re.escape(cue)}\b", lower) for cue in OUT_OF_DOMAIN_CUES):
+        return (
+            "MUJI Fashion Store chuyên về **trang phục & phụ kiện thời trang hằng ngày** "
+            "(áo, quần, váy, set đồ, túi vải, giày...) nên hiện bên mình không kinh doanh mặt hàng bạn vừa nhắc. "
+            "Nếu bạn muốn tìm trang phục theo phong cách tối giản hoặc cần tư vấn chọn size, cứ nhắn mình nhé!"
+        )
+    if any(kw in lower for kw in ("cảm ơn", "cam on", "thank")):
+        return (
+            "Rất vui được hỗ trợ bạn! Nếu cần tìm thêm trang phục, phối đồ hay xem size "
+            "cho sản phẩm nào khác của MUJI, cứ nhắn mình nhé."
+        )
+    if any(kw in lower for kw in ("giặt máy", "có nhăn", "bị nhăn", "bảo quản", "có co không")):
+        return (
+            "Với đồ chất liệu tự nhiên như **Cotton / Linen** của MUJI, bạn nên giặt chế độ nhẹ ở nước mát (< 30°C), "
+            "tránh vắt xoắn mạnh và phơi nơi thoáng mát để giữ form vải bền đẹp và hạn chế nhăn nhé. "
+            "Nếu bạn đang quan tâm mẫu cụ thể nào, cứ nhắn tên sản phẩm để mình tư vấn kỹ hơn!"
+        )
+    if any(kw in lower for kw in ("có nóng không", "thoáng không")):
+        return (
+            "Các dòng **Cotton hữu cơ, Poplin và Linen** tại MUJI có độ thoáng khí cao và thấm hút mồ hôi tốt, "
+            "rất hợp mặc thời tiết nóng ẩm. Bạn muốn mình tìm thử mẫu nào theo bối cảnh mặc (đi làm, đi chơi hay đi biển) không?"
+        )
+    return (
+        "Xin chào! Mình là Trợ lý Thời trang AI của MUJI. Bạn có thể hỏi mình tìm đồ theo "
+        "loại sản phẩm & bối cảnh (ví dụ: *áo sơ mi đi làm*, *trời lạnh không mặc len*), nhờ tư vấn size theo "
+        "chiều cao/cân nặng (ví dụ: *cao 1m65 nặng 55kg*), hoặc nhờ gợi ý phối đồ tối giản nhé."
+    )
+
+
 def _build_grounded_reply(
     message: str,
     parsed: ParsedIntent,
     products: list[dict[str, Any]],
     size_advice: dict[str, Any] | None = None,
     policy_context: Optional[str] = None,
+    *,
+    match_level: Literal["exact", "relaxed_attributes", "similar_style", "none"] = "exact",
+    missing_criteria: list[str] | None = None,
+    dislike_acknowledged: bool = False,
+    tags_matched: bool = True,
 ) -> str:
-    """Tạo câu trả lời tiếng Việt mạch lạc, bám sát hoàn toàn sản phẩm, mô tả, chính sách & size thật từ DB."""
+    """Tạo câu trả lời tiếng Việt tự nhiên, linh hoạt và bám sát 100% sản phẩm, chính sách & size thật từ DB."""
     if policy_context and not products and not size_advice:
         return policy_context
 
     if parsed.intent == "general_chat" and not products and not size_advice:
-        lower = message.lower()
-        if any(kw in lower for kw in ("cảm ơn", "cam on", "thank")):
+        return _build_general_chat_reply(message)
+
+    if parsed.intent == "feedback_like" and not size_advice:
+        if products:
             return (
-                "Rất vui được hỗ trợ bạn! Nếu cần tìm thêm trang phục, phối đồ hay xem size "
-                "cho sản phẩm nào khác của MUJI, cứ nhắn mình nhé."
+                f"Rất vui vì bạn ưng **{products[0]['name']}**! "
+                "Nếu bạn muốn mình kiểm tra size mặc vừa đẹp nhất, chỉ cần nhắn **chiều cao & cân nặng** "
+                "(hoặc bấm vào thẻ sản phẩm bên dưới để xem bảng size và thử đồ 3D nhé)."
             )
-        return (
-            "Xin chào! Mình là Trợ lý Thời trang AI của MUJI. Bạn có thể hỏi mình tìm đồ theo "
-            "bối cảnh (ví dụ: đi làm, đi biển, trời lạnh không mặc len), nhờ tư vấn size theo "
-            "chiều cao/cân nặng (ví dụ: cao 1m65 nặng 55kg), hoặc nhờ gợi ý phối đồ tối giản nhé."
+        return _pick_variant(
+            message,
+            (
+                "Rất vui vì bạn thích gợi ý này! Nếu cần chọn size theo chiều cao/cân nặng hoặc phối thêm món đồ đi kèm, cứ nhắn mình nhé.",
+                "Nghe bạn ưng là mình vui rồi! Bạn cần mình tính size chuẩn theo chiều cao/cân nặng hay gợi ý thêm đồ phối cùng không?",
+            ),
+        )
+
+    if parsed.intent == "feedback_dislike" and not products:
+        return _pick_variant(
+            message,
+            (
+                "Cảm ơn bạn đã góp ý thẳng thắn! Gu thẩm mỹ mỗi người mỗi khác, "
+                "bạn chia sẻ thêm giúp mình thích phong cách nào (ví dụ: **tối giản, Hàn Quốc, streetwear, trẻ trung...**), "
+                "màu sắc hoặc dịp mặc (đi làm, đi chơi, dự tiệc) để mình chọn lại mẫu đúng ý bạn hơn nhé.",
+                "Mình ghi nhận góp ý của bạn ạ! Để gợi ý sát gu hơn, bạn thích kiểu dáng hay tông màu nào (trẻ trung, nhã nhặn, tối giản...) và mặc vào dịp nào để mình lọc lại cho chuẩn nhé?",
+            ),
         )
 
     parts: list[str] = []
@@ -648,38 +922,85 @@ def _build_grounded_reply(
         parts.append(f"Mình đã loại bỏ các mẫu {', '.join(exclusions)} theo yêu cầu của bạn.")
 
     criteria: list[str] = []
-    if parsed.only_new:
+    if parsed.item_type and match_level != "similar_style":
+        criteria.append(parsed.item_type)
+    if parsed.only_new and match_level == "exact":
         criteria.append("hàng mới về")
     if parsed.gender == "male":
         criteria.append("đồ Nam")
     elif parsed.gender == "female":
         criteria.append("đồ Nữ")
-    if parsed.tags:
+    if parsed.tags and match_level != "similar_style" and tags_matched:
         criteria.append(", ".join(parsed.tags[:3]))
-    if parsed.material:
+    if parsed.material and match_level == "exact":
         criteria.append(f"chất liệu {parsed.material}")
-    if parsed.color:
+    if parsed.color and match_level == "exact":
         criteria.append(f"màu {parsed.color}")
-    if parsed.max_price:
+    if parsed.max_price and match_level != "similar_style":
         price_str = f"{int(parsed.max_price):,}đ".replace(",", ".")
         criteria.append(f"giá dưới {price_str}")
-    criteria_phrase = f" với tiêu chí {' · '.join(criteria)}" if criteria else ""
+    criteria_phrase = f" ({' · '.join(criteria)})" if criteria else ""
+
+    missing_list = [m for m in (missing_criteria or []) if m]
+    missing_str = ", ".join(missing_list)
 
     if products:
-        top_names = ", ".join(
-            f"{p['name']} ({p['color']} - size {p['size']}, "
-            + f"{int(p['price']):,}".replace(",", ".")
-            + "đ)"
-            for p in products[:3]
-        )
-        if parsed.need_outfit and len(products) >= 2:
+        top_names = _format_product_list_summary(products, limit=3)
+
+        if parsed.intent == "feedback_dislike" or dislike_acknowledged:
+            intro = _pick_variant(
+                message,
+                (
+                    f"Mình ghi nhận góp ý của bạn và đã đổi sang các lựa chọn khác{criteria_phrase} tinh tế hơn",
+                    f"Cảm ơn bạn góp ý thẳng thắn — mình đã bỏ qua mẫu trước và chọn lại vài gợi ý khác{criteria_phrase} hợp mắt hơn",
+                ),
+            )
+            parts.append(f"{intro}: {top_names}.")
+        elif parsed.intent == "price_objection":
+            parts.append(
+                f"Để tối ưu ngân sách hơn cho bạn, MUJI đang có các lựa chọn giá mềm hơn{criteria_phrase}: {top_names}."
+            )
+        elif match_level == "relaxed_attributes":
+            miss_label = missing_str or "màu sắc / chất liệu đúng hệt yêu cầu"
+            if not tags_matched and parsed.item_type:
+                parts.append(
+                    f"Hiện tại mẫu **{parsed.item_type}** phù hợp **{miss_label}** bên mình chưa có sẵn trong kho. "
+                    f"Cùng dòng **{parsed.item_type}**, bạn có thể tham khảo mẫu khác đang còn hàng tại cửa hàng: {top_names}."
+                )
+            else:
+                parts.append(
+                    f"Hiện tại mẫu đúng **{miss_label}** bên mình chưa có hoặc đang tạm hết hàng. "
+                    f"Tuy nhiên cùng dòng sản phẩm & phong cách bạn đang tìm{criteria_phrase}, "
+                    f"kho MUJI đang sẵn các lựa chọn thay thế rất dễ mặc: {top_names}."
+                )
+        elif match_level == "similar_style":
+            miss_label = missing_str or (parsed.item_type or "sản phẩm đúng yêu cầu")
+            if not tags_matched:
+                parts.append(
+                    f"Hiện tại **{miss_label}** bên mình chưa có mẫu nào đúng yêu cầu trong kho. "
+                    f"Nếu bạn muốn xem thêm, bạn có thể tham khảo các mẫu khác hiện đang có sẵn tại cửa hàng: {top_names}."
+                )
+            else:
+                style_hint = f" cùng style & bối cảnh {', '.join(parsed.tags[:2])}" if parsed.tags else " cùng style & bối cảnh tương đồng"
+                parts.append(
+                    f"Sản phẩm **{miss_label}** hiện bên mình chưa có sẵn trong kho. "
+                    f"Dựa trên nhu cầu của bạn, mình gợi ý một vài lựa chọn khác{style_hint}{criteria_phrase} "
+                    f"đang còn hàng để bạn tham khảo: {top_names}."
+                )
+        elif parsed.need_outfit and len(products) >= 2:
             parts.append(
                 f"Gợi ý phối đồ sẵn hàng từ kho MUJI{criteria_phrase}: {top_names}."
             )
         else:
-            parts.append(
-                f"Kho MUJI hiện có các lựa chọn còn hàng phù hợp{criteria_phrase}: {top_names}."
+            intro = _pick_variant(
+                message,
+                (
+                    f"Kho MUJI hiện có các lựa chọn còn hàng phù hợp{criteria_phrase}",
+                    f"Với nhu cầu của bạn, mình gợi ý các mẫu đang sẵn hàng{criteria_phrase}",
+                    f"Dưới đây là những lựa chọn còn hàng khớp nhất với bạn{criteria_phrase}",
+                ),
             )
+            parts.append(f"{intro}: {top_names}.")
 
         top_p = products[0]
         lower_msg = message.lower()
@@ -700,16 +1021,120 @@ def _build_grounded_reply(
             detail_bits.append(f"Ghi chú tư vấn: {_truncate_clean(top_ctx, 160)}")
 
         if detail_bits:
-            parts.append(f"Thông tin chi tiết về **{top_p['name']}**: {' — '.join(detail_bits)}.")
+            parts.append(f"Điểm nổi bật của **{top_p['name']}**: {' — '.join(detail_bits)}.")
 
-        parts.append("Bạn bấm vào thẻ sản phẩm bên dưới để xem thêm nhé!")
-    else:
         parts.append(
-            f"Hiện kho chưa còn biến thể nào{criteria_phrase} khớp hoàn toàn với yêu cầu này. "
-            "Bạn thử nới rộng màu sắc, chất liệu hoặc mức giá để mình gợi ý thêm nhé!"
+            _pick_variant(
+                message,
+                (
+                    "Bạn bấm vào thẻ sản phẩm bên dưới để xem chi tiết hoặc chọn size nhé!",
+                    "Bạn xem thêm ảnh và bảng size ở thẻ sản phẩm bên dưới nhé, cần phối thêm đồ cứ nhắn mình!",
+                ),
+            )
         )
+    else:
+        if parsed.intent == "price_objection":
+            parts.append(
+                "Hiện trong dòng sản phẩm này chưa có mẫu nào giá thấp hơn mức bạn vừa xem. "
+                "Bạn muốn mình gợi ý sang dòng khác cùng bối cảnh nhưng giá tiết kiệm hơn không?"
+            )
+        else:
+            miss_label = missing_str or " · ".join(criteria) or "yêu cầu trên"
+            parts.append(
+                f"Hiện tại **{miss_label}** bên mình chưa có mẫu nào còn hàng phù hợp. "
+                "Bạn thử nới rộng màu sắc, chất liệu hoặc chia sẻ thêm dịp mặc để mình gợi ý sát hơn nhé!"
+            )
 
     return " ".join(parts)
+
+
+def _is_reply_grounded(
+    reply: str,
+    parsed: ParsedIntent,
+    products: list[dict[str, Any]],
+    *,
+    match_level: Literal["exact", "relaxed_attributes", "similar_style", "none"] = "exact",
+) -> bool:
+    """Hậu kiểm câu trả lời LLM: chặn JSON lộ ra ngoài, câu vô nghĩa, bịa giá tiền và quên trạng thái kho/sản phẩm thật."""
+    if (
+        not reply
+        or reply.startswith("{")
+        or reply.startswith("[")
+        or '"intent"' in reply
+        or "<|im_" in reply
+    ):
+        return False
+
+    lower_reply = reply.lower()
+    if any(
+        bad_cue in lower_reply
+        for bad_cue in ("tối ưu hóa yêu cầu", "tối ưu hóa mẫu", "tối ưu hóa size", "tối ưu hóa màu", "(stt ")
+    ) or re.search(r"\bsize\s+\d+(?:\s*[-–]\s*\d+)?\s*cm\b", lower_reply):
+        return False
+
+    product_names_lower = [
+        (p.get("name") or "").strip().lower()
+        for p in products
+        if (p.get("name") or "").strip()
+    ]
+    garment_prefixes = (
+        "áo ", "quần ", "đầm ", "váy ", "chân váy ",
+        "túi ", "balo ", "giày ", "dép ", "set ", "bộ ",
+    )
+    for bold_span in re.findall(r"\*\*([^*]{4,80})\*\*", lower_reply):
+        span = bold_span.strip()
+        if any(span.startswith(gp) for gp in garment_prefixes):
+            if not any(span in pname or pname in span for pname in product_names_lower):
+                return False
+
+    valid_prices = {int(round(float(p["price"]))) for p in products if p.get("price") is not None}
+    for raw_vnd in re.findall(r"(\d{1,3}(?:[.,]\d{3})+)\s*(?:đ|vnd|đồng)", reply, flags=re.IGNORECASE):
+        try:
+            mentioned = int(raw_vnd.replace(".", "").replace(",", ""))
+        except ValueError:
+            continue
+        if not valid_prices or all(abs(mentioned - vp) > 1000 for vp in valid_prices):
+            return False
+
+    for raw_k in re.findall(r"\b(\d{2,4})\s*k\b", reply, flags=re.IGNORECASE):
+        mentioned_k = int(raw_k) * 1000
+        if not valid_prices or all(abs(mentioned_k - vp) > 1000 for vp in valid_prices):
+            return False
+
+    if products:
+        if parsed.intent in ("search_product", "outfit_advice", "price_objection", "feedback_dislike"):
+            mentions_real_product = any(
+                (p.get("name") or "").strip().lower() in lower_reply
+                for p in products[:4]
+                if (p.get("name") or "").strip()
+            )
+            if not mentions_real_product:
+                return False
+
+        has_unavailable_cue = any(
+            cue in lower_reply
+            for cue in ("chưa có", "không có", "tạm hết", "chưa sẵn", "hiện chưa")
+        )
+        if match_level in ("relaxed_attributes", "similar_style") and not has_unavailable_cue:
+            return False
+        if match_level == "exact" and parsed.intent == "search_product" and has_unavailable_cue:
+            return False
+    else:
+        if re.search(r"\b\d+(?:\s*[-–]\s*\d+)?\s*cm\b", lower_reply) or re.search(
+            r"(?:^|\n)\s*1\.\s+", reply
+        ):
+            return False
+        if parsed.intent in ("search_product", "outfit_advice", "price_objection"):
+            if any(bad in lower_reply for bad in ("dưới đây là một số sản phẩm", "đang còn hàng", "đang sẵn hàng")):
+                return False
+            has_unavailable_cue = any(
+                cue in lower_reply
+                for cue in ("chưa có", "không có", "chưa tìm thấy", "tạm hết", "hiện chưa")
+            )
+            if not has_unavailable_cue:
+                return False
+
+    return True
 
 
 async def generate_stylist_reply(
@@ -719,20 +1144,40 @@ async def generate_stylist_reply(
     size_advice: dict[str, Any] | None = None,
     history: list[dict[str, str]] | None = None,
     policy_context: Optional[str] = None,
+    *,
+    match_level: Literal["exact", "relaxed_attributes", "similar_style", "none"] = "exact",
+    missing_criteria: list[str] | None = None,
+    dislike_acknowledged: bool = False,
+    tags_matched: bool = True,
 ) -> tuple[str, Literal["ollama", "template_fallback"]]:
     """Sinh câu trả lời tư vấn bám sát dữ liệu thật từ DB (không tự bịa sản phẩm)."""
     grounded_reply = _build_grounded_reply(
-        message, parsed, products, size_advice, policy_context=policy_context
+        message,
+        parsed,
+        products,
+        size_advice,
+        policy_context=policy_context,
+        match_level=match_level,
+        missing_criteria=missing_criteria,
+        dislike_acknowledged=dislike_acknowledged,
+        tags_matched=tags_matched,
     )
 
-    # Model NLU 0.5B (muji-stylist) được fine-tune cho JSON nên mặc định dùng câu chuẩn DB;
-    # chỉ gọi Ollama viết văn khi có cấu hình riêng OLLAMA_CHAT_MODEL (vd: qwen2.5:3b).
     chat_model = settings.OLLAMA_CHAT_MODEL.strip()
     if not chat_model:
         return grounded_reply, "template_fallback"
 
-    base_url = settings.OLLAMA_BASE_URL.rstrip("/")
+    # Khi không có sản phẩm thật lẫn tư vấn size nào (kho trống hoặc không có SP phù hợp)
+    # hoặc khi phải bỏ tag/mùa/phong cách chính mới ra SP khác -> trả câu giải thích chuẩn, tránh LLM khen nhầm là khớp.
+    if (not products and not size_advice) or not tags_matched:
+        return grounded_reply, "template_fallback"
+
+    base_url = _ollama_base_url()
     grounded_context = {
+        "intent": parsed.intent,
+        "match_level": match_level,
+        "missing_criteria": missing_criteria or [],
+        "dislike_acknowledged": dislike_acknowledged,
         "products": [
             {
                 "name": p["name"],
@@ -741,26 +1186,43 @@ async def generate_stylist_reply(
                 "price_vnd": p["price"],
                 "stock": p["stock"],
                 "material": p.get("material"),
-                "description": (p.get("description") or "")[:500],
+                "description": (p.get("description") or "")[:400],
                 "tags": p.get("tags", []),
-                "ai_context": p.get("ai_context") or "",
+                "ai_context": re.sub(
+                    r"\[PHỐI ĐỒ TRONG SHOP\][^\n]*", "", p.get("ai_context") or "", flags=re.IGNORECASE
+                ).strip()[:280],
             }
             for p in products[:4]
         ],
         "size_advice": size_advice,
         "policy_context": policy_context,
         "constraints": {
+            "item_type": parsed.item_type,
             "exclude_material": parsed.exclude_material,
             "tags": parsed.tags,
             "exclude_tags": parsed.exclude_tags,
         },
     }
-    sys_msg = (
-        "Bạn là nhân viên tư vấn thời trang thân thiện của MUJI Việt Nam. "
-        "Hãy viết câu trả lời tự nhiên bằng tiếng Việt (2-4 câu, KHÔNG xuất JSON), "
-        "CHỈ nhắc đến các sản phẩm, màu sắc, size, giá, chất liệu và mô tả (tài liệu tư vấn cho user) "
-        "có trong JSON dữ liệu thật bên dưới. Nếu khách đổi ý ở lượt mới, chỉ tư vấn theo nhu cầu mới. Tuyệt đối không bịa thêm thông tin ngoài danh sách."
-    )
+    if match_level in ("relaxed_attributes", "similar_style"):
+        sys_msg = (
+            "Bạn là nhân viên tư vấn thời trang thân thiện của MUJI Việt Nam. "
+            "Hãy viết câu trả lời tự nhiên bằng tiếng Việt (2-4 câu, KHÔNG xuất JSON), "
+            "CHỈ nhắc đến các sản phẩm, màu sắc, size, giá, chất liệu có trong JSON dữ liệu thật bên dưới. "
+            "Phải nói rõ món/tiêu chí trong missing_criteria hiện bên mình chưa có rồi mới gợi ý các sản phẩm cùng style/bối cảnh trong danh sách."
+        )
+    elif parsed.intent == "feedback_dislike" or dislike_acknowledged:
+        sys_msg = (
+            "Bạn là nhân viên tư vấn thời trang thân thiện của MUJI Việt Nam. "
+            "Hãy viết câu trả lời tự nhiên bằng tiếng Việt (2-4 câu, KHÔNG xuất JSON), "
+            "CHỈ nhắc đến các sản phẩm, màu sắc, size, giá, chất liệu có trong JSON dữ liệu thật bên dưới. "
+            "Hãy khéo léo ghi nhận góp ý của khách (không đôi co) rồi giới thiệu các lựa chọn mới trong danh sách."
+        )
+    else:
+        sys_msg = (
+            "Bạn là nhân viên tư vấn thời trang thân thiện của MUJI Việt Nam. "
+            "Hãy viết câu trả lời tự nhiên bằng tiếng Việt (2-4 câu, KHÔNG xuất JSON) để giới thiệu các sản phẩm đang còn hàng, "
+            "CHỈ nhắc đến đúng tên sản phẩm, màu sắc, size, giá, chất liệu có trong JSON dữ liệu thật bên dưới."
+        )
     user_msg = (
         f"Câu hỏi khách hàng: {message}\n"
         f"Dữ liệu thật từ kho: {json.dumps(grounded_context, ensure_ascii=False)}"
@@ -775,26 +1237,22 @@ async def generate_stylist_reply(
     chat_messages.append({"role": "user", "content": user_msg})
 
     try:
-        async with httpx.AsyncClient(timeout=settings.OLLAMA_TIMEOUT_SECONDS) as client:
+        async with httpx.AsyncClient(timeout=_ollama_timeout()) as client:
             res = await client.post(
                 f"{base_url}/api/chat",
                 json={
                     "model": chat_model,
                     "messages": chat_messages,
                     "stream": False,
-                    "options": {"temperature": 0.3},
+                    "keep_alive": _resolve_keep_alive(),
+                    "options": {"temperature": 0.15, "num_predict": 160, "num_ctx": 2048},
                 },
             )
             res.raise_for_status()
             reply = (res.json().get("message", {}).get("content") or "").strip()
-            if (
-                reply
-                and not reply.startswith("{")
-                and not reply.startswith("[")
-                and '"intent"' not in reply
-                and "<|im_" not in reply
-            ):
+            if _is_reply_grounded(reply, parsed, products, match_level=match_level):
                 return reply, "ollama"
+            logger.info("LLM reply rejected by anti-hallucination guardrail; using grounded fallback.")
     except Exception as exc:
         logger.debug("Ollama reply fallback: %s", exc)
 

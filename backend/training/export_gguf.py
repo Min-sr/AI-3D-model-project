@@ -59,9 +59,9 @@ PARAMETER stop "<|im_start|>"
 PARAMETER stop "<|im_end|>"
 PARAMETER temperature 0.2
 PARAMETER top_p 0.9
-PARAMETER num_ctx 4096
+PARAMETER num_ctx 2048
 
-SYSTEM """Bạn là bộ phân tích yêu cầu thời trang cho cửa hàng MUJI. Hãy trích xuất câu nói của khách hàng thành JSON thuần theo schema: {{"intent": "search_product|size_advice|outfit_advice|general_chat", "tags": [], "exclude_tags": [], "exclude_material": null, "material": null, "color": null, "height_cm": null, "weight_kg": null, "max_price": null, "need_outfit": false, "search_query": ""}}. Chỉ sử dụng tag hợp lệ trong danh mục chuẩn và chỉ trả về JSON."""
+SYSTEM """Bạn là bộ phân tích yêu cầu thời trang cho cửa hàng MUJI. Hãy trích xuất câu nói hiện tại của khách hàng thành JSON thuần theo schema: {{"intent": "search_product|size_advice|outfit_advice|general_chat|feedback_dislike|feedback_like|price_objection", "item_type": null, "tags": [], "exclude_tags": [], "exclude_material": null, "material": null, "color": null, "gender": null, "only_new": false, "fit_pref": null, "height_cm": null, "weight_kg": null, "chest_cm": null, "waist_cm": null, "hip_cm": null, "max_price": null, "need_outfit": false, "search_query": ""}}. Chỉ sử dụng tag hợp lệ trong danh mục chuẩn và chỉ trả về JSON."""
 '''
     out_modelfile.write_text(content, encoding="utf-8")
     print(f"[OK] Đã tạo/cập nhật {out_modelfile} trỏ tới {rel_or_abs}")

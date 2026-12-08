@@ -78,12 +78,23 @@ export interface ChatSuggestedProduct {
 }
 
 export interface ParsedIntent {
-  intent: 'search_product' | 'size_advice' | 'outfit_advice' | 'general_chat'
+  intent:
+    | 'search_product'
+    | 'size_advice'
+    | 'outfit_advice'
+    | 'general_chat'
+    | 'feedback_dislike'
+    | 'feedback_like'
+    | 'price_objection'
+  item_type?: string | null
   tags: string[]
   exclude_tags: string[]
   exclude_material?: string | null
   material?: string | null
   color?: string | null
+  gender?: 'male' | 'female' | null
+  only_new?: boolean
+  fit_pref?: 'Vừa vặn' | 'Thoải mái' | 'Rất rộng' | null
   height_cm?: number | null
   weight_kg?: number | null
   max_price?: number | null
@@ -100,6 +111,7 @@ export interface ChatResponse {
   suggested_products: ChatSuggestedProduct[]
   size_advice?: SizeAdviceResult | null
   reply_source: 'ollama' | 'template_fallback'
+  match_level?: 'exact' | 'relaxed_attributes' | 'similar_style' | 'none'
 }
 
 export interface AiStatusResponse {

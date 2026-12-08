@@ -9,6 +9,7 @@ import { SizeInputModal } from '@/features/virtual-try-on/components/SizeInputMo
 import {
   getAvailable3dColors,
   resolve3dModelForColor,
+  resolveEffectiveConfigAndPoseForColor,
 } from '@/features/virtual-try-on/types/tryOn.types'
 import type { Product } from '../types/product.types'
 import { discountPercent, formatVnd } from '@/utils/format'
@@ -188,6 +189,15 @@ export function ProductDetailPage() {
         product?.glb_url ?? null
       ),
     [selectedColor, product?.glb_config, product?.glb_url]
+  )
+  const resolvedTryOnPose = useMemo(
+    () =>
+      resolveEffectiveConfigAndPoseForColor(
+        resolvedTryOnModel?.color,
+        product?.glb_config ?? null,
+        product?.avatar_pose ?? null
+      ).avatarPose,
+    [resolvedTryOnModel?.color, product?.glb_config, product?.avatar_pose]
   )
   const hasAny3dSupport = available3dColors.length > 0
   const canTryOn3d = Boolean(resolvedTryOnModel)
@@ -482,6 +492,7 @@ export function ProductDetailPage() {
         productName={product.name}
         category={product.category}
         lockedGender={product.category_gender ?? null}
+        defaultGender={resolvedTryOnPose?.gender ?? null}
         onSubmitSuccess={({ measurements, advice }) => {
           setIsTryOnModalOpen(false)
           navigate(`/3d-tryon?productId=${product.id}`, {

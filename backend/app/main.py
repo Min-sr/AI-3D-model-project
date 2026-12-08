@@ -1,5 +1,7 @@
+import asyncio
 from contextlib import asynccontextmanager
 import logging
+import os
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,6 +14,7 @@ from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import init_db
 from app.core.rate_limit import limiter
+from app.services.embedding_service import preload_embedding_model_async
 from app.services.order_ttl import run_vnpay_ttl_job
 
 logger = logging.getLogger(__name__)
@@ -35,9 +38,16 @@ async def lifespan(app: FastAPI):
         id="vnpay_ttl_cleanup",
     )
     scheduler.start()
+
+    preload_task = None
+    if os.getenv("SKIP_EMBEDDING_PRELOAD", "").strip() != "1":
+        preload_task = asyncio.create_task(preload_embedding_model_async())
+
     try:
         yield
     finally:
+        if preload_task and not preload_task.done():
+            preload_task.cancel()
         scheduler.shutdown(wait=False)
 
 

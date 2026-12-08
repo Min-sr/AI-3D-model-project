@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import {
   getAvailable3dColors,
   resolve3dModelForColor,
+  resolveGarmentKind,
 } from '../src/features/virtual-try-on/types/tryOn.types.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -163,4 +164,21 @@ test('Product detail hides raw stock line, size guide supports optional chest/wa
   assert.match(tryOnPageSrc, /const baseSizes = productSizes\.length > 0 \? productSizes : DEFAULT_TRYON_SIZES/)
   assert.doesNotMatch(tryOnPageSrc, /\[\.\.\.DEFAULT_TRYON_SIZES,\s*\.\.\.productSizes\]/)
   assert.match(tryOnPageSrc, /recommended_size_exists\s*===\s*false/)
+})
+
+test('Phase 3 Alignment: TryOnViewer cập nhật garmentPivot.matrixWorld và resolveGarmentKind ưu tiên glbConfig.target', () => {
+  assert.equal(resolveGarmentKind('Váy', 'Áo kiểu', null, { target: 'quan' }), 'lower')
+  assert.equal(resolveGarmentKind('Quần', 'Quần short', null, { target: 'ao' }), 'upper')
+  assert.equal(resolveGarmentKind('Đầm', 'Đầm dài', null, { target: 'ao' }), 'dress')
+  assert.equal(resolveGarmentKind('Đầm', 'Đầm dài', null, { target: 'quan' }), 'lower')
+
+  const viewerSrc = readSrc('features/virtual-try-on/components/TryOnViewer.tsx')
+  assert.match(
+    viewerSrc,
+    /garmentPivot\.rotation\.set\(0,\s*0,\s*0\)[\s\S]*?garmentPivot\.updateMatrixWorld\(true\)[\s\S]*?garment\.updateMatrixWorld\(true\)/
+  )
+  assert.match(viewerSrc, /resolveGarmentKind\(category,\s*productName,\s*glbUrl,\s*glbConfig\)/)
+
+  const detailSrc = readSrc('features/products/pages/ProductDetailPage.tsx')
+  assert.match(detailSrc, /defaultGender=\{resolvedTryOnPose\?\.gender \?\? null\}/)
 })

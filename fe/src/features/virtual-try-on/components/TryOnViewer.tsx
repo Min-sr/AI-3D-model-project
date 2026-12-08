@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { Loader2, RotateCcw, RefreshCw } from 'lucide-react'
 import {
   DEFAULT_GARMENT_TRANSFORM,
-  detectGarmentKind,
+  resolveGarmentKind,
   type AvatarGender,
   type AvatarPosePayload,
   type GarmentKind,
@@ -100,7 +100,7 @@ function applyAvatarJointPose(cache: AvatarRigCache, pose?: AvatarPosePayload | 
   const height = Math.max(size.y, 0.001)
 
   const targetShoulderDeg = pose?.shoulder_angle ?? 50
-  const targetElbowDeg = pose?.elbow_angle ?? (pose ? 0 : 10)
+  const targetElbowDeg = pose?.elbow_angle ?? 10
   const targetHipDeg = pose?.hip_angle ?? 0
 
   // Avatar Nữ gốc ở tư thế T-pose (0°), Avatar Nam gốc ở tư thế A-pose (~41.5°)
@@ -308,6 +308,8 @@ function normalizeAndPlaceGarment(params: {
   garmentPivot.position.set(0, 0, 0)
   garmentPivot.scale.set(1, 1, 1)
   garmentPivot.rotation.set(0, 0, 0)
+  // Phải cập nhật matrixWorld của garmentPivot về đơn vị trước khi đo đỉnh garment
+  garmentPivot.updateMatrixWorld(true)
   garment.scale.set(1, 1, 1)
   garment.position.set(0, 0, 0)
   garment.updateMatrixWorld(true)
@@ -489,7 +491,7 @@ export function TryOnViewer({
     }
 
     if (refs.garmentPivot && refs.garmentObj && refs.garmentRawBox) {
-      const kind = detectGarmentKind(category, productName, glbUrl)
+      const kind = resolveGarmentKind(category, productName, glbUrl, glbConfig)
       normalizeAndPlaceGarment({
         garmentPivot: refs.garmentPivot,
         garment: refs.garmentObj,

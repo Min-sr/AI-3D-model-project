@@ -140,11 +140,23 @@ export function TryOnPage() {
         setCatalogProducts(products)
         if (!navState?.glbUrl && resolved) {
           setActiveProduct(resolved)
-          if (!navState?.measurements && resolved.avatar_pose?.gender) {
-            setMeasurements((prev) => ({
-              ...prev,
-              gender: resolved.avatar_pose?.gender ?? prev.gender,
-            }))
+          if (!navState?.measurements) {
+            const first3dColor = getAvailable3dColors(
+              resolved.colors ?? [],
+              resolved.glb_config ?? null,
+              resolved.glb_url ?? null
+            )[0]?.color
+            const resolvedPoseGender = resolveEffectiveConfigAndPoseForColor(
+              first3dColor,
+              resolved.glb_config ?? null,
+              resolved.avatar_pose ?? null
+            ).avatarPose?.gender
+            if (resolvedPoseGender) {
+              setMeasurements((prev) => ({
+                ...prev,
+                gender: resolvedPoseGender,
+              }))
+            }
           }
         }
       })
@@ -221,8 +233,8 @@ export function TryOnPage() {
     }
   }, [activeFit.fit_level])
 
-  const rawGlbConfig = activeProduct?.glb_config ?? navState?.glbConfig ?? null
-  const rawAvatarPose = activeProduct?.avatar_pose ?? navState?.avatarPose ?? null
+  const rawGlbConfig = activeProduct ? (activeProduct.glb_config ?? null) : (navState?.glbConfig ?? null)
+  const rawAvatarPose = activeProduct ? (activeProduct.avatar_pose ?? null) : (navState?.avatarPose ?? null)
   const available3dColors = useMemo(
     () =>
       getAvailable3dColors(
@@ -250,8 +262,8 @@ export function TryOnPage() {
     activeProduct?.category || DEFAULT_DEMO_MODELS[0].category
   const lockedGender =
     activeProduct?.category_gender ??
-    navState?.categoryGender ??
-    inferCategoryGenderFromText(activeProduct?.category, activeProduct?.name)
+    (activeProduct && activeProduct.id !== navState?.productId ? null : navState?.categoryGender) ??
+    inferCategoryGenderFromText(activeProduct?.category)
   const effectiveGender: AvatarGender = lockedGender ?? measurements.gender
   const { glbConfig: resolvedGlbConfig, avatarPose: resolvedAvatarPose } = useMemo(
     () => resolveEffectiveConfigAndPoseForColor(effectiveColor, rawGlbConfig, rawAvatarPose),
@@ -263,10 +275,32 @@ export function TryOnPage() {
     const found = catalogProducts.find((p) => p.id === targetId)
     if (!found) return
     setActiveProduct(found)
+    setSelectedColor('')
+
+    const first3dColor = getAvailable3dColors(
+      found.colors ?? [],
+      found.glb_config ?? null,
+      found.glb_url ?? null
+    )[0]?.color
+    const nextPoseGender = resolveEffectiveConfigAndPoseForColor(
+      first3dColor,
+      found.glb_config ?? null,
+      found.avatar_pose ?? null
+    ).avatarPose?.gender
+    const nextLockedGender =
+      found.category_gender ?? inferCategoryGenderFromText(found.category)
+    const nextMeasurements: BodyMeasurements =
+      !nextLockedGender && nextPoseGender
+        ? { ...measurements, gender: nextPoseGender }
+        : measurements
+    if (nextMeasurements !== measurements) {
+      setMeasurements(nextMeasurements)
+    }
+
     try {
       const nextAdvice = await tryOnApi.calculateSizeAdvice({
         productId: found.id > 0 ? found.id : undefined,
-        measurements,
+        measurements: nextMeasurements,
       })
       setAdvice(nextAdvice)
       if (nextAdvice?.recommended_size) {

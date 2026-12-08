@@ -67,6 +67,7 @@ export function ChatMessage({
 
   const parsed = message.parsed
   const hasFilters =
+    Boolean(parsed?.item_type) ||
     Boolean(parsed?.tags?.length) ||
     Boolean(parsed?.exclude_tags?.length) ||
     Boolean(parsed?.exclude_material) ||
@@ -93,6 +94,11 @@ export function ChatMessage({
       {/* Hiển thị các tag/ràng buộc AI vừa trích xuất */}
       {hasFilters && (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {parsed?.item_type && (
+            <span className="rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-gray-700">
+              {parsed.item_type}
+            </span>
+          )}
           {parsed?.tags.map((tag) => (
             <span
               key={`pos-${tag}`}

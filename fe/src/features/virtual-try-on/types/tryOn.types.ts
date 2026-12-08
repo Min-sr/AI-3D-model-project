@@ -95,6 +95,22 @@ export function detectGarmentKind(
   return 'upper'
 }
 
+/**
+ * Xác định loại trang phục (upper/lower/dress) ưu tiên theo `glbConfig.target` đã cấu hình bên Admin
+ * để tránh Admin và Khách hàng chọn khác slot (`ao` vs `quan`) hay khác điểm neo.
+ */
+export function resolveGarmentKind(
+  category?: string,
+  productName?: string,
+  glbUrl?: string | null,
+  glbConfig?: GlbConfigPayload | null
+): GarmentKind {
+  const detected = detectGarmentKind(category, productName, glbUrl)
+  if (glbConfig?.target === 'quan') return 'lower'
+  if (glbConfig?.target === 'ao') return detected === 'dress' ? 'dress' : 'upper'
+  return detected
+}
+
 export function inferCategoryGenderFromText(
   category?: string | null,
   productName?: string | null

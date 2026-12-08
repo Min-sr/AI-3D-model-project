@@ -38,7 +38,12 @@ def validate_jsonl(data_path: Path) -> list[dict]:
                 raise ValueError(
                     f"Dòng {line_no}: mỗi mẫu cần đủ 3 messages (system/user/assistant)."
                 )
-            json.loads(msgs[2]["content"])
+            sys_content = str(msgs[0].get("content") or "")
+            asst_content = str(msgs[2].get("content") or "").strip()
+            if not asst_content:
+                raise ValueError(f"Dòng {line_no}: assistant content bị rỗng.")
+            if "chỉ trả về JSON" in sys_content:
+                json.loads(asst_content)
             rows.append(item)
     return rows
 
@@ -54,7 +59,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--grad-accum", type=int, default=4)
     parser.add_argument("--lr", type=float, default=2e-4)
-    parser.add_argument("--max-length", type=int, default=512)
+    parser.add_argument("--max-length", type=int, default=768)
     parser.add_argument("--max-steps", type=int, default=-1)
     parser.add_argument(
         "--allow-cpu",

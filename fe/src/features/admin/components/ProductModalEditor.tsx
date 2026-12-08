@@ -220,10 +220,39 @@ function ProductModalEditorContent({
       setAvatarPose((prev) => ({ ...prev, gender: nextGender }))
     }
     const nextMode = resolveSizeChartMode(nextMeta)
-    if (nextMode === 'men_bottom' || nextMode === 'women_bottom') {
-      setGlbConfig((prev) => ({ ...prev, target: 'quan' }))
-    } else if (nextMode === 'men_top' || nextMode === 'women_top') {
-      setGlbConfig((prev) => ({ ...prev, target: 'ao' }))
+    const nextSlot: GarmentSlotKey | null =
+      nextMode === 'men_bottom' || nextMode === 'women_bottom'
+        ? 'quan'
+        : nextMode === 'men_top' || nextMode === 'women_top'
+          ? 'ao'
+          : null
+    if (nextSlot || nextGender) {
+      setGlbConfig((prev) => {
+        const nextConfigs =
+          nextSlot && prev.configs_by_color
+            ? Object.fromEntries(
+                Object.entries(prev.configs_by_color).map(([k, cfg]) => [
+                  k,
+                  { ...cfg, target: nextSlot },
+                ])
+              )
+            : prev.configs_by_color
+        const nextPoses =
+          nextGender && prev.poses_by_color
+            ? Object.fromEntries(
+                Object.entries(prev.poses_by_color).map(([k, p]) => [
+                  k,
+                  { ...p, gender: nextGender },
+                ])
+              )
+            : prev.poses_by_color
+        return {
+          ...prev,
+          target: nextSlot ?? prev.target,
+          configs_by_color: nextConfigs,
+          poses_by_color: nextPoses,
+        }
+      })
     }
     let nextVariants = variants
     if (isOutsideMenOrWomenCategory(nextMeta)) {

@@ -83,39 +83,48 @@ export function Product3dConfigurator({
 
   const updateCurrentColorConfig = (updater: (cfg: GlbConfigPayload) => GlbConfigPayload) => {
     setGlbConfig((prev) => {
-      const existing = findColorMapEntry(prev.configs_by_color, currentColor)?.value ?? {
+      const matched = findColorMapEntry(prev.configs_by_color, currentColor)
+      const existing = matched?.value ?? {
         target: prev.target,
         ao: cloneGarmentTransform(prev.ao),
         quan: cloneGarmentTransform(prev.quan),
       }
       const nextColorCfg = updater(existing)
+      const nextConfigs = { ...(prev.configs_by_color || {}) }
+      if (matched && matched.key !== currentColor) {
+        delete nextConfigs[matched.key]
+      }
+      nextConfigs[currentColor] = nextColorCfg
       return {
         ...prev,
         target: nextColorCfg.target,
         ao: nextColorCfg.ao,
         quan: nextColorCfg.quan,
-        configs_by_color: {
-          ...(prev.configs_by_color || {}),
-          [currentColor]: nextColorCfg,
-        },
+        configs_by_color: nextConfigs,
       }
     })
   }
 
   const updateCurrentColorPose = (updater: (pose: AvatarPosePayload) => AvatarPosePayload) => {
+    const matched = findColorMapEntry(glbConfig.poses_by_color, currentColor)
     const basePose: AvatarPosePayload = {
-      ...(findColorMapEntry(glbConfig.poses_by_color, currentColor)?.value ?? avatarPose),
+      ...(matched?.value ?? avatarPose),
       gender: effectiveGender,
     }
     const nextPose = updater(basePose)
     setAvatarPose(nextPose)
-    setGlbConfig((prev) => ({
-      ...prev,
-      poses_by_color: {
-        ...(prev.poses_by_color || {}),
-        [currentColor]: nextPose,
-      },
-    }))
+    setGlbConfig((prev) => {
+      const prevMatch = findColorMapEntry(prev.poses_by_color, currentColor)
+      const nextPoses = { ...(prev.poses_by_color || {}) }
+      if (prevMatch && prevMatch.key !== currentColor) {
+        delete nextPoses[prevMatch.key]
+      }
+      nextPoses[currentColor] = nextPose
+      return {
+        ...prev,
+        poses_by_color: nextPoses,
+      }
+    })
   }
 
   const updateVector = (
