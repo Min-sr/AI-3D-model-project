@@ -465,8 +465,8 @@ function ProductModalEditorContent({
       showError('Chỉ hỗ trợ tệp mô hình 3D định dạng .glb!', 'Định dạng không hỗ trợ')
       return
     }
-    if (file.size > 25 * 1024 * 1024) {
-      showError('Tệp .glb vượt quá giới hạn tối đa 25MB!', 'File quá dung lượng')
+    if (file.size > 150 * 1024 * 1024) {
+      showError('Tệp .glb vượt quá giới hạn tối đa 150MB!', 'File quá dung lượng')
       return
     }
     try {

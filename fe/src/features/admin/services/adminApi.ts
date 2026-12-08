@@ -575,7 +575,7 @@ export const adminApi = {
     formData.append('file', file)
     const res = await apiClient.post<{ glb_url: string }>('/products/upload-glb', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 120000,
+      timeout: 300000,
     })
     return res.data.glb_url
   },

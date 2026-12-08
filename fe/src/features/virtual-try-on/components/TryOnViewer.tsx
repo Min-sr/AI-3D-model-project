@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { Loader2, RotateCcw, RefreshCw } from 'lucide-react'
 import {
   DEFAULT_GARMENT_TRANSFORM,
@@ -711,7 +712,10 @@ export function TryOnViewer({
     }
 
     let cancelled = false
+    const dracoLoader = new DRACOLoader()
+    dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')
     const loader = new GLTFLoader()
+    loader.setDRACOLoader(dracoLoader)
 
     loader.load(
       glbUrl,
@@ -746,6 +750,7 @@ export function TryOnViewer({
 
     return () => {
       cancelled = true
+      dracoLoader.dispose()
     }
   }, [glbUrl])
 

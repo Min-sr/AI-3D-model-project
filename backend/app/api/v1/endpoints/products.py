@@ -1,9 +1,10 @@
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 import re
 import unicodedata
 import uuid
 from typing import Callable, List, Literal, Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile, File, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, UploadFile, File, HTTPException, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import and_, delete, func, or_, select, text
 from sqlalchemy.orm import selectinload
@@ -23,8 +24,10 @@ from app.services.returns import restore_order_stock_once
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_VIDEO_BYTES = 50 * 1024 * 1024
-MAX_GLB_BYTES = 25 * 1024 * 1024
+MAX_GLB_BYTES = 150 * 1024 * 1024
+CLOUDINARY_RAW_MAX_BYTES = 10 * 1024 * 1024
 UPLOAD_CHUNK_BYTES = 1024 * 1024
+LOCAL_GLB_DIR = Path(__file__).resolve().parents[4] / "uploads" / "models_3d"
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
@@ -97,11 +100,11 @@ def _validate_safe_media_url(url: str, label: str = "URL") -> None:
     if not cleaned:
         return
     lower = cleaned.lower()
-    if lower.startswith(("https://", "http://", "/models/")):
+    if lower.startswith(("https://", "http://", "/models/", "/uploads/")):
         return
     raise HTTPException(
         status_code=400,
-        detail=f"{label} không hợp lệ (chỉ chấp nhận https://, http:// hoặc /models/...).",
+        detail=f"{label} không hợp lệ (chỉ chấp nhận https://, http://, /models/... hoặc /uploads/...).",
     )
 
 
@@ -431,8 +434,9 @@ async def upload_video(
     )
 
 
-@router.post("/upload-glb", summary="[Admin] Upload mô hình 3D (.glb) lên Cloudinary (tối đa 25MB)")
+@router.post("/upload-glb", summary="[Admin] Upload mô hình 3D (.glb) lên Cloudinary hoặc lưu local (tối đa 150MB)")
 async def upload_glb(
+    request: Request,
     file: UploadFile = File(...),
     _: User = Depends(get_current_active_admin),
 ):
@@ -440,16 +444,32 @@ async def upload_glb(
     if not filename.endswith(".glb"):
         raise HTTPException(status_code=400, detail="Chỉ hỗ trợ tệp mô hình 3D định dạng .glb.")
 
-    return await _upload_media_endpoint(
-        file,
-        max_bytes=MAX_GLB_BYTES,
-        label="Mô hình 3D (.glb)",
-        folder="fashion_store/models_3d",
-        resource_type="raw",
-        response_key="glb_url",
-        validator=_is_valid_glb_magic,
-        invalid_detail="Tệp .glb không đúng định dạng glTF nhị phân hợp lệ.",
-    )
+    contents = await _read_upload_with_limit(file, MAX_GLB_BYTES, "Mô hình 3D (.glb)")
+    if not contents:
+        raise HTTPException(status_code=400, detail="Tệp mô hình 3D (.glb) rỗng.")
+    if not _is_valid_glb_magic(contents):
+        raise HTTPException(
+            status_code=400,
+            detail="Tệp .glb không đúng định dạng glTF nhị phân hợp lệ.",
+        )
+
+    object_name = f"{uuid.uuid4().hex}.glb"
+    # Cloudinary Free chỉ nhận file raw <= 10MB; nếu <= 10MB thì ưu tiên CDN, nếu > 10MB hoặc lỗi thì lưu local an toàn
+    if len(contents) <= CLOUDINARY_RAW_MAX_BYTES:
+        url = await upload_media_to_cloudinary(
+            contents,
+            folder_name="fashion_store/models_3d",
+            resource_type="raw",
+            public_id=object_name,
+        )
+        if url:
+            return {"glb_url": url}
+
+    LOCAL_GLB_DIR.mkdir(parents=True, exist_ok=True)
+    target_path = LOCAL_GLB_DIR / object_name
+    target_path.write_bytes(contents)
+    base_url = str(request.base_url).rstrip("/")
+    return {"glb_url": f"{base_url}/uploads/models_3d/{object_name}"}
 
 
 def _validate_product_input(product_in: ProductCreate) -> None:
